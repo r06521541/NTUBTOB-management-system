@@ -447,6 +447,8 @@ void main() {
     await tester.pumpWidget(ProductionDemoApp(
         flavor: const FlavorConfig(AppFlavor.development), probe: probe));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('demo-controls-toggle')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('demo-account-deletion')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('request-account-deletion')));
@@ -462,7 +464,7 @@ void main() {
     expect(probe.deletionRequests, 1);
     expect(probe.deletionReads, 2);
     expect(probe.unexpectedTransportCalls, 0);
-    await tester.pageBack();
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('demo-persona-officer')));
     await tester.pumpAndSettle();
@@ -470,7 +472,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('目前沒有刪除申請'), findsOneWidget);
     expect(find.textContaining('申請時間'), findsNothing);
-    await tester.pageBack();
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('demo-persona-basic')));
     await tester.pumpAndSettle();

@@ -216,12 +216,128 @@ Future<OfficerReportController> pumpLineupLab(
 
 class RecordingLineupCopyPort implements LineupSummaryCopyPort {
   final summaries = <String>[];
+  bool failNext = false;
 
   @override
-  Future<void> copy(String summary) async => summaries.add(summary);
+  Future<void> copy(String summary) async {
+    if (failNext) {
+      failNext = false;
+      throw StateError('fictional clipboard failure');
+    }
+    summaries.add(summary);
+  }
 }
 
 void main() {
+  testWidgets(
+      'drag handle reorders real slots then DH and undo synchronize summary',
+      (tester) async {
+    final report = lineupReport(attending: 3, unanswered: 0);
+    final controller = await pumpLineupLab(tester, report);
+    final draft = controller.lineupDraftFor(report);
+    draft.assignFieldPosition(LineupFieldPosition.pitcher, draft.pool[0]);
+    draft.assignFieldPosition(LineupFieldPosition.catcher, draft.pool[1]);
+    draft.assignFieldPosition(LineupFieldPosition.firstBase, draft.pool[2]);
+    for (var slot = 1; slot <= 3; slot++) {
+      draft.assignBattingSlot(slot, draft.pool[slot - 1]);
+    }
+    await tester.tap(find.text('粗排'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('細排'));
+    await tester.pumpAndSettle();
+    final from = tester.getCenter(find.byKey(const ValueKey('lineup-drag-1')));
+    final target = tester.getRect(find.byKey(const ValueKey('lineup-slot-3')));
+    final to = target.center + Offset(0, target.height / 4);
+    await tester.timedDragFrom(from, to - from, const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(draft.battingOrder[3]?.id, 'quality-0');
+    expect(draft.battingOrder[1]?.id, 'quality-1');
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('lineup-position-DH')));
+    await tester.tap(find.byKey(const ValueKey('lineup-position-DH')));
+    await tester.pumpAndSettle();
+    await tester
+        .tap(find.byKey(const ValueKey('lineup-position-DH-player-quality-1')));
+    await tester.pumpAndSettle();
+    expect(draft.battingOrder[3], isNull);
+    expect(draft.nonBattingPitcher?.id, 'quality-0');
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('lineup-summary-text')));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<SelectableText>(
+                find.byKey(const ValueKey('lineup-summary-text')))
+            .data,
+        contains('投手：Quality 0 #1'));
+    await tester.tap(find.byKey(const ValueKey('lineup-undo')));
+    await tester.pumpAndSettle();
+    expect(draft.nonBattingPitcher, isNull);
+    expect(draft.battingOrder[3]?.id, 'quality-0');
+    expect(
+        draft.fieldAssignments[LineupFieldPosition.catcher]?.id, 'quality-1');
+  });
+
+  testWidgets('replied players open personal details and clear on lost report',
+      (tester) async {
+    final report = lineupReport(attending: 3, unanswered: 0);
+    final controller = await pumpLineupLab(tester, report);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('report-replied-quality-0')));
+    await tester.pumpAndSettle();
+    expect(find.text('球員回覆概況'), findsOneWidget);
+    await controller.applyFreshPrincipal(
+        principalId: 'other',
+        reportReadGrant: const ManagementReportReadGrant.denied());
+    await tester.pumpAndSettle();
+    expect(find.text('報表內容已更新或關閉，請返回重新開啟。'), findsOneWidget);
+  });
+
+  test('dragging batting slots preserves gaps and undo restores assignments',
+      () {
+    final draft =
+        LineupDraft.fromReport(lineupReport(attending: 3, unanswered: 0));
+    draft.assignFieldPosition(LineupFieldPosition.pitcher, draft.pool[0]);
+    draft.assignFieldPosition(LineupFieldPosition.catcher, draft.pool[1]);
+    draft.assignBattingSlot(1, draft.pool[0]);
+    draft.assignBattingSlot(3, draft.pool[1]);
+    final before = LineupDraft.copy(draft);
+    draft.moveBattingSlot(1, 4);
+    expect(draft.battingOrder[4]?.id, 'quality-0');
+    expect(draft.battingOrder[2]?.id, 'quality-1');
+    expect(draft.hasUniqueBattingOrder, isTrue);
+    draft.restoreFrom(before);
+    expect(draft.battingOrder[1]?.id, 'quality-0');
+    expect(draft.battingOrder[3]?.id, 'quality-1');
+    expect(draft.battingOrder[4], isNull);
+  });
+
+  testWidgets('replacement and undo preserve original pitcher and batting',
+      (tester) async {
+    final report = lineupReport(attending: 3, unanswered: 0);
+    final controller = await pumpLineupLab(tester, report);
+    final draft = controller.lineupDraftFor(report);
+    draft.assignFieldPosition(LineupFieldPosition.pitcher, draft.pool[0]);
+    draft.assignBattingSlot(1, draft.pool[0]);
+    final pitcher = find.byKey(const ValueKey('lineup-position-P'));
+    await tester.ensureVisible(pitcher);
+    await tester.pumpAndSettle();
+    await tester.tap(pitcher);
+    await tester.pumpAndSettle();
+    await tester
+        .tap(find.byKey(const ValueKey('lineup-position-P-player-quality-1')));
+    await tester.pumpAndSettle();
+    expect(
+        draft.fieldAssignments[LineupFieldPosition.pitcher]?.id, 'quality-1');
+    expect(draft.battingOrder[1], isNull);
+    await tester.tap(find.byKey(const ValueKey('lineup-undo')));
+    await tester.pumpAndSettle();
+    expect(
+        draft.fieldAssignments[LineupFieldPosition.pitcher]?.id, 'quality-0');
+    expect(draft.battingOrder[1]?.id, 'quality-0');
+  });
+
   test('attendance insights use only loaded report counts and honest labels',
       () {
     final report = DeterministicFakeOfficerReportRepository.fictionalReport;
@@ -319,6 +435,126 @@ void main() {
     expect(complete.hasUniqueBattingOrder, isTrue);
   });
 
+  test(
+      'Web selection transitions move players, remove displaced batters and retain uncertain reserves',
+      () {
+    final base = lineupReport(attending: 3, unanswered: 0);
+    const uncertain = ReportParticipantUiModel(
+        id: 'uncertain', displayName: '待確認', reply: AttendanceReply.undecided);
+    final report = SingleGameReportUiModel(
+      gameId: base.gameId,
+      gameLabel: base.gameLabel,
+      generatedAt: base.generatedAt,
+      historyGames: base.historyGames,
+      historyLimit: base.historyLimit,
+      minimumResponseRate: base.minimumResponseRate,
+      attending: base.attending,
+      notAttending: const [uncertain],
+      notYetReplied: const [],
+    );
+    final draft = LineupDraft.fromReport(report);
+    final a = draft.pool[0], b = draft.pool[1];
+    expect(draft.reserves, contains(uncertain));
+    expect(draft.coarsePool, isNot(contains(uncertain)));
+    draft.assignCoarseRole(uncertain, CoarseLineupRole.pitcher);
+    draft.assignFieldPosition(LineupFieldPosition.pitcher, uncertain);
+    expect(draft.coarseRoles, isEmpty);
+    expect(draft.fieldAssignments, isEmpty);
+    draft.assignFieldPosition(LineupFieldPosition.catcher, a);
+    draft.assignBattingSlot(1, a);
+    draft.assignFieldPosition(LineupFieldPosition.firstBase, a);
+    expect(draft.fieldAssignments[LineupFieldPosition.catcher], isNull);
+    expect(draft.battingOrder[1], a);
+    draft.assignFieldPosition(LineupFieldPosition.firstBase, b);
+    expect(draft.battingOrder, isEmpty);
+    expect(draft.reserves, contains(a));
+    draft.assignBattingSlot(2, b);
+    draft.assignBattingSlot(4, b);
+    expect(draft.battingOrder.keys, [4]);
+    draft.assignFieldPosition(LineupFieldPosition.firstBase, null);
+    expect(draft.battingOrder, isEmpty);
+  });
+
+  testWidgets(
+      'field menu separates assigned players and hides ineligible replies',
+      (tester) async {
+    final report = lineupReport(attending: 3, unanswered: 0);
+    final controller = await pumpLineupLab(tester, report);
+    final draft = controller.lineupDraftFor(report);
+    draft.assignFieldPosition(LineupFieldPosition.pitcher, draft.pool.first);
+    final target = find.byKey(const ValueKey('lineup-position-C'));
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+    expect(find.text('未排'), findsOneWidget);
+    expect(find.text('已排'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'Quality 1'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'Quality 0・P'), findsOneWidget);
+    final unassigned = tester
+        .getTopLeft(
+            find.byKey(const ValueKey('lineup-position-C-player-quality-1')))
+        .dy;
+    final assigned = tester
+        .getTopLeft(
+            find.byKey(const ValueKey('lineup-position-C-player-quality-0')))
+        .dy;
+    expect(unassigned, lessThan(assigned));
+    await tester
+        .tap(find.byKey(const ValueKey('lineup-position-C-player-quality-0')));
+    await tester.pumpAndSettle();
+    expect(draft.fieldAssignments[LineupFieldPosition.pitcher], isNull);
+    expect(
+        draft.fieldAssignments[LineupFieldPosition.catcher]?.id, 'quality-0');
+  });
+
+  testWidgets(
+      'DH updates pitcher batting and early-leave summary without restoring old slots',
+      (tester) async {
+    final report = lineupReport(attending: 3, unanswered: 0);
+    final controller = await pumpLineupLab(tester, report);
+    final draft = controller.lineupDraftFor(report);
+    draft.assignFieldPosition(LineupFieldPosition.pitcher, draft.pool[0]);
+    draft.assignBattingSlot(1, draft.pool[0]);
+    draft.assignFieldPosition(LineupFieldPosition.catcher, draft.pool[2]);
+    draft.assignBattingSlot(2, draft.pool[2]);
+    final dh = find.byKey(const ValueKey('lineup-position-DH'));
+    await tester.ensureVisible(dh);
+    await tester.pumpAndSettle();
+    await tester.tap(dh);
+    await tester.pumpAndSettle();
+    await tester
+        .tap(find.byKey(const ValueKey('lineup-position-DH-player-quality-1')));
+    await tester.pumpAndSettle();
+    expect(draft.battingOrder[1], isNull);
+    expect(draft.battingOrder[2]?.id, 'quality-2');
+    expect(draft.battingCandidates.map((player) => player.id),
+        isNot(contains('quality-0')));
+    final summary = find.byKey(const ValueKey('lineup-summary-text'));
+    await tester.ensureVisible(summary);
+    await tester.pumpAndSettle();
+    var text = tester.widget<SelectableText>(summary).data!;
+    expect(text, contains('1棒：—'));
+    expect(text, contains('2棒：Quality 2 #3（C・早走）'));
+    expect(text, contains('尚未排入打序：Quality 1 #2（DH）'));
+    expect(text, contains('投手：Quality 0 #1'));
+    await tester.ensureVisible(dh);
+    await tester.pumpAndSettle();
+    await tester.tap(dh);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('lineup-position-clear')));
+    await tester.pumpAndSettle();
+    expect(draft.battingOrder[1], isNull);
+    expect(draft.battingOrder[2]?.id, 'quality-2');
+    expect(draft.battingCandidates.map((player) => player.id),
+        contains('quality-0'));
+    await tester.ensureVisible(summary);
+    await tester.pumpAndSettle();
+    text = tester.widget<SelectableText>(summary).data!;
+    expect(text, isNot(contains('投手：Quality 0 #1')));
+    expect(text, contains('尚未排入打序：Quality 0 #1（P）'));
+  });
+
   testWidgets(
       'Lineup Lab starts fine empty with nine independently selectable slots',
       (tester) async {
@@ -385,34 +621,35 @@ void main() {
     expect(lateDraft.fieldAssignments, isEmpty);
   });
 
-  testWidgets('coarse reset confirmation cancel preserves and confirm clears',
+  testWidgets(
+      'coarse reset is immediate and preserves fine field batting and coaches',
       (tester) async {
-    await pumpLineupLab(
-      tester,
-      lineupReport(attending: 3, unanswered: 0),
-      fine: false,
-    );
-    final role = find.byKey(
-      const ValueKey('lineup-coarse-quality-0-pitcher'),
-    );
-    await tester.tap(role);
+    final report = lineupReport(attending: 3, unanswered: 0);
+    final controller = await pumpLineupLab(tester, report, fine: false);
+    final draft = controller.lineupDraftFor(report);
+    draft.assignFieldPosition(LineupFieldPosition.pitcher, draft.pool[0]);
+    draft.assignBattingSlot(1, draft.pool[0]);
+    draft.fineCoaches.add(draft.pool[1].id);
+    await tester
+        .tap(find.byKey(const ValueKey('lineup-coarse-quality-0-pitcher')));
+    await tester
+        .tap(find.byKey(const ValueKey('lineup-coarse-coach-quality-0')));
     await tester.pumpAndSettle();
-    expect(tester.widget<ChoiceChip>(role).selected, isTrue);
-
+    await tester.tap(find.byKey(const ValueKey('lineup-more-actions')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('lineup-reset-coarse')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('lineup-reset-cancel')));
-    await tester.pumpAndSettle();
-    expect(tester.widget<ChoiceChip>(role).selected, isTrue);
-
-    await tester.tap(find.byKey(const ValueKey('lineup-reset-coarse')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('lineup-reset-confirm')));
-    await tester.pumpAndSettle();
-    expect(tester.widget<ChoiceChip>(role).selected, isFalse);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(draft.coarseRoles, isEmpty);
+    expect(draft.coarseCoaches, isEmpty);
+    expect(
+        draft.fieldAssignments[LineupFieldPosition.pitcher]?.id, 'quality-0');
+    expect(draft.battingOrder[1]?.id, 'quality-0');
+    expect(draft.fineCoaches, contains('quality-1'));
   });
 
-  testWidgets('fine reset and clear-all confirmations keep exact scopes',
+  testWidgets(
+      'fine reset preserves coarse and clear-all removes both immediately',
       (tester) async {
     final report = lineupReport(attending: 3, unanswered: 0);
     final controller = await pumpLineupLab(tester, report, fine: false);
@@ -422,42 +659,85 @@ void main() {
     draft.fineCoaches.add(draft.pool[1].id);
     draft.assignFieldPosition(LineupFieldPosition.firstBase, draft.pool[0]);
     draft.assignBattingSlot(1, draft.pool[0]);
-
+    await tester.tap(find.byKey(const ValueKey('lineup-more-actions')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('lineup-reset-fine')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('lineup-reset-cancel')));
-    await tester.pumpAndSettle();
-    expect(draft.fieldAssignments, isNotEmpty);
-    expect(draft.battingOrder, isNotEmpty);
-
-    await tester.tap(find.byKey(const ValueKey('lineup-reset-fine')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('lineup-reset-confirm')));
-    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
     expect(draft.fieldAssignments, isEmpty);
     expect(draft.battingOrder, isEmpty);
-    expect(draft.coarseRoles, isNotEmpty);
-    expect(draft.coarseCoaches, isNotEmpty);
     expect(draft.fineCoaches, isEmpty);
-
+    expect(draft.coarseRoles, {'quality-0': CoarseLineupRole.catcher});
+    expect(draft.coarseCoaches, {'quality-0'});
+    expect(
+        tester
+            .widget<ChoiceChip>(
+                find.byKey(const ValueKey('lineup-coarse-quality-0-catcher')))
+            .selected,
+        isTrue);
     draft.assignFieldPosition(LineupFieldPosition.firstBase, draft.pool[0]);
     draft.assignBattingSlot(1, draft.pool[0]);
+    await tester.tap(find.byKey(const ValueKey('lineup-more-actions')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('lineup-clear-all')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('lineup-reset-cancel')));
-    await tester.pumpAndSettle();
-    expect(draft.coarseRoles, isNotEmpty);
-    expect(draft.fieldAssignments, isNotEmpty);
-
-    await tester.tap(find.byKey(const ValueKey('lineup-clear-all')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('lineup-reset-confirm')));
-    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
     expect(draft.coarseRoles, isEmpty);
     expect(draft.coarseCoaches, isEmpty);
     expect(draft.fineCoaches, isEmpty);
     expect(draft.fieldAssignments, isEmpty);
     expect(draft.battingOrder, isEmpty);
+  });
+
+  testWidgets(
+      'copy matches Web summaries, isolates mode feedback and recovers from failure',
+      (tester) async {
+    final copyPort = RecordingLineupCopyPort();
+    final report = lineupReport(attending: 3, unanswered: 0);
+    final controller =
+        await pumpLineupLab(tester, report, fine: false, copyPort: copyPort);
+    final draft = controller.lineupDraftFor(report);
+    await tester
+        .tap(find.byKey(const ValueKey('lineup-coarse-quality-0-pitcher')));
+    await tester
+        .tap(find.byKey(const ValueKey('lineup-coarse-coach-quality-0')));
+    await tester.pumpAndSettle();
+    Future<void> tapVisible(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    copyPort.failNext = true;
+    await tapVisible(find.byKey(const ValueKey('lineup-copy-summary')));
+    expect(find.text('無法複製'), findsOneWidget);
+    expect(copyPort.summaries, isEmpty);
+    expect(draft.coarseRoles, isNotEmpty);
+    await tapVisible(find.byKey(const ValueKey('lineup-copy-summary')));
+    expect(find.text('已複製'), findsOneWidget);
+    expect(copyPort.summaries.single,
+        '教練：Quality 0\n投手：Quality 0\n捕手：—\n內野：—\n外野：—\n尚未分組：Quality 1、Quality 2（早走）');
+    draft.assignFieldPosition(LineupFieldPosition.pitcher, draft.pool[0]);
+    draft.assignBattingSlot(1, draft.pool[0]);
+    await tapVisible(find.text('細排'));
+    await tapVisible(find.byKey(const ValueKey('lineup-copy-summary')));
+    final fine = copyPort.summaries.last;
+    expect(fine, startsWith('先發打序：\n1棒：Quality 0 #1（P）'));
+    expect(fine, contains('預備球員：Quality 1 #2、Quality 2 #3（早走）'));
+    expect(fine, isNot(contains('教練：')));
+    await tapVisible(find.text('粗排'));
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('lineup-copy-summary')));
+    await tester.pumpAndSettle();
+    expect(find.text('已複製'), findsOneWidget);
+    await tapVisible(find.byKey(const ValueKey('lineup-more-actions')));
+    await tapVisible(find.byKey(const ValueKey('lineup-reset-coarse')));
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('lineup-copy-summary')));
+    await tester.pumpAndSettle();
+    expect(find.text('複製粗排摘要'), findsOneWidget);
+    expect(draft.battingOrder[1]?.id, 'quality-0');
   });
 
   testWidgets(
@@ -473,7 +753,7 @@ void main() {
     );
 
     expect(find.byKey(const ValueKey('lineup-coarse-coaches')), findsOneWidget);
-    expect(find.text('Quality 2 #3（早走）'), findsWidgets);
+    expect(find.text('Quality 2👋'), findsOneWidget);
     await tester.tap(
       find.byKey(const ValueKey('lineup-coarse-coach-quality-0')),
     );
@@ -487,17 +767,16 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('lineup-copy-summary')));
     await tester.pumpAndSettle();
-    expect(copyPort.summaries.single, contains('教練：Quality 0 #1'));
-    expect(copyPort.summaries.single, contains('投手：Quality 0 #1'));
+    expect(copyPort.summaries.single, contains('教練：Quality 0'));
+    expect(copyPort.summaries.single, contains('投手：Quality 0'));
 
     await tester.ensureVisible(find.text('細排'));
     await tester.tap(find.text('細排'));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('lineup-fine-coach-quality-1')),
-    );
-    expect(
-        controller.lineupDraftFor(report).fineCoaches, contains('quality-1'));
+    expect(find.byKey(const ValueKey('lineup-fine-coaches')), findsNothing);
+    expect(controller.lineupDraftFor(report).fineCoaches, isEmpty);
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('lineup-batting-select-1')));
     await tester.tap(find.byKey(const ValueKey('lineup-batting-select-1')));
     await tester.pumpAndSettle();
     expect(find.text('目前沒有已安排守位且符合細排資格的球員。'), findsOneWidget);
@@ -569,7 +848,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('lineup-position-clear')));
     await tester.pumpAndSettle();
+    expect(
+        find.byKey(const ValueKey('lineup-position-dialog-DH')), findsNothing);
     expect(draft.battingOrder, isEmpty);
+    expect(find.text('已清除 DH；投手可重新安排棒次，摘要已同步。'), findsOneWidget);
   });
 
   testWidgets(
@@ -605,6 +887,11 @@ void main() {
         MaterialApp(home: OfficerReportPanel(controller: controller)));
     await tester.tap(find.byKey(const ValueKey('lineup-lab-entry')));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('lineup-coarse-first-0-pitcher')), 250);
+    await tester.ensureVisible(
+        find.byKey(const ValueKey('lineup-coarse-first-0-pitcher')));
+    await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey('lineup-coarse-first-0-pitcher')),
     );
@@ -613,6 +900,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('lineup-lab-entry')));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('lineup-coarse-first-0-pitcher')), 250);
     expect(
       tester
           .widget<ChoiceChip>(
@@ -629,6 +918,8 @@ void main() {
         MaterialApp(home: OfficerReportPanel(controller: controller)));
     await tester.tap(find.byKey(const ValueKey('lineup-lab-entry')));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('lineup-coarse-second-0-pitcher')), 250);
     expect(find.byKey(const ValueKey('lineup-coarse-second-0-pitcher')),
         findsOneWidget);
     expect(find.byKey(const ValueKey('lineup-coarse-first-0-pitcher')),
@@ -639,10 +930,50 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('lineup-lab-entry')));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('lineup-coarse-second-0-pitcher')), 250);
     expect(find.byKey(const ValueKey('lineup-coarse-second-0-pitcher')),
         findsOneWidget);
     expect(find.byKey(const ValueKey('lineup-coarse-first-0-pitcher')),
         findsNothing);
+  });
+
+  testWidgets(
+      'phone lineup keeps field targets usable and assignments exclusive',
+      (tester) async {
+    final report = lineupReport(attending: 3, unanswered: 0);
+    final controller = await pumpLineupLab(tester, report, fine: false);
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.text('細排'));
+    await tester.tap(find.text('細排'));
+    await tester.pumpAndSettle();
+    for (final position in LineupFieldPosition.values) {
+      final size = tester
+          .getSize(find.byKey(ValueKey('lineup-position-${position.label}')));
+      expect(size.width, greaterThanOrEqualTo(44));
+      expect(size.height, greaterThanOrEqualTo(44));
+    }
+    final pitcher = find.byKey(const ValueKey('lineup-position-P'));
+    await tester.ensureVisible(pitcher);
+    await tester.tap(pitcher);
+    await tester.pumpAndSettle();
+    await tester
+        .tap(find.byKey(const ValueKey('lineup-position-P-player-quality-0')));
+    await tester.pumpAndSettle();
+    final catcher = find.byKey(const ValueKey('lineup-position-C'));
+    await tester.ensureVisible(catcher);
+    await tester.tap(catcher);
+    await tester.pumpAndSettle();
+    await tester
+        .tap(find.byKey(const ValueKey('lineup-position-C-player-quality-0')));
+    await tester.pumpAndSettle();
+    final draft = controller.lineupDraftFor(report);
+    expect(draft.fieldAssignments[LineupFieldPosition.pitcher], isNull);
+    expect(
+        draft.fieldAssignments[LineupFieldPosition.catcher]?.id, 'quality-0');
+    expect(tester.takeException(), isNull);
   });
 
   test('canonical adapter uses exact read path and default bounded query',
@@ -650,6 +981,7 @@ void main() {
     final transport = ReportTransport();
     final repository = CanonicalOfficerReportRepository(
       await reportApi(transport),
+      gameLabels: const {'game_44': '主隊 vs 客隊'},
     );
     final report = await repository.readSingleGame(
       principalId: 'officer',
@@ -662,6 +994,7 @@ void main() {
       )
     ]);
     expect(report.attending.single.displayName, '已出席');
+    expect(report.gameLabel, '主隊 vs 客隊');
     expect(report.attending.single.memberNumber, 18);
     expect(report.notAttending.single.memberNumber, isNull);
     expect(report.notAttending.single.reply, AttendanceReply.notAttending);
@@ -1280,6 +1613,8 @@ void main() {
   testWidgets('granted shell navigates and renders read-only report cohorts', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 2200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final controller = controllerFor();
     await controller.applyFreshPrincipal(
       principalId: 'read',
@@ -1293,14 +1628,26 @@ void main() {
     expect(find.text('單場出席報表'), findsOneWidget);
     await controller.loadSingleGame('fictional-game', online: true);
     await tester.pump();
-    expect(find.text('出席'), findsOneWidget);
-    expect(find.text('不出席'), findsOneWidget);
-    expect(find.text('尚未回覆'), findsOneWidget);
-    expect(find.textContaining('回覆率 88%'), findsOneWidget);
-    expect(find.text('觀察場次：8 / 12'), findsOneWidget);
-    expect(find.text('最低回覆率：60%'), findsOneWidget);
-    expect(find.textContaining('產生時間：2026-08-19'), findsOneWidget);
+    expect(find.text('已回覆'), findsOneWidget);
+    expect(find.text('追蹤待回覆'), findsOneWidget);
+    expect(find.text('本場未回覆 1 人・符合篩選 1 人'), findsOneWidget);
+    expect(find.text('回覆 88%'), findsOneWidget);
+    expect(find.text('觀察近 8 / 12 場・最低回覆率 60%'), findsOneWidget);
+    expect(find.textContaining('更新時間：'), findsOneWidget);
+    expect(find.byKey(const ValueKey('debug-officer-report-projection')),
+        findsNothing);
     expect(find.text('送出回覆'), findsNothing);
+    await tester.tap(find.text('尚未回覆隊員'));
+    await tester.pumpAndSettle();
+    expect(find.text('球員回覆概況'), findsOneWidget);
+    expect(find.text('歷史回覆概況'), findsOneWidget);
+    expect(find.text('回覆率 88%'), findsOneWidget);
+    await controller.applyFreshPrincipal(
+        principalId: 'other',
+        reportReadGrant: const ManagementReportReadGrant.denied());
+    await tester.pumpAndSettle();
+    expect(find.text('報表內容已更新或關閉，請返回重新開啟。'), findsOneWidget);
+    expect(find.text('尚未回覆隊員'), findsNothing);
   });
 
   testWidgets('offline cached report has read-only semantics', (tester) async {
@@ -1364,7 +1711,9 @@ void main() {
       (offline, 'offline_cached_readonly'),
     ]) {
       await tester.pumpWidget(
-        MaterialApp(home: OfficerReportPanel(controller: controller)),
+        MaterialApp(
+            home: OfficerReportPanel(
+                controller: controller, diagnosticEnabled: true)),
       );
       final projection =
           find.byKey(const ValueKey('debug-officer-report-projection'));
@@ -1464,7 +1813,9 @@ void main() {
     );
 
     await tester.pumpWidget(
-      MaterialApp(home: OfficerReportPanel(controller: controller)),
+      MaterialApp(
+          home: OfficerReportPanel(
+              controller: controller, diagnosticEnabled: true)),
     );
     final projection =
         find.byKey(const ValueKey('debug-officer-report-projection'));

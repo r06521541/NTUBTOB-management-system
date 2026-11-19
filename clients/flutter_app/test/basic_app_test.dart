@@ -10,6 +10,18 @@ import 'package:ntubtob_portal/main.dart' as entrypoint;
 import 'package:ntubtob_portal/notification_center.dart';
 import 'package:ntubtob_portal/officer_prereview.dart';
 
+Future<void> revealHomeEntry(WidgetTester tester, Finder finder) async {
+  final scrollable = find
+      .descendant(
+        of: find.byType(BasicGamesView),
+        matching: find.byType(Scrollable),
+      )
+      .first;
+  await tester.scrollUntilVisible(finder, 180, scrollable: scrollable);
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+}
+
 class _DelayedIndexStore extends MemoryStore {
   final aIndexStarted = Completer<void>();
   final releaseA = Completer<void>();
@@ -651,7 +663,9 @@ void main() {
       ),
     ));
 
-    await tester.tap(find.byKey(const ValueKey('notification-center-entry')));
+    await revealHomeEntry(
+        tester, find.byKey(const ValueKey('home-tab-notifications')));
+    await tester.tap(find.byKey(const ValueKey('home-tab-notifications')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('場地異動'));
     await tester.pumpAndSettle();
@@ -680,6 +694,7 @@ void main() {
     );
     await controller.load(online: true);
     final transport = QueueTransport()
+      ..responses.add(ApiResponse(200, {'items': [], 'next_cursor': null}))
       ..responses.add(ApiResponse(200, eventJson(id: 'event_147')));
     final api = await apiFor(transport, MemoryStore());
     await tester.pumpWidget(MaterialApp(
@@ -693,14 +708,16 @@ void main() {
       ),
     ));
 
-    await tester.tap(find.byKey(const ValueKey('notification-center-entry')));
+    await revealHomeEntry(
+        tester, find.byKey(const ValueKey('home-tab-notifications')));
+    await tester.tap(find.byKey(const ValueKey('home-tab-notifications')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('場地異動'));
     await tester.pumpAndSettle();
 
     expect(find.byType(EventDetailPage), findsOneWidget);
     expect(find.text('受邀身分：客座球員'), findsOneWidget);
-    expect(transport.calls.single.$2, '/events/event_147');
+    expect(transport.calls.last.$2, '/events/event_147');
     expect(client.detailReads, 0);
   });
 
@@ -730,7 +747,9 @@ void main() {
       ),
     ));
 
-    await tester.tap(find.byKey(const ValueKey('notification-center-entry')));
+    await revealHomeEntry(
+        tester, find.byKey(const ValueKey('home-tab-notifications')));
+    await tester.tap(find.byKey(const ValueKey('home-tab-notifications')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('場地異動'));
     await tester.pump();
@@ -774,7 +793,9 @@ void main() {
       ),
     ));
 
-    await tester.tap(find.byKey(const ValueKey('notification-center-entry')));
+    await revealHomeEntry(
+        tester, find.byKey(const ValueKey('home-tab-notifications')));
+    await tester.tap(find.byKey(const ValueKey('home-tab-notifications')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('場地異動'));
     await tester.pumpAndSettle();
@@ -824,7 +845,7 @@ void main() {
         lastSyncedAt: DateTime.utc(2026),
       ),
     ));
-    expect(find.byKey(const ValueKey('events-entry')), findsNothing);
+    expect(find.byKey(const ValueKey('home-tab-events')), findsNothing);
 
     await tester.pumpWidget(MaterialApp(
       home: BasicGamesView(
@@ -835,9 +856,8 @@ void main() {
         lastSyncedAt: DateTime.utc(2026),
       ),
     ));
-    await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('events-entry')), 100);
-    await tester.tap(find.byKey(const ValueKey('events-entry')));
+    await revealHomeEntry(
+        tester, find.byKey(const ValueKey('events-offline-unavailable')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('events-offline-unavailable')),
         findsOneWidget);
@@ -880,6 +900,41 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('event-event_1')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('event-cancelled')), findsOneWidget);
+  });
+
+  testWidgets(
+      'event cards distinguish unknown and unanswered attendance on phone',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final unanswered = eventJson(id: 'event_2', withAttendance: true);
+    unanswered['attendance'] = {
+      ...unanswered['attendance'] as Map<String, Object?>,
+      'own_reply': null,
+    };
+    final transport = QueueTransport()
+      ..responses.add(ApiResponse(200, {
+        'items': [eventJson(), unanswered],
+        'next_cursor': null,
+      }));
+    final api = await apiFor(transport, MemoryStore());
+    await tester.pumpWidget(MaterialApp(
+      home: EventListPage(
+        api: api,
+        online: true,
+        principalScope: 'person_1',
+        visibleGames: const [],
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('球隊活動'), findsOneWidget);
+    expect(find.text('查看出席狀態'), findsOneWidget);
+    expect(find.text('我的回覆：尚未回覆'), findsOneWidget);
+    final date = DateTime.parse(unanswered['start_at'] as String).toLocal();
+    final localizations =
+        MaterialLocalizations.of(tester.element(find.byType(EventListPage)));
+    expect(find.text(localizations.formatFullDate(date)), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   test('event linked game resolves only inside the visible game scope', () {
@@ -1203,11 +1258,13 @@ void main() {
       ),
     );
 
+    await tester.tap(find.byKey(const ValueKey('home-tab-account')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('account-data-status-entry')));
     await tester.pumpAndSettle();
-    expect(find.text('帳號與資料狀態'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, '帳號與資料狀態'), findsOneWidget);
     expect(find.text('可見名稱'), findsOneWidget);
-    expect(find.textContaining('伺服器同步資料'), findsWidgets);
+    expect(find.text('已同步的帳號資料'), findsOneWidget);
     expect(find.byKey(const ValueKey('management-report-entry')), findsNothing);
     expect(api.session.api, isA<QueueTransport>());
     expect((api.session.api as QueueTransport).calls, isEmpty);
@@ -1269,6 +1326,8 @@ void main() {
         ),
       );
 
+      await tester.tap(find.byKey(const ValueKey('home-tab-account')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('support-app-info-entry')));
       await tester.pumpAndSettle();
 
@@ -1315,6 +1374,8 @@ void main() {
       ),
     );
 
+    await tester.tap(find.byKey(const ValueKey('home-tab-account')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('account-data-status-entry')));
     await tester.pumpAndSettle();
     final semantics = tester.getSemantics(
@@ -1345,6 +1406,8 @@ void main() {
         ),
       );
 
+      await tester.tap(find.byKey(const ValueKey('home-tab-account')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('account-data-status-entry')));
       await tester.pumpAndSettle();
       final semantics = tester.getSemantics(
@@ -1388,6 +1451,10 @@ void main() {
           ),
         ),
       );
+      await tester.tap(find.byKey(const ValueKey('home-tab-account')));
+      await tester.pumpAndSettle();
+      await revealHomeEntry(
+          tester, find.byKey(const ValueKey('debug-principal-projection')));
       final projection = find.byKey(
         const ValueKey('debug-principal-projection'),
       );
@@ -1467,11 +1534,19 @@ void main() {
       ),
     );
 
+    await tester.tap(find.byKey(const ValueKey('home-tab-account')));
+    await tester.pumpAndSettle();
+    await revealHomeEntry(
+        tester, find.byKey(const ValueKey('debug-principal-projection')));
     final projection = find.byKey(const ValueKey('debug-principal-projection'));
     final label = tester.getSemantics(projection).label;
     expect(label, contains('報表讀取：啟用'));
     expect(label, contains('來源：offline_cache（離線快取，非權威）'));
     expect(label, isNot(contains('fresh_server')));
+    await tester.tap(find.byKey(const ValueKey('home-tab-games')));
+    await tester.pumpAndSettle();
+    await revealHomeEntry(
+        tester, find.byKey(const ValueKey('management-report-entry')));
     expect(
       find.byKey(const ValueKey('management-report-entry')),
       findsOneWidget,
@@ -1500,6 +1575,10 @@ void main() {
       ),
     );
 
+    await tester.tap(find.byKey(const ValueKey('home-tab-account')));
+    await tester.pumpAndSettle();
+    await revealHomeEntry(
+        tester, find.byKey(const ValueKey('debug-principal-projection')));
     final projection = find.byKey(const ValueKey('debug-principal-projection'));
     final label = tester.getSemantics(projection).label;
     expect(label, contains('來源：unknown（來源未確認，非權威）'));
@@ -1570,6 +1649,8 @@ void main() {
         find.byKey(const ValueKey('debug-principal-projection')),
         findsNothing,
       );
+      await revealHomeEntry(
+          tester, find.byKey(const ValueKey('management-report-entry')));
       expect(
         find.byKey(const ValueKey('management-report-entry')),
         findsOneWidget,
@@ -1623,6 +1704,8 @@ void main() {
           ),
         ),
       );
+      await revealHomeEntry(
+          tester, find.byKey(const ValueKey('management-report-entry')));
       expect(
         find.byKey(const ValueKey('management-report-entry')),
         findsOneWidget,
@@ -1630,8 +1713,8 @@ void main() {
       expect(find.text('通知廣播'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('management-report-entry')));
       await tester.pumpAndSettle();
-      expect(find.text('出席報表'), findsOneWidget);
-      expect(find.text('唯讀出席報表'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, '出席報表'), findsOneWidget);
+      expect(find.text('選擇賽事，查看回覆與試排守位'), findsOneWidget);
       expect(find.text('送出回覆'), findsNothing);
     },
   );
@@ -1693,6 +1776,7 @@ void main() {
     );
     final entry = find.byKey(const ValueKey('notification-publishing-entry'));
     await tester.scrollUntilVisible(entry, 100);
+    await revealHomeEntry(tester, entry);
     await tester.tap(entry);
     await tester.pumpAndSettle();
     await tester.enterText(
@@ -1763,6 +1847,7 @@ void main() {
     );
     final entry = find.byKey(const ValueKey('notification-publishing-entry'));
     await tester.scrollUntilVisible(entry, 100);
+    await revealHomeEntry(tester, entry);
     await tester.tap(entry);
     await tester.pumpAndSettle();
     await tester.enterText(
@@ -1819,8 +1904,8 @@ void main() {
       find.byKey(const ValueKey('game-g')),
       100,
     );
-    await tester.tap(find.byKey(const ValueKey('game-g')));
-    await tester.pump();
+    expect(tester.widget<ListTile>(find.byKey(const ValueKey('game-g'))).onTap,
+        isNull);
     expect(find.text('賽事與出席'), findsNothing);
     expect(transport.calls, isEmpty);
   });
@@ -1859,12 +1944,10 @@ void main() {
 
     final earlySubtitle = tester
         .widget<Text>(
-          find
-              .descendant(
-                of: find.byKey(const ValueKey('game-early')),
-                matching: find.byType(Text),
-              )
-              .last,
+          find.descendant(
+            of: find.byKey(const ValueKey('game-early')),
+            matching: find.textContaining('早場球館'),
+          ),
         )
         .data!;
     expect(earlySubtitle, contains('早場球館'));
@@ -2128,10 +2211,8 @@ void main() {
         isNot(initialSyncLabel),
       );
       expect(
-        tester
-            .getSemantics(find.byKey(const ValueKey('games-refresh-result')))
-            .label,
-        contains('重新整理完成'),
+        find.byKey(const ValueKey('games-refresh-result')),
+        findsNothing,
       );
     },
   );
@@ -2213,11 +2294,14 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('已回覆隊員'), findsNWidgets(2));
     expect(find.text('未回覆'), findsNothing);
     for (final reply in AttendanceReply.values) {
       expect(find.byKey(ValueKey('reply-${reply.wire}')), findsOneWidget);
     }
+    await tester.drag(find.byType(ListView), const Offset(0, -220));
+    await tester.pumpAndSettle();
+    expect(find.text('已回覆隊員'), findsOneWidget);
+    expect(find.text('已回覆'), findsOneWidget);
   });
 
   testWidgets('list and detail share readable localized game metadata', (
@@ -2249,12 +2333,10 @@ void main() {
     );
     final listMetadata = tester
         .widget<Text>(
-          find
-              .descendant(
-                of: find.byKey(const ValueKey('game-g')),
-                matching: find.byType(Text),
-              )
-              .last,
+          find.descendant(
+            of: find.byKey(const ValueKey('game-g')),
+            matching: find.textContaining('60 分鐘'),
+          ),
         )
         .data;
 
@@ -2276,9 +2358,9 @@ void main() {
         .widget<Text>(find.byKey(const ValueKey('game-detail-metadata')))
         .data;
 
-    expect(detailMetadata, listMetadata);
-    expect(detailMetadata, contains('球場'));
-    expect(detailMetadata, contains('60 分鐘'));
+    expect(detailMetadata, endsWith(listMetadata!.split('・').first));
+    expect(find.textContaining('球場'), findsWidgets);
+    expect(find.text('60 分鐘'), findsOneWidget);
     expect(detailMetadata, isNot(contains('2026-08-18T12:00:00.000Z')));
   });
 
@@ -2320,6 +2402,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: GameDetailPage(
+            diagnosticEnabled: true,
             key: ValueKey('detail-${reply.wire}'),
             api: api,
             gameId: 'g',
@@ -2350,7 +2433,7 @@ void main() {
     final api = await apiFor(transport, MemoryStore());
     await tester.pumpWidget(
       MaterialApp(
-        home: GameDetailPage(api: api, gameId: 'g'),
+        home: GameDetailPage(diagnosticEnabled: true, api: api, gameId: 'g'),
       ),
     );
     await tester.pumpAndSettle();
@@ -2376,7 +2459,7 @@ void main() {
     final api = await apiFor(transport, MemoryStore());
     await tester.pumpWidget(
       MaterialApp(
-        home: GameDetailPage(api: api, gameId: 'g'),
+        home: GameDetailPage(diagnosticEnabled: true, api: api, gameId: 'g'),
       ),
     );
     await tester.pumpAndSettle();
@@ -2394,7 +2477,7 @@ void main() {
       tester
           .widget<ChoiceChip>(find.byKey(const ValueKey('reply-attending')))
           .selected,
-      isTrue,
+      isFalse,
     );
   });
 
@@ -2415,13 +2498,14 @@ void main() {
       final api = await apiFor(transport, MemoryStore());
       await tester.pumpWidget(
         MaterialApp(
-          home: GameDetailPage(api: api, gameId: 'g'),
+          home: GameDetailPage(diagnosticEnabled: true, api: api, gameId: 'g'),
         ),
       );
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey('reply-attending')));
-      await tester.tap(find.text('送出回覆'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('確認回覆'));
       await tester.pumpAndSettle();
 
       expect(
@@ -2468,12 +2552,13 @@ void main() {
     final api = await apiFor(transport, store);
     await tester.pumpWidget(
       MaterialApp(
-        home: GameDetailPage(api: api, gameId: 'g'),
+        home: GameDetailPage(diagnosticEnabled: true, api: api, gameId: 'g'),
       ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('reply-not_attending')));
-    await tester.tap(find.text('送出回覆'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('確認回覆'));
     await tester.pumpAndSettle();
     final uncertain = find.byKey(const ValueKey('mutation-uncertain'));
     expect(uncertain, findsOneWidget);
@@ -2497,12 +2582,13 @@ void main() {
     final api = await apiFor(transport, MemoryStore());
     await tester.pumpWidget(
       MaterialApp(
-        home: GameDetailPage(api: api, gameId: 'g'),
+        home: GameDetailPage(diagnosticEnabled: true, api: api, gameId: 'g'),
       ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('reply-attending')));
-    await tester.tap(find.text('送出回覆'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('確認回覆'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mutation-uncertain')), findsOneWidget);
     expect(find.byKey(const ValueKey('mutation-error')), findsNothing);
@@ -2533,12 +2619,13 @@ void main() {
     final api = await apiFor(transport, MemoryStore());
     await tester.pumpWidget(
       MaterialApp(
-        home: GameDetailPage(api: api, gameId: 'g'),
+        home: GameDetailPage(diagnosticEnabled: true, api: api, gameId: 'g'),
       ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('reply-attending')));
-    await tester.tap(find.text('送出回覆'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('確認回覆'));
     await tester.pump();
     expect(find.text('送出中'), findsOneWidget);
     expect(
@@ -2546,12 +2633,14 @@ void main() {
       findsNothing,
     );
     expect(
-      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      tester
+          .widget<ChoiceChip>(find.byKey(const ValueKey('reply-attending')))
+          .onSelected,
       isNull,
     );
     gate.complete();
     await tester.pumpAndSettle();
-    expect(find.text('送出回覆'), findsOneWidget);
+    expect(find.text('送出回覆'), findsNothing);
     expect(
       tester
           .widget<Semantics>(
@@ -2662,6 +2751,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: GameDetailPage(
+          diagnosticEnabled: true,
           api: await apiFor(visibleTransport, MemoryStore()),
           gameId: 'g',
         ),
@@ -3023,7 +3113,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('reply-attending')));
-    await tester.tap(find.text('送出回覆'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('確認回覆'));
     await tester.pumpAndSettle();
     final error = find.byKey(const ValueKey('mutation-error'));
     expect(error, findsOneWidget);
@@ -3063,7 +3154,7 @@ void main() {
     expect(controller.pending.map((game) => game.id), ['action-0', 'action-1']);
     expect(controller.nearestAction!.id, 'action-0');
     expect(controller.state, MemberActionState.actionable);
-    expect(controller.message(online: true), contains('最近待處理'));
+    expect(controller.message(online: true), contains('還有出席回覆等你確認'));
   });
 
   test('member action bounds concurrency and deduplicates in-flight reads',
@@ -3123,7 +3214,7 @@ void main() {
     expect(controller.pending, isEmpty);
     expect(controller.unknown, hasLength(2));
     expect(controller.state, MemberActionState.partialUnknown);
-    expect(controller.message(online: false), contains('未知不列為待處理'));
+    expect(controller.message(online: false), contains('回覆尚待確認'));
   });
 
   test('member action principal switch clears same-game observations offline',
@@ -3185,7 +3276,7 @@ void main() {
     expect(controller.state, MemberActionState.partialUnknown);
   });
 
-  testWidgets('action dashboard renders states and refreshes only opened game',
+  testWidgets('action dashboard opens a reply dialog and allows canceling',
       (tester) async {
     final games = actionGames(2);
     final reads = <String>[];
@@ -3201,7 +3292,6 @@ void main() {
     }, clock: () => DateTime.utc(2026, 8, 23));
     await controller.load(principalScope: 'A', games: games, online: true);
     final api = await apiFor(QueueTransport(), MemoryStore());
-    var scheduleOpened = false;
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: MemberActionHome(
@@ -3211,7 +3301,6 @@ void main() {
           online: true,
           controller: controller,
           onOpenGame: (_) async {},
-          onOpenSchedule: () => scheduleOpened = true,
         ),
       ),
     ));
@@ -3220,11 +3309,15 @@ void main() {
         find.byKey(const ValueKey('action-home-actionable')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('action-home-open-nearest')));
     await tester.pumpAndSettle();
-    expect(reads.where((id) => id == 'action-0'), hasLength(2));
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(reads.where((id) => id == 'action-0'), hasLength(1));
     expect(reads.where((id) => id == 'action-1'), hasLength(1));
-    expect(find.byKey(const ValueKey('action-home-resolved')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('action-home-schedule')));
-    expect(scheduleOpened, isTrue);
+    expect(
+        find.byKey(const ValueKey('action-home-actionable')), findsOneWidget);
+    expect(find.text('我的待回覆'), findsOneWidget);
+    expect(find.text('全部賽程'), findsNothing);
   });
 
   testWidgets('action dashboard renders loading before observations settle',
@@ -3244,7 +3337,6 @@ void main() {
           online: true,
           controller: controller,
           onOpenGame: (_) async {},
-          onOpenSchedule: () {},
         ),
       ),
     ));
@@ -3285,5 +3377,116 @@ void main() {
       online: true,
     );
     expect(failed.state, MemberActionState.retryableError);
+  });
+
+  for (final entry in <String?, String>{
+    null: '尚未回覆❓',
+    'undecided': '未決定🤔',
+    'attending': '出席⭕',
+    'not_attending': '不出席❌',
+    'arriving_late': '晚到😅',
+    'leaving_early': '早退👋',
+  }.entries) {
+    testWidgets('next game displays Chinese status for ${entry.key}',
+        (tester) async {
+      final transport = QueueTransport()
+        ..responses.add(ApiResponse(200, attendanceJson(ownReply: entry.key)));
+      final api = await apiFor(transport, MemoryStore());
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: NextAuthorizedGameCard(
+            api: api,
+            game: Game('g', DateTime.utc(2026, 9, 12), 120, '球場', '主隊', '客隊'),
+            online: true,
+            onOpen: () {},
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text(entry.value), findsOneWidget);
+      expect(find.byKey(const ValueKey('next-game-date')), findsOneWidget);
+      expect(transport.calls, hasLength(1));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('next game failed read is unknown rather than unanswered',
+      (tester) async {
+    final transport = QueueTransport()
+      ..responses.add(ApiResponse(503, errorJson('SERVICE_UNAVAILABLE')));
+    final api = await apiFor(transport, MemoryStore());
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: NextAuthorizedGameCard(
+          api: api,
+          game: Game('g', DateTime.utc(2026, 9, 12), 120, null, null, null),
+          online: true,
+          onOpen: () {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('暫時無法確認'), findsOneWidget);
+    expect(find.text('尚未回覆'), findsNothing);
+    expect(transport.calls, hasLength(1));
+  });
+
+  testWidgets('detail keeps confirmed Chinese status separate from draft',
+      (tester) async {
+    final transport = QueueTransport()
+      ..responses.addAll([
+        ApiResponse(200, gameJson()),
+        ApiResponse(200, attendanceJson()),
+        ApiResponse(200, mutationJson()),
+        ApiResponse(200, attendanceJson(ownReply: 'attending')),
+      ]);
+    final api = await apiFor(transport, MemoryStore());
+    await tester.pumpWidget(MaterialApp(
+      home: GameDetailPage(api: api, gameId: 'g'),
+    ));
+    await tester.pumpAndSettle();
+    final status = find.byKey(const ValueKey('game-own-reply-status'));
+    expect(tester.widget<AppStatusBadge>(status).label, '未決定🤔');
+    expect(find.textContaining('fresh_server_get'), findsNothing);
+    expect(find.textContaining('undecided'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('reply-attending')));
+    await tester.pump();
+    expect(tester.widget<AppStatusBadge>(status).label, '未決定🤔');
+    await tester.pumpAndSettle();
+    expect(find.text('這次選擇：出席⭕'), findsOneWidget);
+    expect(transport.calls.where((call) => call.$1 == 'PUT'), isEmpty);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppStatusBadge>(status).label, '未決定🤔');
+    await tester.tap(find.byKey(const ValueKey('reply-attending')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('確認回覆'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppStatusBadge>(status).label, '出席⭕');
+    expect(find.byKey(const ValueKey('game-reply-draft')), findsNothing);
+    expect(transport.calls.where((call) => call.$1 == 'PUT'), hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('unanswered detail requires an explicit selection before submit',
+      (tester) async {
+    final transport = QueueTransport()
+      ..responses.addAll([
+        ApiResponse(200, gameJson()),
+        ApiResponse(200, attendanceJson(ownReply: null)),
+      ]);
+    await tester.pumpWidget(MaterialApp(
+      home: GameDetailPage(
+          api: await apiFor(transport, MemoryStore()), gameId: 'g'),
+    ));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<AppStatusBadge>(
+                find.byKey(const ValueKey('game-own-reply-status')))
+            .label,
+        '尚未回覆❓');
+    expect(find.byKey(const ValueKey('game-submit-reply')), findsNothing);
+    expect(transport.calls.where((call) => call.$1 == 'PUT'), isEmpty);
   });
 }

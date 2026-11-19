@@ -133,7 +133,7 @@ void main() {
     expect(port.settings, 0);
     await tester.tap(find.byKey(const ValueKey('theme-preference')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('dark').last);
+    await tester.tap(find.text('深色').last);
     await tester.pump();
     expect(selected, LocalThemePreference.dark);
     expect(await preferences.theme(), LocalThemePreference.dark);
@@ -148,11 +148,13 @@ void main() {
     await tester.pumpWidget(const ProductionDemoApp(
       flavor: FlavorConfig(AppFlavor.development),
     ));
+    await tester.tap(find.byKey(const ValueKey('demo-controls-toggle')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('demo-pending-review')));
     await tester.pumpAndSettle();
     expect(find.byType(PendingReviewPage), findsOneWidget);
     expect(find.text('請補充球隊屆別。'), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('demo-settings')));
     await tester.pumpAndSettle();

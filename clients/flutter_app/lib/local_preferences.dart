@@ -113,7 +113,13 @@ class _LocalPreferencesPageState extends State<LocalPreferencesPage> {
             value: _theme,
             items: [
               for (final value in LocalThemePreference.values)
-                DropdownMenuItem(value: value, child: Text(value.name)),
+                DropdownMenuItem(
+                    value: value,
+                    child: Text(switch (value) {
+                      LocalThemePreference.system => '跟隨系統',
+                      LocalThemePreference.light => '淺色',
+                      LocalThemePreference.dark => '深色',
+                    })),
             ],
             onChanged: (next) async {
               if (next == null) return;
@@ -125,6 +131,10 @@ class _LocalPreferencesPageState extends State<LocalPreferencesPage> {
         ),
         const Divider(),
         const ListTile(title: Text('通知')),
+        const AppNoticePanel(
+          title: '目前使用 App 內通知',
+          message: '目前版本尚未提供裝置推播；允許系統通知不會啟用推播。請到通知中心查看隊務消息。',
+        ),
         ListTile(
             title: const Text('要求通知權限'),
             subtitle: const Text('只在您點擊後請求系統權限'),

@@ -67,6 +67,26 @@ void main() {
     expect(tapped, isTrue);
   });
 
+  testWidgets('status badge wraps on narrow screens with large text',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: appTheme(Brightness.light),
+      home: const MediaQuery(
+        data: MediaQueryData(textScaler: TextScaler.linear(2)),
+        child: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 110,
+              child: AppStatusBadge(label: '暫時無法確認'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    expect(tester.takeException(), isNull);
+    expect(tester.getSemantics(find.byType(AppStatusBadge)).label, '暫時無法確認');
+  });
+
   testWidgets('shared components remain usable with large text scale',
       (tester) async {
     await tester.pumpWidget(MaterialApp(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ntubtob_portal/basic_app.dart';
 import 'package:ntubtob_portal/foundation.dart';
@@ -34,8 +35,11 @@ void main() {
       ProductionDemoApp(
         flavor: const FlavorConfig(AppFlavor.development),
         probe: probe,
+        clock: () => DateTime.utc(2026, 10, 27, 0, 30),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('demo-controls-toggle')));
     await tester.pumpAndSettle();
   }
 
@@ -51,6 +55,32 @@ void main() {
     }
     await tester.pumpAndSettle();
   }
+
+  Future<void> revealCalendar(WidgetTester tester, Finder finder) async {
+    final scrollable = find.descendant(
+        of: find.byType(ScheduleDiscoveryPage),
+        matching: find.byWidgetPredicate((widget) =>
+            widget is Scrollable &&
+            widget.axisDirection == AxisDirection.down));
+    await tester.scrollUntilVisible(finder, 240, scrollable: scrollable.first);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('fake preview supports mouse dragging on phone viewport',
+      (tester) async {
+    await pumpDemo(tester);
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.tap(find.byKey(const ValueKey('demo-controls-toggle')));
+    await tester.pumpAndSettle();
+    final home = find.byType(ListView).first;
+    final controller = tester.widget<ListView>(home).controller!;
+    expect(controller.offset, 0);
+    await tester.drag(home, const Offset(0, -400),
+        kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(controller.offset, greaterThan(0));
+    expect(tester.takeException(), isNull);
+  });
 
   test('fake composition selects production demo and real stays bootstrap', () {
     final fake = entrypoint.composeRoot(config(ClientMode.fake));
@@ -73,6 +103,8 @@ void main() {
     expect(find.text('虛構展示資料・不使用帳號・不連線'), findsOneWidget);
     expect(find.byType(BasicGamesView), findsOneWidget);
     expect(find.byKey(const ValueKey('game-game_901')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('home-tab-account')));
+    await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('account-data-status-entry')),
       findsOneWidget,
@@ -124,9 +156,9 @@ void main() {
   ) async {
     final probe = ProductionDemoProbe();
     await pumpDemo(tester, probe: probe);
-    final initialAttendanceReads = probe.attendanceReads;
 
     await reveal(tester, find.byKey(const ValueKey('game-game_901')));
+    final initialAttendanceReads = probe.attendanceReads;
     await tester.tap(find.byKey(const ValueKey('game-game_901')));
     await tester.pumpAndSettle();
 
@@ -138,11 +170,37 @@ void main() {
     expect(probe.unexpectedTransportCalls, 0);
 
     await tester.tap(find.byKey(const ValueKey('reply-undecided')));
-    await tester.tap(find.text('送出回覆'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('確認回覆'));
     await tester.pumpAndSettle();
     expect(probe.replyMutations, 1);
     expect(probe.attendanceReads, initialAttendanceReads + 2);
     expect(probe.unexpectedTransportCalls, 0);
+  });
+
+  testWidgets('home event badge replies in place and card opens details',
+      (tester) async {
+    await pumpDemo(tester);
+    final card = find.byKey(const ValueKey('event-event_901'));
+    await reveal(tester, card);
+    final badge =
+        find.descendant(of: card, matching: find.textContaining('我的回覆：'));
+    await tester.ensureVisible(badge);
+    await tester.pumpAndSettle();
+    await tester.tap(badge);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byType(EventDetailPage), findsNothing);
+    await tester.tap(find.widgetWithText(ChoiceChip, '不參加'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('確認回覆'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: card, matching: find.text('我的回覆：不參加')),
+        findsOneWidget);
+    await tester
+        .tap(find.descendant(of: card, matching: find.text('虛構秋季交流活動')));
+    await tester.pumpAndSettle();
+    expect(find.byType(EventDetailPage), findsOneWidget);
   });
 
   testWidgets(
@@ -151,9 +209,7 @@ void main() {
       final probe = ProductionDemoProbe();
       await pumpDemo(tester, probe: probe);
 
-      await tester.ensureVisible(find.byKey(const ValueKey('events-entry')));
-      await tester.tap(find.byKey(const ValueKey('events-entry')));
-      await tester.pumpAndSettle();
+      await reveal(tester, find.byKey(const ValueKey('event-event_901')));
       expect(find.byKey(const ValueKey('event-event_901')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('event-event_901')));
       await tester.pumpAndSettle();
@@ -180,7 +236,7 @@ void main() {
       await tester.tap(find.text('確認回覆'));
       await tester.pumpAndSettle();
       expect(find.text('出席回覆已儲存。'), findsOneWidget);
-      expect(find.text('目前：參加'), findsOneWidget);
+      expect(find.text('我的回覆：參加'), findsWidgets);
       expect(probe.eventReplyMutations, 1);
       expect(probe.activityReplyMutations, 0);
       expect(probe.replyMutations, 0);
@@ -230,9 +286,7 @@ void main() {
         final probe = ProductionDemoProbe();
         probe.eventMutationFixture = fixture.value;
         await pumpDemo(tester, probe: probe);
-        await tester.ensureVisible(find.byKey(const ValueKey('events-entry')));
-        await tester.tap(find.byKey(const ValueKey('events-entry')));
-        await tester.pumpAndSettle();
+        await reveal(tester, find.byKey(const ValueKey('event-event_901')));
         await tester.tap(find.byKey(const ValueKey('event-event_901')));
         await tester.pumpAndSettle();
         await tester.tap(
@@ -255,10 +309,10 @@ void main() {
     final probe = ProductionDemoProbe();
     await pumpDemo(tester, probe: probe);
     final home = tester.widget<BasicGamesView>(find.byType(BasicGamesView));
-    expect(home.memberActionClock!(), DateTime.utc(2026, 8, 21, 8, 30));
+    expect(home.memberActionClock!(), DateTime.utc(2026, 10, 27, 0, 30));
     expect(
         find.byKey(const ValueKey('action-home-actionable')), findsOneWidget);
-    expect(find.textContaining('未來最多 5 場'), findsOneWidget);
+    expect(find.text('近期最多 5 場賽事'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('demo-data-resolved')));
     await tester.pumpAndSettle();
@@ -279,7 +333,7 @@ void main() {
       find.byKey(const ValueKey('action-home-partialUnknown')),
       findsOneWidget,
     );
-    expect(find.textContaining('未知不列為待處理'), findsOneWidget);
+    expect(find.textContaining('回覆尚待確認'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('demo-data-empty')));
     await tester.pumpAndSettle();
@@ -288,59 +342,64 @@ void main() {
     expect(probe.unexpectedTransportCalls, 0);
   });
 
-  testWidgets('schedule discovery groups, filters, and keeps search on return',
+  testWidgets('calendar connects a multi-day event across week rows',
       (tester) async {
     await pumpDemo(tester);
-
-    await tester.tap(find.byKey(const ValueKey('schedule-discovery-entry')));
+    await tester.tap(find.byKey(const ValueKey('home-tab-schedule')));
     await tester.pumpAndSettle();
-
     expect(find.byType(ScheduleDiscoveryPage), findsOneWidget);
+    expect(find.byKey(const ValueKey('schedule-month-grid')), findsOneWidget);
+    expect(find.text('列表'), findsNothing);
+    expect(find.text('週'), findsNothing);
+    expect(find.text('今天'), findsOneWidget);
+    expect(find.byKey(const ValueKey('schedule-search')), findsNothing);
+    expect(find.byKey(const ValueKey('schedule-jump-today')), findsNothing);
+    expect(find.byKey(const ValueKey('schedule-jump-next')), findsNothing);
+    await revealCalendar(
+        tester, find.byKey(const ValueKey('schedule-game-game_901')));
     expect(
         find.byKey(const ValueKey('schedule-game-game_901')), findsOneWidget);
-    expect(
-        find.byKey(const ValueKey('schedule-game-game_903')), findsOneWidget);
-    expect(find.byKey(const ValueKey('schedule-date-2026-10-03T00:00:00.000')),
+    expect(find.byKey(const ValueKey('calendar-event-event_901-2026-11-07')),
         findsOneWidget);
 
-    await tester.tap(
-      find.byKey(const ValueKey('schedule-filter-withLocation')),
-    );
+    final nextPeriod = find.byKey(const ValueKey('schedule-next-period'));
+    await tester.ensureVisible(nextPeriod);
     await tester.pumpAndSettle();
-    expect(
-        find.byKey(const ValueKey('schedule-game-game_901')), findsOneWidget);
-    expect(find.byKey(const ValueKey('schedule-game-game_903')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('schedule-filter-all')));
+    await tester.tap(nextPeriod);
     await tester.pumpAndSettle();
-
-    await tester.enterText(
-      find.byKey(const ValueKey('schedule-search')),
-      '猛虎',
-    );
+    for (final day in [12, 13, 14, 15]) {
+      final weekStart = day < 14 ? '07' : '14';
+      final bar =
+          find.byKey(ValueKey('calendar-span-event_903-2026-12-$weekStart'));
+      final span = tester.getRect(bar);
+      expect(span.height, 2);
+      final cell = find.byKey(ValueKey('schedule-day-2026-12-$day'));
+      expect(
+          tester.getCenter(cell).dx, inInclusiveRange(span.left, span.right));
+      expect(span.bottom, lessThanOrEqualTo(tester.getRect(cell).bottom));
+      expect(
+          find.descendant(
+              of: cell, matching: find.byIcon(Icons.event_note_outlined)),
+          findsOneWidget);
+    }
+    for (final day in [12, 13, 14, 15]) {
+      final date = '2026-12-$day';
+      final dateButton = find.byKey(ValueKey('schedule-day-$date'));
+      await tester.ensureVisible(dateButton);
+      await tester.tap(dateButton);
+      await tester.pumpAndSettle();
+      final event = find.byKey(ValueKey('calendar-event-event_903-$date'));
+      await revealCalendar(tester, event);
+      expect(find.descendant(of: event, matching: find.text('虛構十二月冬季訓練')),
+          findsOneWidget);
+      expect(find.textContaining(day == 12 ? '開始・跨日活動' : '跨日活動・接續'),
+          findsOneWidget);
+      if (day == 15) expect(find.textContaining('結束'), findsOneWidget);
+    }
+    await tester
+        .tap(find.byKey(const ValueKey('calendar-event-event_903-2026-12-15')));
     await tester.pumpAndSettle();
-    expect(
-        find.byKey(const ValueKey('schedule-game-game_903')), findsOneWidget);
-    expect(find.byKey(const ValueKey('schedule-game-game_901')), findsNothing);
-
-    await tester.tap(find.byKey(const ValueKey('schedule-game-game_903')));
-    await tester.pumpAndSettle();
-    expect(find.byType(GameDetailPage), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<TextField>(find.byKey(const ValueKey('schedule-search')))
-          .controller!
-          .text,
-      '猛虎',
-    );
-
-    await tester.enterText(
-      find.byKey(const ValueKey('schedule-search')),
-      '不存在的球隊',
-    );
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('schedule-no-match')), findsOneWidget);
+    expect(find.byType(EventDetailPage), findsOneWidget);
   });
 
   testWidgets('schedule discovery distinguishes empty and offline cached views',
@@ -350,23 +409,35 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('demo-data-empty')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('schedule-discovery-entry')));
+    await reveal(tester, find.byKey(const ValueKey('home-tab-schedule')));
+    await tester.tap(find.byKey(const ValueKey('home-tab-schedule')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('schedule-empty')), findsOneWidget);
-    await tester.pageBack();
+    expect(find.byKey(const ValueKey('schedule-month-grid')), findsOneWidget);
+    await revealCalendar(
+        tester, find.byKey(const ValueKey('schedule-day-no-games')));
+    expect(find.byKey(const ValueKey('schedule-day-no-games')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('home-tab-games')));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('demo-data-populated')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('demo-connectivity-offline')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('schedule-discovery-entry')));
+    await reveal(tester, find.byKey(const ValueKey('home-tab-schedule')));
+    await tester.tap(find.byKey(const ValueKey('home-tab-schedule')));
     await tester.pumpAndSettle();
     expect(find.text('離線唯讀賽程'), findsOneWidget);
     final gameReads = probe.gameReads;
     final attendanceReads = probe.attendanceReads;
     final replyMutations = probe.replyMutations;
-    await tester.tap(find.byKey(const ValueKey('schedule-game-game_901')));
+    final nov7 = find.byKey(const ValueKey('schedule-day-2026-11-07'));
+    await tester.ensureVisible(nov7);
+    await tester.pumpAndSettle();
+    await tester.tap(nov7);
+    await tester.pumpAndSettle();
+    final cachedGame = find.byKey(const ValueKey('schedule-game-game_901'));
+    await revealCalendar(tester, cachedGame);
+    await tester.tap(cachedGame);
     await tester.pumpAndSettle();
     expect(find.byType(CachedGameDetailPage), findsOneWidget);
     expect(probe.gameReads, gameReads);
@@ -375,22 +446,21 @@ void main() {
     expect(probe.unexpectedTransportCalls, 0);
   });
 
-  testWidgets('production schedule demo covers month week and empty-day states',
+  testWidgets('production calendar shows game days and returns to today',
       (tester) async {
     await pumpDemo(tester);
 
-    await tester.tap(find.byKey(const ValueKey('schedule-discovery-entry')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('月'));
+    await reveal(tester, find.byKey(const ValueKey('home-tab-schedule')));
+    await tester.tap(find.byKey(const ValueKey('home-tab-schedule')));
     await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey('schedule-next-period')),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('2026 年 10 月'), findsOneWidget);
+    expect(find.text('2026 年 12 月'), findsOneWidget);
     await tester.tap(
-      find.byKey(const ValueKey('schedule-day-2026-10-03')),
+      find.byKey(const ValueKey('schedule-day-2026-12-05')),
     );
     await tester.pumpAndSettle();
     await tester.drag(
@@ -412,25 +482,12 @@ void main() {
       const Offset(0, 900),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('週'));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('schedule-next-period')),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('schedule-game-game_905')),
-      findsOneWidget,
-    );
-
-    await tester.tap(find.text('月'));
-    await tester.pumpAndSettle();
     await tester.ensureVisible(
-      find.byKey(const ValueKey('schedule-day-2026-10-04')),
+      find.byKey(const ValueKey('schedule-day-2026-12-06')),
     );
     await tester.pumpAndSettle();
     await tester.tap(
-      find.byKey(const ValueKey('schedule-day-2026-10-04')),
+      find.byKey(const ValueKey('schedule-day-2026-12-06')),
     );
     await tester.pumpAndSettle();
     await tester.drag(
@@ -442,33 +499,13 @@ void main() {
       find.byKey(const ValueKey('schedule-day-no-games')),
       findsOneWidget,
     );
-
-    await tester.drag(
-      find.byType(ListView).first,
-      const Offset(0, 1400),
-    );
+    final todayButton = find.byKey(const ValueKey('schedule-today'));
+    await tester.ensureVisible(todayButton);
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('schedule-search')),
-      'no production demo match',
-    );
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('schedule-day-2026-10-03')),
-    );
+    await tester.tap(todayButton);
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('schedule-day-2026-10-03')),
-    );
-    await tester.pumpAndSettle();
-    await tester.drag(
-      find.byType(ListView).first,
-      const Offset(0, -900),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('schedule-day-no-match')),
-      findsOneWidget,
-    );
+    final today = DateTime.now();
+    expect(find.text('${today.year} 年 ${today.month} 月'), findsOneWidget);
   });
 
   testWidgets('production account surface is reachable without transport', (
@@ -477,6 +514,8 @@ void main() {
     final probe = ProductionDemoProbe();
     await pumpDemo(tester, probe: probe);
 
+    await tester.tap(find.byKey(const ValueKey('home-tab-account')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('account-data-status-entry')));
     await tester.pumpAndSettle();
 
@@ -494,14 +533,160 @@ void main() {
   ) async {
     final probe = ProductionDemoProbe();
     await pumpDemo(tester, probe: probe);
-    await tester.tap(find.byKey(const ValueKey('notification-center-entry')));
+    await reveal(tester, find.byKey(const ValueKey('home-tab-notifications')));
+    await tester.tap(find.byKey(const ValueKey('home-tab-notifications')));
     await tester.pumpAndSettle();
 
-    expect(find.text('通知中心 (1)'), findsOneWidget);
+    expect(find.textContaining('未讀 3 則'), findsOneWidget);
     await tester.tap(find.text('虛構賽事提醒'));
     await tester.pumpAndSettle();
     expect(find.byType(NotificationDetailPage), findsOneWidget);
     expect(find.text('這是展示用的未讀通知。'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('未讀 2 則'), findsOneWidget);
+    await tester.tap(find.text('全部已讀'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('未讀 0 則'), findsOneWidget);
+    final badges = tester.widgetList<Badge>(find.descendant(
+        of: find.byKey(const ValueKey('home-tab-notifications')),
+        matching: find.byType(Badge)));
+    expect(badges, isNotEmpty);
+    expect(badges.every((badge) => !badge.isLabelVisible), isTrue);
+    expect(probe.unexpectedTransportCalls, 0);
+  });
+
+  testWidgets(
+      'future fixtures cover November December and independent event replies',
+      (tester) async {
+    final probe = ProductionDemoProbe();
+    await pumpDemo(tester, probe: probe);
+    final home = tester.widget<BasicGamesView>(find.byType(BasicGamesView));
+    expect(home.games, hasLength(5));
+    expect(
+        home.games
+            .every((game) => game.startAt.isAfter(DateTime.utc(2026, 10, 27))),
+        isTrue);
+    final events = await home.api.events();
+    expect(events, hasLength(3));
+    expect(
+        events.every(
+            (event) => event.startAt.isAfter(DateTime.utc(2026, 10, 27))),
+        isTrue);
+    await home.api.replyToEvent('event_902', EventAttendanceReply.attending,
+        applyToActivities: false, online: true);
+    expect((await home.api.event('event_902')).attendance!.ownReply,
+        EventAttendanceReply.attending);
+    expect((await home.api.event('event_901')).attendance!.ownReply, isNull);
+    expect(probe.unexpectedTransportCalls, 0);
+  });
+
+  testWidgets(
+      'demo report filters historical replies and opens personal history',
+      (tester) async {
+    await pumpDemo(tester);
+    await tester.tap(find.byKey(const ValueKey('demo-persona-officer')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('management-report-entry')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('report-game-game_901')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('report-rate-filter')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('report-filter-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('report-rate-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('最低 100%').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('report-apply-filters')));
+    await tester.pumpAndSettle();
+    expect(find.text('目前沒有符合條件的待追蹤球員。'), findsOneWidget);
+    expect(find.text('本場未回覆 1 人・符合篩選 0 人'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('report-rate-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('至少回覆 1 場').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('report-history-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('前 5 場').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('report-apply-filters')));
+    await tester.pumpAndSettle();
+    expect(find.text('觀察前 5 場・最低回覆率 0%'), findsOneWidget);
+    await tester.tap(find.text('鄭宇翔'));
+    await tester.pumpAndSettle();
+    expect(find.text('參賽回覆概況'), findsOneWidget);
+    expect(find.text('前 20 場'), findsOneWidget);
+    expect(find.text('最近回覆'), findsOneWidget);
+  });
+
+  testWidgets('demo hides past games and ended events using its clock',
+      (tester) async {
+    await tester.pumpWidget(ProductionDemoApp(
+        flavor: const FlavorConfig(AppFlavor.development),
+        clock: () => DateTime.utc(2027, 1, 1)));
+    await tester.pumpAndSettle();
+    final home = tester.widget<BasicGamesView>(find.byType(BasicGamesView));
+    expect(home.games, isEmpty);
+    expect(await home.api.events(), isEmpty);
+  });
+
+  for (final officer in [false, true]) {
+    testWidgets('game detail links exact report only for officer=$officer',
+        (tester) async {
+      final probe = ProductionDemoProbe();
+      await pumpDemo(tester, probe: probe);
+      if (officer) {
+        await tester.tap(find.byKey(const ValueKey('demo-persona-officer')));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byKey(const ValueKey('demo-controls-toggle')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('game-game_901')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('game-officer-coarse')),
+          officer ? findsOneWidget : findsNothing);
+      expect(find.byKey(const ValueKey('game-officer-fine')),
+          officer ? findsOneWidget : findsNothing);
+      if (officer) {
+        await tester.tap(find.widgetWithText(TextButton, '追蹤待回覆'));
+        await tester.pumpAndSettle();
+        expect(find.text('虛構校友隊 vs 範例友隊'), findsOneWidget);
+        expect(find.text('追蹤待回覆').hitTestable(), findsWidgets);
+        expect(probe.reportReads, 1);
+        final fine = find.byKey(const ValueKey('game-officer-fine'));
+        await tester.ensureVisible(fine);
+        await tester.pumpAndSettle();
+        await tester.tap(fine);
+        await tester.pumpAndSettle();
+        expect(find.text('守備配置'), findsOneWidget);
+      } else {
+        expect(probe.reportReads, 0);
+      }
+      expect(probe.unexpectedTransportCalls, 0);
+    });
+  }
+
+  testWidgets('officer overview compares multiple games and opens game detail',
+      (tester) async {
+    final probe = ProductionDemoProbe();
+    await pumpDemo(tester, probe: probe);
+    final tab = find.byKey(const ValueKey('home-tab-reports'));
+    expect(tab, findsNothing);
+    await tester.tap(find.byKey(const ValueKey('demo-persona-officer')));
+    await tester.pumpAndSettle();
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    final first = find.byKey(const ValueKey('attendance-overview-game_901'));
+    final second = find.byKey(const ValueKey('attendance-overview-game_902'));
+    expect(first, findsOneWidget);
+    expect(second, findsOneWidget);
+    expect(find.descendant(of: first, matching: find.textContaining('❓')),
+        findsOneWidget);
+    await tester.tap(second);
+    await tester.pumpAndSettle();
+    expect(find.byType(GameDetailPage), findsOneWidget);
+    expect(find.text('虛構校友隊 vs 示意來賓隊'), findsOneWidget);
     expect(probe.unexpectedTransportCalls, 0);
   });
 
@@ -512,6 +697,8 @@ void main() {
     final probe = ProductionDemoProbe();
     await pumpDemo(tester, probe: probe);
 
+    await tester.tap(find.byKey(const ValueKey('home-tab-account')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('support-app-info-entry')));
     await tester.pumpAndSettle();
 
@@ -525,13 +712,14 @@ void main() {
   ) async {
     final probe = ProductionDemoProbe();
     await pumpDemo(tester, probe: probe);
-    final initialAttendanceReads = probe.attendanceReads;
-    await tester.tap(find.byKey(const ValueKey('notification-center-entry')));
+    await reveal(tester, find.byKey(const ValueKey('home-tab-notifications')));
+    await tester.tap(find.byKey(const ValueKey('home-tab-notifications')));
     await tester.pumpAndSettle();
 
     expect(find.text('虛構場地異動'), findsNothing);
     await tester.tap(find.text('載入更多'));
     await tester.pumpAndSettle();
+    final initialAttendanceReads = probe.attendanceReads;
     await tester.tap(find.text('虛構場地異動'));
     await tester.pumpAndSettle();
 
@@ -550,6 +738,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('demo-persona-officer')));
     await tester.pumpAndSettle();
+    await reveal(tester, find.byKey(const ValueKey('management-report-entry')));
     await tester.tap(find.byKey(const ValueKey('management-report-entry')));
     await tester.pumpAndSettle();
     expect(find.byType(CanonicalManagementReportsPage), findsOneWidget);
@@ -558,7 +747,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('officer-report-ready')), findsOneWidget);
-    expect(find.text('虛構出席隊員'), findsOneWidget);
+    expect(find.text('已回覆'), findsOneWidget);
+    expect(find.text('劉品安'), findsOneWidget);
     expect(probe.reportReads, 1);
     expect(probe.unexpectedTransportCalls, 0);
   });
@@ -570,23 +760,25 @@ void main() {
     await pumpDemo(tester, probe: probe);
     await tester.tap(find.byKey(const ValueKey('demo-persona-officer')));
     await tester.pumpAndSettle();
+    await reveal(tester, find.byKey(const ValueKey('management-report-entry')));
     await tester.tap(find.byKey(const ValueKey('management-report-entry')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('report-game-game_901')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('attendance-insights')), findsOneWidget);
-    expect(find.textContaining('可出席 1 人'), findsOneWidget);
+    expect(find.text('晚到😅 · 1 人'), findsOneWidget);
+    expect(find.text('本場未回覆 1 人・符合篩選 1 人'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('lineup-lab-entry')));
     await tester.pumpAndSettle();
-    expect(find.text('這是本次開啟期間的規劃草稿，不是正式提交，也不會儲存或分享。'), findsOneWidget);
+    expect(find.text('本次規劃草稿・關閉後不保留，不會正式提交或分享。'), findsOneWidget);
     expect(find.byKey(const ValueKey('lineup-warning')), findsOneWidget);
     expect(find.text('先發 0/9・缺 9 人・候補／未安排 1 人・尚未回覆 1 人'), findsOneWidget);
     await tester.tap(find.text('細排'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('lineup-empty-slot-9')), findsOneWidget);
     expect(find.byKey(const ValueKey('lineup-empty-slot-1')), findsOneWidget);
-    expect(find.text('虛構不出席隊員'), findsNothing);
+    expect(find.text('謝明哲'), findsNothing);
     expect(probe.unexpectedTransportCalls, 0);
   });
 
@@ -596,6 +788,7 @@ void main() {
     await pumpDemo(tester, probe: probe);
     await tester.tap(find.byKey(const ValueKey('demo-persona-officer')));
     await tester.pumpAndSettle();
+    await reveal(tester, find.byKey(const ValueKey('management-report-entry')));
     await tester.tap(find.byKey(const ValueKey('management-report-entry')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('report-game-game_902')));
@@ -604,10 +797,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('lineup-warning')), findsOneWidget);
-    expect(find.text('先發 0/9・缺 9 人・候補／未安排 10 人・尚未回覆 0 人'), findsOneWidget);
+    expect(find.text('先發 0/9・缺 9 人・候補／未安排 11 人・尚未回覆 0 人'), findsOneWidget);
     await tester.tap(find.text('細排'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('候補／未安排 10'));
+    await tester.tap(find.text('候補／未安排 11'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('lineup-reserve-fictional-ready-9')),
@@ -629,6 +822,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('demo-persona-officer')));
     await tester.tap(find.byKey(const ValueKey('demo-connectivity-offline')));
     await tester.pumpAndSettle();
+    await reveal(tester, find.byKey(const ValueKey('management-report-entry')));
     await tester.tap(find.byKey(const ValueKey('management-report-entry')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('report-game-game_901')));

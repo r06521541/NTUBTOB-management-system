@@ -357,11 +357,13 @@ class AppStatusBadge extends StatelessWidget {
     required this.label,
     this.tone = AppStatusTone.neutral,
     this.icon,
+    this.large = false,
   });
 
   final String label;
   final AppStatusTone tone;
   final IconData? icon;
+  final bool large;
 
   @override
   Widget build(BuildContext context) {
@@ -391,12 +393,15 @@ class AppStatusBadge extends StatelessWidget {
                 Icon(icon, size: 16, color: foreground),
                 const SizedBox(width: 6),
               ],
-              Text(
-                label,
-                style: Theme.of(context)
-                    .textTheme
-                    .labelMedium
-                    ?.copyWith(color: foreground, fontWeight: FontWeight.w800),
+              Flexible(
+                child: Text(
+                  label,
+                  style: (large
+                          ? Theme.of(context).textTheme.titleMedium
+                          : Theme.of(context).textTheme.labelMedium)
+                      ?.copyWith(
+                          color: foreground, fontWeight: FontWeight.w800),
+                ),
               ),
             ],
           ),
