@@ -110,6 +110,8 @@ def load_erasure_receipt(
             ("0020_erasure_intake",),
             ("0021_erasure_continuity",),
             ("0022_erasure_retention",),
+            ("0023_erasure_minimal_retention",),
+            ("0024_erasure_provider_phases",),
         ):
             raise ErasureReceiptUnavailable("schema_not_ready")
         if (
@@ -164,6 +166,8 @@ def load_erasure_receipt(
                 ("0020_erasure_intake",),
                 ("0021_erasure_continuity",),
                 ("0022_erasure_retention",),
+                ("0023_erasure_minimal_retention",),
+                ("0024_erasure_provider_phases",),
             )
             else set()
         )

@@ -43,7 +43,9 @@ class RetentionPostgresTests(unittest.TestCase):
             )
         command.upgrade(self.config, REVISION)
         self.now = self.connection.scalar(text("SELECT clock_timestamp()"))
-        self.requested = self.now - timedelta(days=179)
+        self.requested = self.now - timedelta(
+            days=getattr(self, "request_age_days", 179)
+        )
         self.generation = str(
             self.connection.scalar(
                 text("SELECT account_generation FROM ntubtob.people WHERE id=:id"),
@@ -346,15 +348,25 @@ class RetentionPostgresTests(unittest.TestCase):
             )
         )
 
-    def complete_with_plan(
-        self, *, online_days_ago=31, record_custody=True, unfinished=False
-    ):
+    def capture_plan(self):
         self.connection.execute(
             text(
                 "INSERT INTO ntubtob.account_erasure_sealed_plans(job_id,key_id,ciphertext) VALUES(:id,'fictional-shared-key',:blob)"
             ),
             dict(id=self.job, blob=b"x" * 60),
         )
+
+    def complete_with_plan(
+        self,
+        *,
+        online_days_ago=31,
+        record_custody=True,
+        unfinished=False,
+        capture_plan=True,
+        provider_result=None,
+    ):
+        if capture_plan:
+            self.capture_plan()
         online = self.now - timedelta(days=online_days_ago)
         self.fixture.update(
             self.job,
@@ -391,19 +403,45 @@ class RetentionPostgresTests(unittest.TestCase):
                 ),
                 dict(item=item, seq=sequence, kind=kind, result=result, now=online),
             )
-        if unfinished:
+        if unfinished or provider_result is not None:
+            provider_item = str(uuid4())
             self.connection.execute(
                 text(
                     "INSERT INTO ntubtob.account_erasure_items(id,job_id,stage,binding_hash,expected_generation,created_at) VALUES(:id,:job,'provider_revocation',:hash,:generation,:now)"
                 ),
                 dict(
-                    id=str(uuid4()),
+                    id=provider_item,
                     job=self.job,
                     hash="e" * 64,
                     generation=self.generation,
                     now=online,
                 ),
             )
+            if provider_result is not None:
+                for sequence, kind, result in (
+                    (1, "started", "in_progress"),
+                    (
+                        2,
+                        (
+                            "unknown"
+                            if provider_result == "response_unknown"
+                            else "confirmed"
+                        ),
+                        provider_result,
+                    ),
+                ):
+                    self.connection.execute(
+                        text(
+                            "INSERT INTO ntubtob.account_erasure_item_events(item_id,event_sequence,event_kind,result_code,occurred_at) VALUES(:item,:seq,:kind,:result,:now)"
+                        ),
+                        dict(
+                            item=provider_item,
+                            seq=sequence,
+                            kind=kind,
+                            result=result,
+                            now=online,
+                        ),
+                    )
         self.fixture.update(
             self.job,
             status="online_completed",
