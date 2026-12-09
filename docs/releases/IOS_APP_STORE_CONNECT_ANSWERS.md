@@ -4,7 +4,7 @@
 準備契約，不是App Store Connect已填寫、Apple審核、signed archive或發布證據。Apple Console當下若出現不同問題，停止
 並依當下官方說明重新分類，不用舊答案硬填。
 
-已完成的真實簽署、本人TestFlight安裝／更新與Google核心smoke見[TASK-198 report](../coordination/reports/TASK-198.md)。
+已完成的真實簽署、本人TestFlight安裝／更新與Google核心smoke見[TASK-198 report](../coordination/archive/tasks-169-203/reports/TASK-198.md)。
 下列manifest仍是準備契約，不是live進度表；不把`required`／`blocked`值當作重做已接受步驟的指令。
 
 ## 固定candidate範圍

@@ -8,7 +8,7 @@ Team ID、App ID、certificate/profile識別值、private key、provider值、�
 
 - 截至2026-09-16，隔離staging／real／Basic候選已完成真實簽署、Apple接收及僅Owner內測分發；
   Owner確認`1.0.0 (1)`安裝與六項核心smoke、`1.0.0 (2)`更新後進首頁。逐build證據與限制見
-  [`TASK-198 report`](../coordination/reports/TASK-198.md)，不以本清單取代exact artifact／run evidence。
+  [`TASK-198 report`](../coordination/archive/tasks-169-203/reports/TASK-198.md)，不以本清單取代exact artifact／run evidence。
 - `APPLE_SIGN_IN_REPOSITORY_STATUS`仍為`not_implemented`，default TestFlight inspection仍BLOCKED；明確
   `--artifact-only`只檢查既存IPA完整性，不授權upload／release，見`IOS_CLOUD_BUILD_RUNBOOK.md`。
 - 既有Apple資源與已保存的簽署／上傳Secrets不重建、不要求重填。Apple登入後端仍未備妥；LINE／Apple真機登入、

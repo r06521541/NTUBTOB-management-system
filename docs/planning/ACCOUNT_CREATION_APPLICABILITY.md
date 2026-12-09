@@ -22,7 +22,7 @@ is mandatory. Retention periods and identifiable-roster exceptions remain undeci
 ## Evidence levels
 
 - SOURCE: inspected repository behavior, not a claim of live availability.
-- RECORDED BUILD: [TASK-198 report](../coordination/reports/TASK-198.md) binds
+- RECORDED BUILD: [TASK-198 report](../coordination/archive/tasks-169-203/reports/TASK-198.md) binds
   installed TestFlight 1.0.0(2) to source
   `283c9c9e3de8f395728851d28039a7b2c46a1f24`, run35048625677.
 - RECORDED RUNTIME: last sanitized staging record names

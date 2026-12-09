@@ -2,9 +2,9 @@
 
 NTUBTOB management system
 
-專案現況、協作文件、產品規劃與部署紀錄的入口見
-[`docs/README.md`](docs/README.md)。目前任務與下一位角色以
-[`docs/coordination/HANDOFF.yaml`](docs/coordination/HANDOFF.yaml) 為唯一真實來源。
+專案現況、產品規劃與部署紀錄的入口見 [`docs/README.md`](docs/README.md)；
+目前狀態見 [`docs/coordination/PROJECT_STATE.md`](docs/coordination/PROJECT_STATE.md)，
+agent 工作規則見 [`AGENTS.md`](AGENTS.md)。
 
 ## Setup Instructions
 
