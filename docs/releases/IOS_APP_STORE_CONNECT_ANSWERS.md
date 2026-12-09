@@ -4,7 +4,7 @@
 準備契約，不是App Store Connect已填寫、Apple審核、signed archive或發布證據。Apple Console當下若出現不同問題，停止
 並依當下官方說明重新分類，不用舊答案硬填。
 
-已完成的真實簽署、本人TestFlight安裝／更新與Google核心smoke見[TASK-198 report](../coordination/reports/TASK-198.md)。
+已完成的真實簽署、本人TestFlight安裝／更新與Google核心smoke見[TASK-198 report](../coordination/archive/tasks-169-203/reports/TASK-198.md)。
 下列manifest仍是準備契約，不是live進度表；不把`required`／`blocked`值當作重做已接受步驟的指令。
 
 ## 固定candidate範圍
@@ -13,7 +13,7 @@
 - 只提供Basic會員能力；不宣稱Officer／Admin、push、deep link或crash upload。
 - 支援iOS 15以上；TestFlight source vector為`staging + real + Release + testflight`。
 - LINE／Google／Apple登入的provider限制與不可用情境必須在測試說明中明列，不得以repository測試代替真機證據。
-- 機器可讀草稿位於[`ios-testflight-preparation.json`](ios-testflight-preparation.json)，只可輸出
+- 機器可讀草稿位於[`ios-testflight-preparation.json`](../coordination/archive/docs-2026-12/releases/ios-testflight-preparation.json)（已封存），只可輸出
   `PREPARATION_ONLY`，不得輸出帳號、URL、provider或簽章識別資料。
 
 ## 可預先貼入的繁體中文草稿

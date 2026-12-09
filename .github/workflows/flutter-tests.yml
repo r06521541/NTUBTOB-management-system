@@ -2,13 +2,18 @@ name: Flutter tests
 
 on:
   workflow_call:
+    inputs:
+      native:
+        description: Run the Android and iOS build gates
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 jobs:
   test:
-    name: Flutter 3.47.0 / Android API 36 gate
+    name: Flutter 3.47.0 / Dart tests and Android API 36 gate
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -30,6 +35,7 @@ jobs:
         run: flutter pub get
 
       - name: Install Android API 36
+        if: inputs.native
         shell: bash
         run: |
           set -euo pipefail
@@ -111,12 +117,14 @@ jobs:
         run: flutter test
 
       - name: Build fake Android debug APK
+        if: inputs.native
         run: >-
           flutter build apk --debug
           --dart-define=APP_FLAVOR=development
           --dart-define=CLIENT_MODE=fake
 
       - name: Prove unsigned release fails closed
+        if: inputs.native
         run: |
           if flutter build appbundle --release \
             --dart-define=RELEASE_CHANNEL=android-closed \
@@ -132,6 +140,7 @@ jobs:
           fi
 
       - name: Create an external fictional contract-test signer
+        if: inputs.native
         shell: bash
         env:
           CONTRACT_KEYSTORE: ${{ runner.temp }}/mobile-release-contract.jks
@@ -163,6 +172,7 @@ jobs:
           echo "CONTRACT_SIGNER_SHA256=$fingerprint" >> "$GITHUB_ENV"
 
       - name: Build signed contract-test Android App Bundle
+        if: inputs.native
         working-directory: ${{ github.workspace }}
         env:
           MOBILE_RELEASE_CONTRACT_TEST: "true"
@@ -178,6 +188,7 @@ jobs:
           python3 -m tools.android_candidate_operator contract-test-build
 
       - name: Run mobile release tooling tests with offline bundletool
+        if: inputs.native
         working-directory: ${{ github.workspace }}
         run: >-
           python3 -m unittest
@@ -187,6 +198,7 @@ jobs:
           -v
 
       - name: Inspect signed contract-test Android App Bundle
+        if: inputs.native
         working-directory: ${{ github.workspace }}
         run: >-
           python3 -m tools.mobile_release inspect-aab
@@ -202,6 +214,7 @@ jobs:
 
   ios_xcode_feasibility:
     name: Xcode 26.3 / fictional archive and temporary Keychain
+    if: inputs.native
     runs-on: macos-15
     timeout-minutes: 15
     env:
@@ -221,7 +234,7 @@ jobs:
         run: python -m pip install --no-cache-dir -r tools/requirements-ios-profile-intake.txt
 
       - name: Compile TestFlight supervisor and reject invalid input before custody
-        run: python -m unittest tools.tests.test_ios_testflight_inputs tools.tests.test_ios_testflight_signing tools.tests.test_ios_testflight_native -v
+        run: python -m unittest tools.tests.test_ios_testflight_inputs -v
 
       - name: Verify fictional PKCS12 memory-only native import
         run: python -m tools.ios_pkcs12_compatibility
@@ -246,6 +259,7 @@ jobs:
 
   ios_compile_contract:
     name: Flutter 3.47.0 / iOS unsigned Release archive gate
+    if: inputs.native
     runs-on: macos-15
     timeout-minutes: 30
     env:

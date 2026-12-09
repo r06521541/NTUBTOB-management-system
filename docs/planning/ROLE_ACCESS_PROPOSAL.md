@@ -69,4 +69,4 @@ Event 發布時依 qualification eligibility rules 建立 `event_invitees` 快�
 在進入正式實作前，需先確認現有 Member model、登入 session 與管理 allowlist 的相容演進方案，再提出 migration、回填、舊版相容與 rollback。本文不授權修改 schema。
 
 TASK-047 核准的 Person／Member／auth identity／qualification 與多類型 Event 一體化藍圖另見
-[`ROLE_PERSISTENCE_PLAN.md`](ROLE_PERSISTENCE_PLAN.md)。該模型取代把 access/status 直接放在 Member 的早期方案；仍不代表 migration 已獲批准。
+[`ROLE_PERSISTENCE_PLAN.md`](../coordination/archive/docs-2026-12/planning/ROLE_PERSISTENCE_PLAN.md)。該模型取代把 access/status 直接放在 Member 的早期方案；仍不代表 migration 已獲批准。

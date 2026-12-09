@@ -16,11 +16,11 @@ Reviewed inputs:
 - SQL: `docs/operations/sql/portal-data-0001-to-0003.sql`
 - checksum: adjacent `.sha256` file
 - sanitized production catalog: `TASK-049-SUPABASE-CATALOG-SANITIZED.md`
-- RLS decisions: `PORTAL_DATA_RLS_DECISION_PACKAGE.md`
+- RLS decisions (archived): `docs/coordination/archive/docs-2026-12/operations/data/PORTAL_DATA_RLS_DECISION_PACKAGE.md`
 - logical backup controls: `PORTAL_DATA_LOGICAL_BACKUP_RUNBOOK.md`
 - evidence form: `PORTAL_DATA_MIGRATION_EVIDENCE_TEMPLATE.md`
-- execution-time pre-check: `docs/operations/sql/TASK-062-phase-a-precheck.sql`
-- execution-time post-check: `docs/operations/sql/TASK-062-phase-a-postcheck.sql`
+- execution-time pre-check: `docs/coordination/archive/docs-2026-12/operations/sql/TASK-062-phase-a-precheck.sql`
+- execution-time post-check: `docs/coordination/archive/docs-2026-12/operations/sql/TASK-062-phase-a-postcheck.sql`
 
 Both checks have adjacent SHA-256 sidecars. Verify the fixed repository artifacts offline before the
 window with `python -m tools.portal_data_phase_a_evidence verify-repository`. Never edit either SQL

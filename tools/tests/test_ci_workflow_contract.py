@@ -144,6 +144,7 @@ class WorkflowContractTests(unittest.TestCase):
     def test_each_service_job_is_scope_gated(self):
         commands = {
             "web_portal": "apps/web_portal/tests",
+            "mobile_api": "apps/mobile_api/tests",
             "game_broadcast": "apps/game_broadcast_service/tests",
             "notify_cron": "apps/notify_cronjob_service/tests",
             "deployment_tools": 'tools/tests -p "test_deploy_*.py"',
@@ -159,7 +160,6 @@ class WorkflowContractTests(unittest.TestCase):
                 self.assertNotIn("services:", block)
         deployment = job_block(self.source, "deployment_tools")
         self.assertIn("tools.tests.test_ios_candidate_inspector", deployment)
-        self.assertIn("tools.tests.test_ios_store_readiness", deployment)
         self.assertIn("os: [ubuntu-latest, windows-latest]", deployment)
         self.assertIn("runs-on: ${{ matrix.os }}", deployment)
         self.assertIn("fail-fast: false", deployment)
@@ -457,6 +457,30 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("needs.classify.outputs.full == 'true'", block)
         self.assertIn("needs.classify.outputs.flutter == 'true'", block)
         self.assertIn("uses: ./.github/workflows/flutter-tests.yml", block)
+        self.assertIn(
+            "native: ${{ needs.classify.outputs.full == 'true' || "
+            "needs.classify.outputs.flutter_native == 'true' }}",
+            block,
+        )
+
+    def test_platform_builds_run_only_for_native_flutter_changes(self):
+        self.assertIn("      native:\n", self.flutter_source)
+        self.assertIn("        default: true\n", self.flutter_source)
+        for job in ("ios_xcode_feasibility", "ios_compile_contract"):
+            with self.subTest(job=job):
+                self.assertIn(
+                    "    if: inputs.native\n",
+                    job_block(self.flutter_source, job),
+                )
+        dart = job_block(self.flutter_source, "test")
+        for step in ("Check formatting", "Analyze", "Run all tests"):
+            with self.subTest(step=step):
+                after = dart.split(f"- name: {step}\n", 1)[1]
+                self.assertNotIn("if:", after.split("- name:", 1)[0])
+        for step in ("Install Android API 36", "Build fake Android debug APK"):
+            with self.subTest(step=step):
+                after = dart.split(f"- name: {step}\n", 1)[1]
+                self.assertTrue(after.startswith("        if: inputs.native\n"))
 
     def test_final_gate_is_stable_always_runs_and_observes_every_child(self):
         block = job_block(self.source, "final")
@@ -469,6 +493,7 @@ class WorkflowContractTests(unittest.TestCase):
             "flutter",
             "portal_data",
             "web_portal",
+            "mobile_api",
             "game_broadcast",
             "notify_cron",
             "deployment_tools",
@@ -514,17 +539,20 @@ class WorkflowContractTests(unittest.TestCase):
             "FLUTTER",
             "PORTAL_DATA",
             "WEB_PORTAL",
+            "MOBILE_API",
             "GAME_BROADCAST",
             "NOTIFY_CRON",
             "DEPLOYMENT_TOOLS",
             "UPDATE_SCHEDULE",
             "LINE_WEBHOOK",
+            "FLUTTER_NATIVE",
             "FULL",
         ):
             base_environment[f"CI_SCOPE_{scope}"] = "false"
         for job in (
             "PORTAL_DATA",
             "WEB_PORTAL",
+            "MOBILE_API",
             "GAME_BROADCAST",
             "NOTIFY_CRON",
             "DEPLOYMENT_TOOLS",
@@ -560,6 +588,7 @@ class WorkflowContractTests(unittest.TestCase):
         for job in (
             "PORTAL_DATA",
             "WEB_PORTAL",
+            "MOBILE_API",
             "GAME_BROADCAST",
             "NOTIFY_CRON",
             "DEPLOYMENT_TOOLS",

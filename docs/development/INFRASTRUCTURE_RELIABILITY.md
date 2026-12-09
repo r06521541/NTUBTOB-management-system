@@ -1,7 +1,7 @@
 # 重要基礎建設：可靠性實作指引
 
 本頁供 signing、CI/CD、credential transport、operator、migration/recovery 等工具的下一位實作者使用。
-規範與授權只見 [COLLABORATION 8.1](../coordination/COLLABORATION.md)；本頁是操作配方與教訓索引，
+需要 Owner 核准的範圍見 [AGENTS.md](../../AGENTS.md)；本頁是操作配方與教訓索引，
 不是新規章、平台成功證據或真實執行批准。Windows已知陷阱另見 [AGENT_ENVIRONMENT](AGENT_ENVIRONMENT.md)。
 
 ## 先辨識我們在建什麼

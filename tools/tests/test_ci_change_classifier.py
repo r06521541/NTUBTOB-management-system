@@ -70,6 +70,7 @@ class ChangeClassifierTests(unittest.TestCase):
     def test_each_application_and_function_selects_its_suite(self):
         cases = (
             ("apps/web_portal/tests/test_route.py", "web_portal"),
+            ("apps/mobile_api/app.py", "mobile_api"),
             ("apps/game_broadcast_service/main.py", "game_broadcast"),
             ("apps/notify_cronjob_service/tests/test_health.py", "notify_cron"),
             ("functions/update_game_schedule/tests/test_filter.py", "update_schedule"),
@@ -83,8 +84,7 @@ class ChangeClassifierTests(unittest.TestCase):
     def test_flutter_sources_and_reusable_workflow_select_flutter(self):
         for path in (
             "clients/flutter_app/lib/main.dart",
-            "clients/flutter_app/android/app/build.gradle.kts",
-            ".github/workflows/flutter-tests.yml",
+            "clients/flutter_app/test/widget_test.dart",
         ):
             with self.subTest(path=path):
                 self.assertScopes([path], "flutter")
@@ -125,22 +125,70 @@ class ChangeClassifierTests(unittest.TestCase):
             "deployment_tools",
         )
 
-    def test_ios_store_manifest_always_selects_its_validator(self):
+    def test_native_flutter_changes_also_select_platform_builds(self):
+        for path in (
+            "clients/flutter_app/android/app/build.gradle.kts",
+            "clients/flutter_app/ios/Runner/AppDelegate.swift",
+            "clients/flutter_app/pubspec.yaml",
+            "clients/flutter_app/pubspec.lock",
+            ".github/workflows/flutter-tests.yml",
+        ):
+            with self.subTest(path=path):
+                self.assertScopes([path], "flutter", "flutter_native")
         self.assertScopes(
-            ["docs/releases/ios-testflight-preparation.json"],
+            [
+                "clients/flutter_app/lib/main.dart",
+                "clients/flutter_app/ios/Podfile",
+            ],
+            "flutter",
+            "flutter_native",
+        )
+
+    def test_native_flutter_scope_cannot_stand_alone_at_the_gate(self):
+        self.assertIn(
+            "native Flutter scope requires flutter",
+            final_gate_failures(
+                outputs(flutter_native=True), results(quality="success")
+            ),
+        )
+        self.assertEqual(
+            final_gate_failures(
+                outputs(flutter=True, flutter_native=True),
+                results(quality="success", flutter="success"),
+            ),
+            [],
+        )
+
+    def test_shared_library_selects_every_python_suite_but_not_flutter(self):
+        self.assertScopes(
+            ["shared_lib/shared_module/models/member.py"],
+            "portal_data",
+            "web_portal",
+            "mobile_api",
+            "game_broadcast",
+            "notify_cron",
             "deployment_tools",
+            "update_schedule",
+            "line_webhook",
         )
         self.assertScopes(
             [
-                "docs/releases/ios-testflight-preparation.json",
-                "docs/releases/IOS_APP_STORE_CONNECT_ANSWERS.md",
+                "shared_lib/shared_module/settings.py",
+                "clients/flutter_app/lib/main.dart",
             ],
+            "flutter",
+            "portal_data",
+            "web_portal",
+            "mobile_api",
+            "game_broadcast",
+            "notify_cron",
             "deployment_tools",
+            "update_schedule",
+            "line_webhook",
         )
 
     def test_shared_dependencies_workflow_models_and_unknown_paths_are_full(self):
         for path in (
-            "shared_lib/shared_module/models/member.py",
             "requirements.txt",
             ".github/workflows/python-tests.yml",
             "tools/ci_change_classifier.py",

@@ -7,7 +7,7 @@ reviewed, installed, or exercised on a real device.
 ## Build modes
 
 Cloud rehearsal and the future signing custody boundary are documented in
-[`IOS_CLOUD_BUILD_RUNBOOK.md`](../../../docs/releases/IOS_CLOUD_BUILD_RUNBOOK.md).
+[`IOS_CLOUD_BUILD_RUNBOOK.md`](../../../docs/coordination/archive/docs-2026-12/releases/IOS_CLOUD_BUILD_RUNBOOK.md).
 The inspector's explicit `--artifact-only` option verifies an existing signed
 IPA without treating Apple runtime readiness as artifact integrity. It retains
 all signature/profile/entitlement checks and never authorizes upload/release.

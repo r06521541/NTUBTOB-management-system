@@ -4,21 +4,14 @@
 
 ## 協作與目前狀態
 
-- `coordination/HANDOFF.yaml`：目前任務、狀態與下一位角色的唯一真實來源。
-- `coordination/PROJECT_STATE.md`：跨任務的系統現況、優先佇列、風險與已完成工作。
-- `coordination/DECISIONS.md`：目前仍有效的產品、技術、授權與安全決策。
-- `coordination/COLLABORATION.md`：Main Work、Domain Work、Codex writer、advisor 與 Owner 的角色、交棒、PR 及 commit 規則。
-- `coordination/CODEX_SESSION_ANCHOR.md`：建立新 Codex writer session 時可直接貼上的固定啟動提示。
-- `coordination/tasks/`：可執行任務規格。
-- `coordination/reports/`：Codex writer 實作報告。
-- `coordination/reviews/`：Main／Domain Work 驗收報告。
-- `coordination/archive/`：已完成階段與舊 governance 歷史；預設不讀，先看 closeout／archive index。
+- [`../AGENTS.md`](../AGENTS.md)：agent 工作規則、需要 Owner 核准的事、驗證指令。
+- `coordination/PROJECT_STATE.md`：現在的系統狀態與下一步。
+- `coordination/DECISIONS.md`：仍然有效的產品、架構、授權與安全決策。
+- `coordination/archive/`：歷史紀錄，平常不讀、不構成現在的授權。舊版協作規範、交棒檔與 DEC 原文在
+  `archive/governance/`；TASK-169～203 的 task／report／review 在 `archive/tasks-169-203/`；已完成的一次性 runbook、SQL
+  與被取代的規劃在 `archive/docs-2026-12/`（保留原路徑）；更早的依階段分在其他子目錄。
 
-`tasks`、`reports` 與 `reviews` 只放當前或尚未封存的工作；判斷現在輪到誰一律以 `HANDOFF.yaml` 為準。已完成
-TASK-001～047 位於 `coordination/archive/pre-phase-c/`；Phase C 歷史證據位於 `coordination/archive/phase-c/`，
-TASK-088～122 位於 `coordination/archive/mobile-foundation-2026-08/`，TASK-123～138與140／141位於
-`coordination/archive/mobile-flutter-2026-08/`；完成的TASK-142～168、171～173索引位於
-`coordination/archive/phase-d/PHASE_D_CLOSEOUT.md`。日常只讀各目錄的closeout，不讀其中task/report/review全文。
+新工作以 PR 說明記錄範圍、驗證與限制，不再另建 task／report／review 三件組。
 
 ## 產品規劃
 
@@ -34,7 +27,6 @@ TASK-088～122 位於 `coordination/archive/mobile-foundation-2026-08/`，TASK-1
 
 - `operations/DEPLOYMENT_RUNBOOK.md`：production 部署批准閘門、停止條件與 rollback 原則。
 - `operations/GEN2_FUNCTION_ROLLBACK.md`：Cloud Functions Gen2 recovery 流程。
-- `operations/PRODUCTION_INVENTORY_2026-08-04.md`：特定日期的 production inventory 快照，不代表目前即時狀態。
 - `operations/deployments/`：歷次部署證據與 rollback 基準。
 - `operations/data/TASK-049-SUPABASE-CATALOG-SANITIZED.md`：TASK-049 去識別化的
   production schema catalog，供本機 migration fixture 與 review 使用；不含資料列或憑證。
@@ -49,10 +41,8 @@ TASK-088～122 位於 `coordination/archive/mobile-foundation-2026-08/`，TASK-1
 
 ## 本機開發
 
-- `development/INFRASTRUCTURE_RELIABILITY.md`：重要非production基礎建設的實作指引、診斷回歸與教訓索引；
-  規範權威仍為`COLLABORATION.md`第8.1節，不額外授權外部操作。
-
-- `development/ENGINEERING_FRICTION_PROPOSAL.md`：TASK-181 的流程／CI成本盤點；提案尚未生效，不授權放寬gate。
+- `development/INFRASTRUCTURE_RELIABILITY.md`：簽署、CI/CD、憑證、migration 等重要基礎建設的實作指引與教訓；
+  不額外授權外部操作。
 
 - `development/AGENT_ENVIRONMENT.md`：Windows／Codex runtime、Git、Black、gcloud、Docker、psql、checksum 與
   中斷重試的已知陷阱；本機作業必讀。
@@ -60,12 +50,6 @@ TASK-088～122 位於 `coordination/archive/mobile-foundation-2026-08/`，TASK-1
 
 ## 維護規則
 
-- 現況改變：更新 `PROJECT_STATE.md`。
-- Owner 核准重要方向：更新 `DECISIONS.md`。
-- 建立新工作：新增 `coordination/tasks/TASK-xxx.md`，標記task type／delivery group／獨立PR需求，並更新
-  `HANDOFF.yaml`。
-- Codex 完成：更新該 TASK 唯一 report；Work 驗收：更新該 TASK 唯一 review。
+- 現況改變：更新 `PROJECT_STATE.md`（保持在一個畫面內，只寫現在與下一步）。
+- Owner 核准持續有效的方向：在 `DECISIONS.md` 加一到兩行；被取代的移到 archive。
 - production deployment：新增 `operations/deployments/` 證據。
-- 不為單純交棒狀態建立多個無描述性的 commit；TASK、push與PR不必一對一，遵循 `COLLABORATION.md` 的精簡規則。
-- `COLLABORATION.md`、`PROJECT_STATE.md` 或未封存 tasks 超過文件預算時，先整理再建立 final PR；active decisions
-  不設數量上限，但出現重複、衝突或閱讀困難時由 Work 整併與封存。
