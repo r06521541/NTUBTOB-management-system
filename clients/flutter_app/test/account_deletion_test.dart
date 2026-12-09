@@ -241,7 +241,7 @@ void main() {
         .tap(find.byKey(const ValueKey('confirm-account-deletion-request')));
     await tester.pumpAndSettle();
     expect(port.requests, 1);
-    expect(find.text('申請已記錄；帳號與資料尚未刪除'), findsOneWidget);
+    expect(find.text('申請已受理；管理員會在 30 天內完成刪除'), findsOneWidget);
     expect(
         find.byKey(const ValueKey('request-account-deletion')), findsNothing);
     await tester.pumpWidget(const SizedBox());
@@ -269,7 +269,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(port.requests, 1);
     expect(port.reads, 2);
-    expect(find.text('申請已記錄；帳號與資料尚未刪除'), findsOneWidget);
+    expect(find.text('申請已受理；管理員會在 30 天內完成刪除'), findsOneWidget);
   });
 
   testWidgets('uncertain provenance survives failed then empty reconciliation',
@@ -460,7 +460,7 @@ void main() {
     await tester
         .tap(find.byKey(const ValueKey('read-account-deletion-status')));
     await tester.pumpAndSettle();
-    expect(find.text('申請已記錄；帳號與資料尚未刪除'), findsOneWidget);
+    expect(find.text('申請已受理；管理員會在 30 天內完成刪除'), findsOneWidget);
     expect(probe.deletionRequests, 1);
     expect(probe.deletionReads, 2);
     expect(probe.unexpectedTransportCalls, 0);
@@ -478,7 +478,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('demo-account-deletion')));
     await tester.pumpAndSettle();
-    expect(find.text('申請已記錄；帳號與資料尚未刪除'), findsOneWidget);
+    expect(find.text('申請已受理；管理員會在 30 天內完成刪除'), findsOneWidget);
     expect(probe.deletionRequests, 1);
     expect(probe.unexpectedTransportCalls, 0);
   });

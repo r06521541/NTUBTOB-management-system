@@ -9,29 +9,15 @@ task: docs/coordination/tasks/TASK-203.md
 report: docs/coordination/reports/TASK-203.md
 review: docs/coordination/reviews/TASK-203.md
 note: >
-  2026-12-09 Owner approved converging PR271 by squash merge into main as
-  default-off source. Pre-merge head 9ed6dd94f72318e9d3643db8d6eca44d19cf703f
-  (approved UI 6eedf18 merged with erasure bc704c4; only new dependency
-  flutter_localizations, native auth deps preserved) hosted44457035594
-  SUCCESS16/16. Merge is source integration only: no migration 0020-0024 applied,
-  no deploy, no flag enabled, not live readiness or wholeTASK completion.
-  Remaining staging/provider/device work continues as follow-up on a new branch.
-  Earlier: bc704c4 hosted40067351434 SUCCESS16/16; Flutter584PASS/analyze clean;
-  full localPG16 Python1216run OK skipped2; 0024 phase source reviewed,18PG PASS.
-  All delegated claims completed, received/handled/released; no active delegate.
-  Four owned test containers stopped, data retained; failed55435 not modified.
-  Owner approved staging-only USD5 one-off and USD1/month on 2026-11-19.
-  Verify measured costs before provisioning; provider budget alerts are not hard caps.
-  Taiwan isolated storage not AlwaysFree;
-  five new Secret versions may add0.30USD/month before storage/operations/egress.
-  Official Taiwan rates/component envelope and proposed5USD oneoff+1USD/month
-  component estimate in report is not a measured all-in quote.
-  Dedicated nonproduction
-  provider identity/consent also needed, never Owner true team-account test erasure.
-  Operator/provider-specific adapters and real custody/backup/restore/deploy/
-  device acceptance remain. Next composition binds confirmed resources/identity,
-  not another generic unbound controller. No realcloud/Secret/provider/DB/deploy
-  or production/trueaccount deletion/newfee performed.
+  2026-12-09 DEC-116 supersedes the TASK-203 erasure stack with minimal
+  admin-run account deletion (docs/planning/MINIMAL_ACCOUNT_DELETION.md) on
+  branch claude/minimal-account-deletion: unreleased erasure code and
+  migrations 0014-0024 removed (head stays 0013_account_deletion_requests);
+  Portal page lets an admin execute a pending request (Apple revoke first,
+  one transaction, team Person and attendance kept); App copy states the
+  30-day completion. TASK-203 Apple first login and Portal approval are kept.
+  No deploy, production migration, Portal Apple Secret, provider call or real
+  account deletion performed; PR not yet opened. Deploying needs the Portal to
+  receive the mobile_api Apple runtime values, approved separately.
   Preserve TASK201/SSD/environment/launcher/privacy/archive preexisting dirty.
-  TASK-203 task/report/review/HANDOFF/PROJECT_STATE closeout ships inside PR271.
   Do not auto-enable after merge or green CI.

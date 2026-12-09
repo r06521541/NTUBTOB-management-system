@@ -63,7 +63,7 @@ class SupportAppInfoPage extends StatelessWidget {
                 key: const ValueKey('account-deletion-status-entry'),
                 leading: const Icon(Icons.person_remove_outlined),
                 title: const Text('刪除申請與狀態'),
-                subtitle: const Text('僅申請流程；正式刪除尚未啟用'),
+                subtitle: const Text('在 App 內申請，30 天內完成'),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => AccountDeletionPage(client: deletionClient!),
                 )),
@@ -72,7 +72,7 @@ class SupportAppInfoPage extends StatelessWidget {
               key: ValueKey('account-deletion-request'),
               title: '帳號與刪除申請',
               body:
-                  '如需更正資料或刪除帳號，請透過既有球隊聯絡管道向管理員提出「帳號刪除申請」，並說明想處理的帳號。管理員會先確認申請人與處理範圍；請不要傳送密碼、登入權杖或其他機密資料。登出 App 不會刪除帳號或伺服器資料。',
+                  '登入後可在本頁「刪除申請與狀態」申請刪除帳號，管理員會在 30 天內刪除登入身分與 App 資料；球隊名冊與出席紀錄由球隊保留。如需更正資料，請透過既有球隊聯絡管道聯絡管理員；請不要傳送密碼、登入權杖或其他機密資料。登出 App 不會刪除帳號或伺服器資料。',
             ),
             const _InfoSection(
               title: '資料使用與隱私',

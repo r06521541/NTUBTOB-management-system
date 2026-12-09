@@ -268,7 +268,8 @@ class _AccountDeletionPageState extends State<AccountDeletionPage> {
       builder: (context) => AlertDialog(
         title: const Text('確認提出刪除申請？'),
         content:
-            const Text('這一步只記錄目前登入帳號的刪除意願，不會立即刪除帳號、隊員或出席紀錄。正式處理範圍與期限尚未啟用。'),
+            const Text('送出後，管理員會在 30 天內刪除此帳號的登入身分、App 登入狀態、裝置推播資料與 Apple 授權。'
+                '球隊名冊與出席紀錄由球隊保留。刪除完成後，此帳號將無法再登入。'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -303,7 +304,8 @@ class _AccountDeletionPageState extends State<AccountDeletionPage> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('帳號刪除申請')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
-          const Text('申請流程準備中；正式刪除尚未啟用。此頁不表示帳號或資料已刪除。'),
+          const Text('送出申請後，管理員會在 30 天內完成刪除：移除登入身分、App 登入狀態、裝置推播資料與 Apple 授權。'
+              '球隊名冊與出席紀錄由球隊保留。'),
           const SizedBox(height: 24),
           Semantics(
               liveRegion: true,
@@ -313,7 +315,7 @@ class _AccountDeletionPageState extends State<AccountDeletionPage> {
                     ? '目前未查到申請，不代表前次送出一定沒有發生。如要再次申請，請重新確認。'
                     : '目前沒有刪除申請',
                 AccountDeletionView.submitting => '正在記錄申請，請稍候',
-                AccountDeletionView.requested => '申請已記錄；帳號與資料尚未刪除',
+                AccountDeletionView.requested => '申請已受理；管理員會在 30 天內完成刪除',
                 AccountDeletionView.uncertain => '送出結果尚未確認。請查詢狀態；系統不會自動再次送出。',
                 AccountDeletionView.unavailable => '目前無法查詢申請狀態，請稍後再查詢。',
                 AccountDeletionView.offline => '離線唯讀，無法送出或查詢申請。',
