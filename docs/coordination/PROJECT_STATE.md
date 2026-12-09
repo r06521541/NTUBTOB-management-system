@@ -1,6 +1,11 @@
 # 專案狀態
 
-更新時間：2026-12-09（PR271 Owner核准以default-off來源squash合併；runtime未上線）
+更新時間：2026-12-09（DEC-116 最小帳號刪除取代TASK-203 erasure；runtime未上線）
+
+- 2026-12-09：DEC-116 改採[最小帳號刪除](../planning/MINIMAL_ACCOUNT_DELETION.md)，branch
+  `claude/minimal-account-deletion`：移除未上線 erasure 與 migration 0014–0024（head 回到 `0013`），
+  新增 Portal 管理員執行刪除（先撤銷 Apple、單一交易、保留隊員與出席）及 App「30 天內完成」文案。
+  未部署、未套用正式 migration、未設定 Portal Apple Secret、未刪除真實帳號；尚未開 PR。
 
 - 2026-12-09：PR271 head `9ed6dd9`（核准UI＋帳號刪除）hosted 16/16通過，Owner核准squash合併。
   僅來源整合：未套用migration 0020–0024、未部署、未開啟flag。staging／provider／實機驗收另開後續branch。
@@ -48,7 +53,8 @@ merge SHA 的 main CI39290862387 亦全16jobs通過，heartbeat已停止；本�
   真provider／device驗證、其餘入口的交易內阻擋、取消與完整履行executor仍待接線。
   不可部署；下列歷史測試不是最新整包驗收。未有真實刪除或hosted CI證據。
 
-- [TASK-203](tasks/TASK-203.md)：L3，同一delivery branch；首次Apple登入default-off及Portal人工核可
+- [TASK-203](tasks/TASK-203.md)：**erasure 部分已由 DEC-116 取代並移除**；保留首次Apple登入及Portal人工核可。以下為歷史紀錄。
+  L3，同一delivery branch；首次Apple登入default-off及Portal人工核可
   source已分別由獨立advisor／Main驗收，兩個完工通知皆已收到、處理並釋放claim；非整包ACCEPT。
   新增LINE-only後端guard，避免Apple身分誤入legacy操作。重建隔離安裝後Mobile90／Portal260PASS；
   backend40PASS／44PostgreSQL SKIP；未有DB競態、真實刪除、migration、Flutter、CI／PR／部署證據。

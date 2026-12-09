@@ -208,11 +208,6 @@ class AppleAdminOnboardingRoutesTests(unittest.TestCase):
             patch(
                 "shared_lib.shared_module.portal_data.identity_lifecycle.Session"
             ) as factory,
-            # Isolate management suspension on this raw-Mock database; retain
-            # the real provider/domain guard that this crafted-post test probes.
-            patch(
-                "shared_lib.shared_module.portal_data.identity_lifecycle.require_management_mutation"
-            ),
             patch.object(domain, "_require_admin"),
             patch.object(domain, "_audit_exists") as replay,
         ):

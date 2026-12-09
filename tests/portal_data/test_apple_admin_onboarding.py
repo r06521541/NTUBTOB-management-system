@@ -70,9 +70,6 @@ class AppleAdminApprovalUnitTests(unittest.TestCase):
         for target, kwargs in (
             ("Session", {"return_value": self.session}),
             ("utc_now", {"return_value": NOW}),
-            # This unit fixture exercises approval behavior with a raw mock;
-            # actual suspension rejection is covered by real-PG integration.
-            ("require_management_mutation", {"return_value": None}),
         ):
             patcher = patch(MODULE + "." + target, **kwargs)
             patcher.start()

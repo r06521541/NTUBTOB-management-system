@@ -1,8 +1,9 @@
-"""Default-unused Apple refresh-token revocation, never a retry/authority layer.
+"""Apple refresh-token revocation, never a retry/authority layer.
 
-Only invoke as the trusted prepared effect AFTER the erasure executor's durable
-dispatch fence. Callers bind the exact credential version before preparation.
-No credential lookup, persistence, logging, automatic retry or account deletion.
+Used by the administrator-run account deletion before its database transaction
+(portal_data/account_deletion_execution.py); that transaction rechecks the
+credential version. No credential lookup, persistence, logging, automatic retry
+or account deletion here.
 Apple documents empty HTTP 200 for invalidated or previously invalidated tokens:
 https://developer.apple.com/documentation/signinwithapplerestapi/revoke-tokens
 """

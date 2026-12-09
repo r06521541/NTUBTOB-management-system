@@ -1,0 +1,39 @@
+{% extends '_portal_base.html' %} {% block title %}帳號刪除申請｜NTUBTOB{% endblock %}
+{% block content %}
+    <section class="portal-title">
+        <p class="portal-eyebrow">ACCOUNT DELETION</p>
+        <h1>待處理的帳號刪除申請</h1>
+        <p>App 承諾在 30 天內完成。執行後會移除登入身分、App 登入狀態、推播裝置與 Apple 授權；隊員名冊與出席紀錄由球隊保留。</p>
+    </section>
+    {% if completed %}
+        <p role="status">已完成刪除。</p>
+    {% endif %}
+    {% if error_message %}
+        <p role="alert">{{ error_message }}</p>
+    {% endif %}
+    {% if not maintenance_enabled %}
+        <p role="status">目前為唯讀模式；執行按鈕已停用。</p>
+    {% endif %}
+    {% if pending %}
+        {% for item in pending %}
+            <article class="account-card">
+                <h2>{{ item.display_name }}</h2>
+                <p>申請時間：{{ item.requested_at.strftime('%Y-%m-%d %H:%M') }}（UTC）</p>
+                <p>登入方式：{{ item.providers|join('、') if item.providers else '無' }}</p>
+                <form method="post" action="{{ url_for('admin_execute_account_deletion') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                    <input type="hidden" name="request_id" value="{{ item.request_id }}" />
+                    <label>
+                        <input type="checkbox" name="confirm" value="yes" required
+                               {% if not maintenance_enabled %}disabled{% endif %} />
+                        我已確認這是本人申請，了解刪除無法復原
+                    </label>
+                    <button type="submit" class="portal-button"
+                            {% if not maintenance_enabled %}disabled{% endif %}>執行刪除</button>
+                </form>
+            </article>
+        {% endfor %}
+    {% else %}
+        <p>目前沒有待處理的刪除申請。</p>
+    {% endif %}
+{% endblock %}

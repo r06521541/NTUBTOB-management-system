@@ -32,17 +32,6 @@ EXPECTED_REVISIONS = (
     "0011_event_notification_guest_lifecycle",
     "0012_persistent_admin_authority",
     "0013_account_deletion_requests",
-    "0014_account_erasure_ledger",
-    "0015_account_generations",
-    "0016_erasure_cancellation",
-    "0017_erasure_work_items",
-    "0018_erasure_privacy_mutation",
-    "0019_erasure_admin_recovery",
-    "0020_erasure_intake",
-    "0021_erasure_continuity",
-    "0022_erasure_retention",
-    "0023_erasure_minimal_retention",
-    "0024_erasure_provider_phases",
 )
 EXPECTED_TABLES = {
     "access_audit",
