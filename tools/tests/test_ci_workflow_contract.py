@@ -144,6 +144,7 @@ class WorkflowContractTests(unittest.TestCase):
     def test_each_service_job_is_scope_gated(self):
         commands = {
             "web_portal": "apps/web_portal/tests",
+            "mobile_api": "apps/mobile_api/tests",
             "game_broadcast": "apps/game_broadcast_service/tests",
             "notify_cron": "apps/notify_cronjob_service/tests",
             "deployment_tools": 'tools/tests -p "test_deploy_*.py"',
@@ -468,6 +469,7 @@ class WorkflowContractTests(unittest.TestCase):
             "flutter",
             "portal_data",
             "web_portal",
+            "mobile_api",
             "game_broadcast",
             "notify_cron",
             "deployment_tools",
@@ -513,6 +515,7 @@ class WorkflowContractTests(unittest.TestCase):
             "FLUTTER",
             "PORTAL_DATA",
             "WEB_PORTAL",
+            "MOBILE_API",
             "GAME_BROADCAST",
             "NOTIFY_CRON",
             "DEPLOYMENT_TOOLS",
@@ -524,6 +527,7 @@ class WorkflowContractTests(unittest.TestCase):
         for job in (
             "PORTAL_DATA",
             "WEB_PORTAL",
+            "MOBILE_API",
             "GAME_BROADCAST",
             "NOTIFY_CRON",
             "DEPLOYMENT_TOOLS",
@@ -559,6 +563,7 @@ class WorkflowContractTests(unittest.TestCase):
         for job in (
             "PORTAL_DATA",
             "WEB_PORTAL",
+            "MOBILE_API",
             "GAME_BROADCAST",
             "NOTIFY_CRON",
             "DEPLOYMENT_TOOLS",

@@ -70,6 +70,7 @@ class ChangeClassifierTests(unittest.TestCase):
     def test_each_application_and_function_selects_its_suite(self):
         cases = (
             ("apps/web_portal/tests/test_route.py", "web_portal"),
+            ("apps/mobile_api/app.py", "mobile_api"),
             ("apps/game_broadcast_service/main.py", "game_broadcast"),
             ("apps/notify_cronjob_service/tests/test_health.py", "notify_cron"),
             ("functions/update_game_schedule/tests/test_filter.py", "update_schedule"),
@@ -130,6 +131,7 @@ class ChangeClassifierTests(unittest.TestCase):
             ["shared_lib/shared_module/models/member.py"],
             "portal_data",
             "web_portal",
+            "mobile_api",
             "game_broadcast",
             "notify_cron",
             "deployment_tools",
@@ -144,6 +146,7 @@ class ChangeClassifierTests(unittest.TestCase):
             "flutter",
             "portal_data",
             "web_portal",
+            "mobile_api",
             "game_broadcast",
             "notify_cron",
             "deployment_tools",

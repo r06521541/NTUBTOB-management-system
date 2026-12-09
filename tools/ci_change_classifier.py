@@ -13,6 +13,7 @@ SCOPES = (
     "flutter",
     "portal_data",
     "web_portal",
+    "mobile_api",
     "game_broadcast",
     "notify_cron",
     "deployment_tools",
@@ -31,6 +32,7 @@ class Classification:
     flutter: bool = False
     portal_data: bool = False
     web_portal: bool = False
+    mobile_api: bool = False
     game_broadcast: bool = False
     notify_cron: bool = False
     deployment_tools: bool = False
@@ -135,6 +137,8 @@ def _path_scope(path: str) -> Optional[str]:
         return "portal_data"
     if lower.startswith("apps/web_portal/"):
         return "web_portal"
+    if lower.startswith("apps/mobile_api/"):
+        return "mobile_api"
     if lower.startswith("apps/game_broadcast_service/"):
         return "game_broadcast"
     if lower.startswith("apps/notify_cronjob_service/"):
