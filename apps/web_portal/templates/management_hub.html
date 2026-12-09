@@ -24,6 +24,11 @@
             <h2>人員管理</h2>
             <p>管理人員身分、活動參加資格與幹部指派。</p>
         </a>
+        <a class="portal-card portal-card-link portal-game-card"
+           href="{{ url_for('admin_account_deletions') }}">
+            <h2>帳號刪除申請</h2>
+            <p>處理 App 送出的刪除申請（30 天內完成）。</p>
+        </a>
         {% endif %}
     </div>
 {% endblock %}

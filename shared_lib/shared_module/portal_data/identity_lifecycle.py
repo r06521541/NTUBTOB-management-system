@@ -192,6 +192,14 @@ class IdentityLifecycleRepository:
             session.flush()
         return thread
 
+    def account_deletion_executor(self, *, apple_revoke=None):
+        """Admin-run deletion bound to this repository's administrator check."""
+        from .account_deletion_execution import AccountDeletionExecutor
+
+        return AccountDeletionExecutor(
+            self.engine, require_admin=self._require_admin, apple_revoke=apple_revoke
+        )
+
     def _require_admin(self, session: Session, actor_person_id: int) -> PersonRecord:
         acquire_admin_lock(session)
         if not self._authority_mode_matches_in_session(session):

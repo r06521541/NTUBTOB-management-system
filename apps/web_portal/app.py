@@ -9,6 +9,8 @@ from urllib.parse import urlencode, urlsplit
 
 import messages
 import requests
+from account_deletion_admin import ERROR_MESSAGES as ACCOUNT_DELETION_ERRORS
+from account_deletion_admin import apple_revoke_from_environment
 from admin_security import (
     admin_required,
     capability_required,
@@ -2817,6 +2819,60 @@ def identity_admin_action():
     except Exception:
         pass
     return redirect(url_for("index"))
+
+
+@app.route("/manage/account-deletions")
+@admin_required
+def admin_account_deletions():
+    repository, _ = _admin_repository_or_unavailable()
+    if repository is None:
+        return "Identity service is temporarily unavailable", 503
+    error = request.args.get("error", "")
+    return render_template(
+        "account_deletions.html",
+        pending=repository.account_deletion_executor().list_pending(),
+        csrf_token=get_or_create_csrf_token(),
+        maintenance_enabled=is_identity_maintenance_enabled(
+            demo_mode=DEMO_MODE_ENABLED
+        ),
+        completed=request.args.get("done") == "1",
+        error_message=ACCOUNT_DELETION_ERRORS.get(
+            error, "刪除未完成，請稍後重試。" if error else None
+        ),
+    )
+
+
+@app.route("/manage/account-deletions/execute", methods=["POST"])
+@admin_required
+def admin_execute_account_deletion():
+    require_valid_csrf()
+    if is_rollout_freeze_enabled(demo_mode=DEMO_MODE_ENABLED):
+        return ROLLOUT_FREEZE_RESPONSE
+    if not is_identity_maintenance_enabled(demo_mode=DEMO_MODE_ENABLED):
+        return "Identity maintenance is temporarily unavailable", 503
+    repository, actor_person_id = _admin_repository_or_unavailable()
+    if repository is None:
+        return "Identity service is temporarily unavailable", 503
+    request_id = _required_form_text("request_id")
+    if request.form.get("confirm") != "yes":
+        abort(400)
+    try:
+        apple_revoke = apple_revoke_from_environment()
+    except Exception:
+        app.logger.error("account_deletion_apple_configuration_invalid")
+        apple_revoke = None
+    try:
+        repository.account_deletion_executor(apple_revoke=apple_revoke).execute(
+            actor_person_id, request_id
+        )
+    except Exception as error:
+        # AccountDeletionError carries a fixed safe_code; anything else is opaque.
+        code = getattr(error, "safe_code", None)
+        if code not in ACCOUNT_DELETION_ERRORS:
+            app.logger.error("account_deletion_execution_failed")
+            code = "failed"
+        return redirect(url_for("admin_account_deletions", error=code))
+    return redirect(url_for("admin_account_deletions", done="1"))
 
 
 @app.route("/match-member/ignore", methods=["POST"])

@@ -44,7 +44,7 @@
 - `portal_data/identity_lifecycle.py`、`mobile_repository.py`、`repository.py`、`models.py`、`runtime.py`
 - `apps/mobile_api/app.py`、`bootstrap.py`、`revision_readiness.py`
 - `apps/web_portal/app.py`、`identity_maintenance.py`
-- `tools/portal_data_migration_readiness.py`、`portal_data_phase_c_migration.py`：預期 head 改為新的 `0014`（見第 4 節）
+- `tools/portal_data_migration_readiness.py`、`portal_data_phase_c_migration.py`：預期 head 維持 `0013`（第 4 節不需新 migration）
 
 這些檔案以 `2b8e93e`（PR269，刪除功能加入前）為參照，逐一比對、只拿掉 erasure 相關部分。
 
@@ -57,20 +57,30 @@
 管理員在 Portal「待處理刪除申請」 ──► 確認後按「執行刪除」
                                   │
                                   ▼
-單一 DB transaction：刪除帳號資料 ──► 交易成功後撤銷 Apple token ──► 申請標記完成
+先撤銷 Apple token ──► 單一 DB transaction：刪除帳號資料、寫稽核、移除申請
 ```
 
-**一次執行會處理的資料**（以 `2b8e93e` 的資料表為準，實作前逐表確認）
-- 登入：`auth_identities`、`line_users` 綁定、`apple_provider_credentials`、`mobile_auth_exchanges`、`apple_provider_code_exchanges`
-- Session：`mobile_sessions`、`mobile_refresh_tokens`、`mobile_refresh_attempts`、`mobile_idempotency_records`
-- 裝置／通知：`mobile_device_registrations`、`mobile_notification_recipients`、`mobile_notification_deliveries`
-- 申請本身：`account_deletion_requests` 標記 `completed`（只留時間與狀態，不留個資）
+**一次執行會處理的資料**（實作：`shared_module/portal_data/account_deletion_execution.py`）
+- 登入身分 `auth_identities`：保留列但改為 `disabled`、解除 Person、`provider_subject` 換成隨機 `deleted:` 值
+  （既有 append-only `access_audit` 以 FK 指向身分，不能刪列；換掉 subject 後已無法識別本人，同一 LINE／Apple
+  帳號日後可重新申請）。
+- 刪除：`mobile_sessions`（連帶 refresh tokens、attempts、idempotency records）、`mobile_auth_exchanges`、
+  `mobile_device_registrations`、`mobile_notification_recipients`（App 收件匣與已讀狀態）、
+  `apple_provider_credentials`、`apple_provider_code_exchanges`、`apple_provider_notifications`、
+  身分核可對話（`identity_review_threads`／`messages`）。
+- `line_users`：保留列讓舊出席紀錄仍歸屬隊員，但 LINE user id 換成隨機值、暱稱改為「已刪除帳號」。
+- 保留：Person、隊員名冊、出席紀錄（方案 A）；`mobile_notification_deliveries` 不含個人欄位。
+- 稽核：每個身分寫一筆 `identity_disabled`（`after_state.account_deleted = true`），然後刪除申請列。
 
-**新增 migration `0014_account_deletion_completion`（小）**：只在 `account_deletion_requests` 加上完成時間與執行管理員欄位。這是捨棄舊 `0014`–`0024` 後的新 `0014`。
+**不需要新 migration**：完成紀錄由上述稽核承擔，申請列刪除後 App 查詢會回到「無申請」，且舊登入已失效。
+Alembic head 維持 `0013`，正式環境上線時只需依序套用 `0010`–`0013`。
 
-**Apple 撤銷失敗**：本地刪除照樣完成；在 Portal 顯示「Apple 撤銷失敗」，管理員可以重試。Apple 的 revoke API 本身可重複呼叫（idempotent）。
+**Apple 撤銷**：在 DB 交易**之前**撤銷；任何一個 token 撤銷未確認成功，就不做任何本地變更並顯示錯誤，
+管理員可以直接重試（Apple 對已失效 token 也回 200）。交易內再次比對 Apple 憑證，若中途有新登入則中止。
+Portal 需要與 mobile_api 相同的 `MOBILE_API_APPLE_AUDIENCE`、`MOBILE_API_APPLE_CLIENT_SECRET`、
+`MOBILE_API_APPLE_PROVIDER_CREDENTIAL_KEY` runtime 設定；未設定時，有 Apple 身分的申請會被拒絕執行。
 
-**防誤刪**：只有已存在的申請才能執行；執行按鈕需二次確認；不能刪除最後一位管理員；全程寫入既有的 `access_audit`。
+**防誤刪**：只有已存在的申請才能執行；執行需勾選確認；沿用 Portal 既有管理員檢查；不能由本人執行自己的申請（因此不會刪掉唯一執行者）；全程寫入既有的 `access_audit`。
 
 ## 5. Owner 決定（2026-12-09）
 
@@ -82,7 +92,7 @@
 ## 6. 實作拆分與驗證
 
 1. **commit 1**：移除 `0014`–`0024` 與 erasure 程式（純刪除和掛鉤清理），先讓既有測試全綠。
-2. **commit 2**：新 `0014` 與 Portal 執行頁、執行邏輯與 Apple 撤銷。
+2. **commit 2**：Portal 執行頁、執行邏輯與 Apple 撤銷（不需新 migration）。
 3. **commit 3**：Flutter 刪除頁文案（30 天）、隱私草稿同步。
 
 驗證：shared lib 重建安裝；Portal、mobile_api、shared 測試；PostgreSQL 15/16 migration 測試；Flutter test/analyze；hosted CI。全部使用假資料和假 provider。
