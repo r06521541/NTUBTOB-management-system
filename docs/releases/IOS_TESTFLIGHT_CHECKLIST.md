@@ -10,7 +10,7 @@ Team ID、App ID、certificate/profile識別值、private key、provider值、�
   Owner確認`1.0.0 (1)`安裝與六項核心smoke、`1.0.0 (2)`更新後進首頁。逐build證據與限制見
   [`TASK-198 report`](../coordination/archive/tasks-169-203/reports/TASK-198.md)，不以本清單取代exact artifact／run evidence。
 - `APPLE_SIGN_IN_REPOSITORY_STATUS`仍為`not_implemented`，default TestFlight inspection仍BLOCKED；明確
-  `--artifact-only`只檢查既存IPA完整性，不授權upload／release，見`IOS_CLOUD_BUILD_RUNBOOK.md`。
+  `--artifact-only`只檢查既存IPA完整性，不授權upload／release，見已封存的`archive/docs-2026-12/releases/IOS_CLOUD_BUILD_RUNBOOK.md`。
 - 既有Apple資源與已保存的簽署／上傳Secrets不重建、不要求重填。Apple登入後端仍未備妥；LINE／Apple真機登入、
   logout及更廣裝置情境仍未驗證。Google成功不替代其他provider證據。已上傳候選的sidefile audit仍失敗且內容未知；
   Owner只接受各該run的本人內測剩餘風險，不代表完整清理PASS或未來錯誤豁免。

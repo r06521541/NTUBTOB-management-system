@@ -1,7 +1,7 @@
 # 最小可上架帳號刪除：設計草案
 
 狀態：草案，待 Owner 確認。依據：DEC-116（最小可上架刪除）、DEC-115（staging 測試身分）。
-取代：[ACCOUNT_DELETION_DESIGN.md](ACCOUNT_DELETION_DESIGN.md) 中超出 Apple 最低要求的部分。
+取代：[ACCOUNT_DELETION_DESIGN.md](../coordination/archive/docs-2026-12/planning/ACCOUNT_DELETION_DESIGN.md) 中超出 Apple 最低要求的部分。
 
 ## 1. 目標
 

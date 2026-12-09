@@ -13,7 +13,7 @@
 - 只提供Basic會員能力；不宣稱Officer／Admin、push、deep link或crash upload。
 - 支援iOS 15以上；TestFlight source vector為`staging + real + Release + testflight`。
 - LINE／Google／Apple登入的provider限制與不可用情境必須在測試說明中明列，不得以repository測試代替真機證據。
-- 機器可讀草稿位於[`ios-testflight-preparation.json`](ios-testflight-preparation.json)，只可輸出
+- 機器可讀草稿位於[`ios-testflight-preparation.json`](../coordination/archive/docs-2026-12/releases/ios-testflight-preparation.json)（已封存），只可輸出
   `PREPARATION_ONLY`，不得輸出帳號、URL、provider或簽章識別資料。
 
 ## 可預先貼入的繁體中文草稿

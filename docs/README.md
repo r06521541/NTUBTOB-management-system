@@ -8,7 +8,8 @@
 - `coordination/PROJECT_STATE.md`：現在的系統狀態與下一步。
 - `coordination/DECISIONS.md`：仍然有效的產品、架構、授權與安全決策。
 - `coordination/archive/`：歷史紀錄，平常不讀、不構成現在的授權。舊版協作規範、交棒檔與 DEC 原文在
-  `archive/governance/`；TASK-169～203 的 task／report／review 在 `archive/tasks-169-203/`，更早的依階段分在其他子目錄。
+  `archive/governance/`；TASK-169～203 的 task／report／review 在 `archive/tasks-169-203/`；已完成的一次性 runbook、SQL
+  與被取代的規劃在 `archive/docs-2026-12/`（保留原路徑）；更早的依階段分在其他子目錄。
 
 新工作以 PR 說明記錄範圍、驗證與限制，不再另建 task／report／review 三件組。
 
@@ -26,7 +27,6 @@
 
 - `operations/DEPLOYMENT_RUNBOOK.md`：production 部署批准閘門、停止條件與 rollback 原則。
 - `operations/GEN2_FUNCTION_ROLLBACK.md`：Cloud Functions Gen2 recovery 流程。
-- `operations/PRODUCTION_INVENTORY_2026-08-04.md`：特定日期的 production inventory 快照，不代表目前即時狀態。
 - `operations/deployments/`：歷次部署證據與 rollback 基準。
 - `operations/data/TASK-049-SUPABASE-CATALOG-SANITIZED.md`：TASK-049 去識別化的
   production schema catalog，供本機 migration fixture 與 review 使用；不含資料列或憑證。
