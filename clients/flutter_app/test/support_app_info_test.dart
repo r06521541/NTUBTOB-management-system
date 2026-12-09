@@ -38,7 +38,7 @@ void main() {
         expect(find.text('帳號與刪除申請'), findsOneWidget);
         expect(store.values, before);
 
-        await tester.pageBack();
+        await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
         expect(find.byType(SupportAppInfoPage), findsNothing);
         expect(await preferences.onboardingComplete(), completedOnboarding);

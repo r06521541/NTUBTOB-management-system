@@ -1,6 +1,8 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_theme.dart';
 import 'account_deletion.dart';
@@ -16,7 +18,14 @@ enum ProductionDemoPersona { basic, officer }
 
 enum ProductionDemoConnectivity { online, offline }
 
-enum ProductionDemoDataState { populated, resolved, actionError, empty, error }
+enum ProductionDemoDataState {
+  populated,
+  doubleheader,
+  resolved,
+  actionError,
+  empty,
+  error
+}
 
 enum ProductionDemoEventMutationFixture { success, failure, uncertain }
 
@@ -41,21 +50,31 @@ class ProductionDemoProbe {
 }
 
 class ProductionDemoApp extends DemoApp {
-  const ProductionDemoApp({super.key, required super.flavor, this.probe});
+  const ProductionDemoApp(
+      {super.key, required super.flavor, this.probe, this.clock});
+  final DateTime Function()? clock;
 
   final ProductionDemoProbe? probe;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: '虛構產品展示・${flavor.displayLabel}',
+        scrollBehavior: const MaterialScrollBehavior().copyWith(dragDevices: {
+          ...const MaterialScrollBehavior().dragDevices,
+          PointerDeviceKind.mouse,
+        }),
+        locale: const Locale('zh', 'TW'),
+        supportedLocales: const [Locale('zh', 'TW')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: appTheme(Brightness.light),
         darkTheme: appTheme(Brightness.dark),
-        home: ProductionDemoShell(probe: probe),
+        home: ProductionDemoShell(probe: probe, clock: clock),
       );
 }
 
 class ProductionDemoShell extends StatefulWidget {
-  const ProductionDemoShell({super.key, this.probe});
+  const ProductionDemoShell({super.key, this.probe, this.clock});
+  final DateTime Function()? clock;
 
   final ProductionDemoProbe? probe;
 
@@ -64,11 +83,12 @@ class ProductionDemoShell extends StatefulWidget {
 }
 
 class _ProductionDemoShellState extends State<ProductionDemoShell> {
-  static final _lastSyncedAt = DateTime.utc(2026, 8, 21, 8, 30);
+  bool _controlsExpanded = false;
+  static final _lastSyncedAt = DateTime.utc(2026, 10, 27, 0, 30);
   static final _games = <Game>[
     Game(
       'game_901',
-      DateTime.utc(2026, 9, 12, 6, 30),
+      DateTime.utc(2026, 11, 7, 6, 30),
       120,
       '虛構大學棒球場',
       '虛構校友隊',
@@ -76,7 +96,7 @@ class _ProductionDemoShellState extends State<ProductionDemoShell> {
     ),
     Game(
       'game_902',
-      DateTime.utc(2026, 9, 19, 7),
+      DateTime.utc(2026, 11, 14, 7),
       90,
       '虛構河濱球場',
       '虛構校友隊',
@@ -84,7 +104,7 @@ class _ProductionDemoShellState extends State<ProductionDemoShell> {
     ),
     Game(
       'game_903',
-      DateTime.utc(2026, 10, 3, 5, 30),
+      DateTime.utc(2026, 12, 5, 5, 30),
       120,
       null,
       '示意猛虎隊',
@@ -92,7 +112,7 @@ class _ProductionDemoShellState extends State<ProductionDemoShell> {
     ),
     Game(
       'game_904',
-      DateTime.utc(2026, 10, 3, 8),
+      DateTime.utc(2026, 12, 5, 8),
       90,
       '虛構市立球場',
       '範例海豚隊',
@@ -100,7 +120,7 @@ class _ProductionDemoShellState extends State<ProductionDemoShell> {
     ),
     Game(
       'game_905',
-      DateTime.utc(2026, 10, 5, 6),
+      DateTime.utc(2026, 12, 7, 6),
       120,
       '虛構週界球場',
       '示意星期一隊',
@@ -136,6 +156,7 @@ class _ProductionDemoShellState extends State<ProductionDemoShell> {
   ProductionDemoPersona _persona = ProductionDemoPersona.basic;
   ProductionDemoConnectivity _connectivity = ProductionDemoConnectivity.online;
   ProductionDemoDataState _dataState = ProductionDemoDataState.populated;
+  int _scenarioRevision = 0;
 
   @override
   void initState() {
@@ -173,7 +194,7 @@ class _ProductionDemoShellState extends State<ProductionDemoShell> {
           cache: _notificationCache,
           principal: person,
           clock: () => _lastSyncedAt,
-        ),
+        )..load(online: _connectivity == ProductionDemoConnectivity.online),
       );
 
   AccountDeletionPort _deletionClient(Person person) =>
@@ -195,153 +216,195 @@ class _ProductionDemoShellState extends State<ProductionDemoShell> {
         _persona == ProductionDemoPersona.basic ? _basicPerson : _officerPerson;
     final online = _connectivity == ProductionDemoConnectivity.online;
     _api.actionScenario = _dataState;
-    final games =
-        _dataState == ProductionDemoDataState.empty ? <Game>[] : _games;
+    final doubleheader = _dataState == ProductionDemoDataState.doubleheader;
+    _api.clock = doubleheader
+        ? () => DateTime.utc(2026, 12, 1)
+        : widget.clock ?? DateTime.now;
+    final games = _dataState == ProductionDemoDataState.empty
+        ? <Game>[]
+        : _games
+            .where((game) => doubleheader
+                ? _doubleheaderGameIds.contains(game.id)
+                : game.startAt.isAfter(_api.clock()))
+            .toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('虛構產品展示')),
+      appBar: AppBar(
+        title: const Text('NTUBTOB'),
+        actions: [
+          TextButton.icon(
+            key: const ValueKey('demo-controls-toggle'),
+            onPressed: () =>
+                setState(() => _controlsExpanded = !_controlsExpanded),
+            icon: Icon(_controlsExpanded ? Icons.expand_less : Icons.tune),
+            label: const Text('展示設定'),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Semantics(
             key: const ValueKey('production-demo-fictional-banner'),
             label: '虛構展示資料，不使用帳號、不連線',
-            child: const MaterialBanner(
-              content: Text('虛構展示資料・不使用帳號・不連線'),
-              actions: [SizedBox.shrink()],
+            child: Container(
+              width: double.infinity,
+              color: context.appTokens.warningSoft,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text(
+                '虛構展示資料・不使用帳號・不連線',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: context.appTokens.warning,
+                    ),
+              ),
             ),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
-              children: [
-                const Text('角色：'),
-                ChoiceChip(
-                  key: const ValueKey('demo-persona-basic'),
-                  label: const Text('一般使用者'),
-                  selected: _persona == ProductionDemoPersona.basic,
-                  onSelected: (_) =>
-                      setState(() => _persona = ProductionDemoPersona.basic),
-                ),
-                const SizedBox(width: 4),
-                ChoiceChip(
-                  key: const ValueKey('demo-persona-officer'),
-                  label: const Text('幹部'),
-                  selected: _persona == ProductionDemoPersona.officer,
-                  onSelected: (_) =>
-                      setState(() => _persona = ProductionDemoPersona.officer),
-                ),
-                const SizedBox(width: 12),
-                const Text('連線：'),
-                ChoiceChip(
-                  key: const ValueKey('demo-connectivity-online'),
-                  label: const Text('線上'),
-                  selected: _connectivity == ProductionDemoConnectivity.online,
-                  onSelected: (_) => setState(
-                    () => _connectivity = ProductionDemoConnectivity.online,
+          if (_controlsExpanded) ...[
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                children: [
+                  const Text('角色：'),
+                  ChoiceChip(
+                    key: const ValueKey('demo-persona-basic'),
+                    label: const Text('一般使用者'),
+                    selected: _persona == ProductionDemoPersona.basic,
+                    onSelected: (_) =>
+                        setState(() => _persona = ProductionDemoPersona.basic),
                   ),
-                ),
-                const SizedBox(width: 4),
-                ChoiceChip(
-                  key: const ValueKey('demo-connectivity-offline'),
-                  label: const Text('離線'),
-                  selected: _connectivity == ProductionDemoConnectivity.offline,
-                  onSelected: (_) => setState(
-                    () => _connectivity = ProductionDemoConnectivity.offline,
+                  const SizedBox(width: 4),
+                  ChoiceChip(
+                    key: const ValueKey('demo-persona-officer'),
+                    label: const Text('幹部'),
+                    selected: _persona == ProductionDemoPersona.officer,
+                    onSelected: (_) => setState(
+                        () => _persona = ProductionDemoPersona.officer),
                   ),
-                ),
-                const SizedBox(width: 12),
-                const Text('資料：'),
-                ChoiceChip(
-                  key: const ValueKey('demo-data-populated'),
-                  label: const Text('有資料'),
-                  selected: _dataState == ProductionDemoDataState.populated,
-                  onSelected: (_) => setState(
-                    () => _dataState = ProductionDemoDataState.populated,
+                  const SizedBox(width: 12),
+                  const Text('連線：'),
+                  ChoiceChip(
+                    key: const ValueKey('demo-connectivity-online'),
+                    label: const Text('線上'),
+                    selected:
+                        _connectivity == ProductionDemoConnectivity.online,
+                    onSelected: (_) => setState(
+                      () => _connectivity = ProductionDemoConnectivity.online,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                ChoiceChip(
-                  key: const ValueKey('demo-data-empty'),
-                  label: const Text('空資料'),
-                  selected: _dataState == ProductionDemoDataState.empty,
-                  onSelected: (_) => setState(
-                    () => _dataState = ProductionDemoDataState.empty,
+                  const SizedBox(width: 4),
+                  ChoiceChip(
+                    key: const ValueKey('demo-connectivity-offline'),
+                    label: const Text('離線'),
+                    selected:
+                        _connectivity == ProductionDemoConnectivity.offline,
+                    onSelected: (_) => setState(
+                      () => _connectivity = ProductionDemoConnectivity.offline,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                ChoiceChip(
-                  key: const ValueKey('demo-data-resolved'),
-                  label: const Text('待辦已處理'),
-                  selected: _dataState == ProductionDemoDataState.resolved,
-                  onSelected: (_) => setState(
-                    () => _dataState = ProductionDemoDataState.resolved,
+                  const SizedBox(width: 12),
+                  const Text('資料：'),
+                  ChoiceChip(
+                    key: const ValueKey('demo-data-populated'),
+                    label: const Text('有資料'),
+                    selected: _dataState == ProductionDemoDataState.populated,
+                    onSelected: (_) => setState(
+                      () => _dataState = ProductionDemoDataState.populated,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                ChoiceChip(
-                  key: const ValueKey('demo-data-action-error'),
-                  label: const Text('待辦錯誤'),
-                  selected: _dataState == ProductionDemoDataState.actionError,
-                  onSelected: (_) => setState(
-                    () => _dataState = ProductionDemoDataState.actionError,
+                  const SizedBox(width: 4),
+                  ChoiceChip(
+                    key: const ValueKey('demo-data-empty'),
+                    label: const Text('空資料'),
+                    selected: _dataState == ProductionDemoDataState.empty,
+                    onSelected: (_) => setState(
+                      () => _dataState = ProductionDemoDataState.empty,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                ChoiceChip(
-                  key: const ValueKey('demo-data-error'),
-                  label: const Text('錯誤'),
-                  selected: _dataState == ProductionDemoDataState.error,
-                  onSelected: (_) => setState(
-                    () => _dataState = ProductionDemoDataState.error,
+                  const SizedBox(width: 4),
+                  ChoiceChip(
+                    key: const ValueKey('demo-data-resolved'),
+                    label: const Text('待辦已處理'),
+                    selected: _dataState == ProductionDemoDataState.resolved,
+                    onSelected: (_) => setState(
+                      () => _dataState = ProductionDemoDataState.resolved,
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 4),
+                  ChoiceChip(
+                    key: const ValueKey('demo-data-action-error'),
+                    label: const Text('待辦錯誤'),
+                    selected: _dataState == ProductionDemoDataState.actionError,
+                    onSelected: (_) => setState(
+                      () => _dataState = ProductionDemoDataState.actionError,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  ChoiceChip(
+                    key: const ValueKey('demo-data-error'),
+                    label: const Text('錯誤'),
+                    selected: _dataState == ProductionDemoDataState.error,
+                    onSelected: (_) => setState(
+                      () => _dataState = ProductionDemoDataState.error,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          Wrap(children: [
-            TextButton(
-              key: const ValueKey('demo-account-deletion'),
-              onPressed: () =>
-                  Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) =>
-                    AccountDeletionPage(client: _deletionClient(person)),
-              )),
-              child: const Text('帳號刪除申請情境'),
-            ),
-            TextButton(
-              key: const ValueKey('demo-pending-review'),
-              onPressed: () =>
-                  Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => PendingReviewPage(
-                    client: PendingReviewClient(_DemoReviewTransport(),
-                        'fictional-review', SecureIds(Random(149)))),
-              )),
-              child: const Text('待審核情境'),
-            ),
-            TextButton(
-              key: const ValueKey('demo-settings'),
-              onPressed: () =>
-                  Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => LocalPreferencesPage(
-                  preferences: _preferences,
-                  permissions: const NotificationPermissionActions(
-                      UnsupportedNotificationPermissionPort()),
-                  onThemeChanged: (_) {},
-                ),
-              )),
-              child: const Text('設定情境'),
-            ),
-            TextButton(
-              key: const ValueKey('demo-onboarding'),
-              onPressed: () =>
-                  Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (routeContext) => OnboardingPage(
-                    onComplete: () async => Navigator.of(routeContext).pop()),
-              )),
-              child: const Text('新手引導情境'),
-            ),
-          ]),
-          const Divider(height: 1),
+            Wrap(children: [
+              TextButton(
+                key: const ValueKey('demo-data-doubleheader'),
+                onPressed: () => setState(() {
+                  _api._gameReplies.removeWhere(
+                      (id, _) => _doubleheaderGameIds.contains(id));
+                  _dataState = ProductionDemoDataState.doubleheader;
+                  _scenarioRevision++;
+                  _controlsExpanded = false;
+                }),
+                child: const Text('雙重賽待回覆'),
+              ),
+              TextButton(
+                key: const ValueKey('demo-account-deletion'),
+                onPressed: () =>
+                    Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) =>
+                      AccountDeletionPage(client: _deletionClient(person)),
+                )),
+                child: const Text('帳號刪除申請情境'),
+              ),
+              TextButton(
+                key: const ValueKey('demo-pending-review'),
+                onPressed: () =>
+                    Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => PendingReviewPage(
+                      client: PendingReviewClient(_DemoReviewTransport(),
+                          'fictional-review', SecureIds(Random(149)))),
+                )),
+                child: const Text('待審核情境'),
+              ),
+              TextButton(
+                key: const ValueKey('demo-settings'),
+                onPressed: () =>
+                    Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => LocalPreferencesPage(
+                    preferences: _preferences,
+                    permissions: const NotificationPermissionActions(
+                        UnsupportedNotificationPermissionPort()),
+                    onThemeChanged: (_) {},
+                  ),
+                )),
+                child: const Text('設定情境'),
+              ),
+              TextButton(
+                key: const ValueKey('demo-onboarding'),
+                onPressed: () =>
+                    Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (routeContext) => OnboardingPage(
+                      onComplete: () async => Navigator.of(routeContext).pop()),
+                )),
+                child: const Text('新手引導情境'),
+              ),
+            ]),
+            const Divider(height: 1),
+          ],
           Expanded(
             child: _dataState == ProductionDemoDataState.error
                 ? const AuthStatePanel(
@@ -351,14 +414,14 @@ class _ProductionDemoShellState extends State<ProductionDemoShell> {
                 : BasicGamesView(
                     key: ValueKey(
                       'production-demo-games-${_persona.name}-'
-                      '${_connectivity.name}-${_dataState.name}',
+                      '${_connectivity.name}-${_dataState.name}-$_scenarioRevision',
                     ),
                     api: _api,
                     person: person,
                     games: games,
                     online: online,
                     lastSyncedAt: _lastSyncedAt,
-                    memberActionClock: () => _lastSyncedAt,
+                    memberActionClock: _api.clock,
                     principalProvenance: online
                         ? PrincipalProvenance.freshServer
                         : PrincipalProvenance.offlineCache,
@@ -477,8 +540,8 @@ class _ProductionDemoNotificationClient
       'type': 'game_reminder',
       'title': '虛構賽事提醒',
       'body': '這是展示用的未讀通知。',
-      'created_at': '2026-08-21T08:30:00Z',
-      'visible_until': '2026-11-19T08:30:00Z',
+      'created_at': '2026-10-27T00:30:00Z',
+      'visible_until': '2027-01-25T00:30:00Z',
       'read_at': null,
       'destination': {
         'type': 'notification',
@@ -490,11 +553,25 @@ class _ProductionDemoNotificationClient
       'type': 'game_change',
       'title': '虛構場地異動',
       'body': '這是展示用的已讀通知。',
-      'created_at': '2026-08-20T08:30:00Z',
-      'visible_until': '2026-11-18T08:30:00Z',
-      'read_at': '2026-08-20T09:00:00Z',
+      'created_at': '2026-10-26T00:30:00Z',
+      'visible_until': '2027-01-24T00:30:00Z',
+      'read_at': '2026-10-26T01:00:00Z',
       'destination': {'type': 'game', 'game_id': 'game_901'},
     }),
+    for (final (id, title, body) in [
+      ('notification_903', '虛構十一月活動邀請', '11/21 有球隊交流活動，請到活動頁回覆。'),
+      ('notification_904', '虛構十二月賽程公告', '12/5 安排兩場交流賽，可到賽程頁查看。'),
+    ])
+      MobileNotification.fromJson({
+        'id': id,
+        'type': 'game_reminder',
+        'title': title,
+        'body': body,
+        'created_at': '2026-10-27T00:00:00Z',
+        'visible_until': '2027-01-25T00:00:00Z',
+        'read_at': null,
+        'destination': {'type': 'notification', 'notification_id': id},
+      }),
   ];
 
   @override
@@ -511,10 +588,10 @@ class _ProductionDemoNotificationClient
       {String? cursor, bool unreadOnly = false}) async {
     final filtered =
         unreadOnly ? values.where((item) => !item.isRead).toList() : values;
-    final index = cursor == null ? 0 : 1;
+    final index = cursor == null ? 0 : int.parse(cursor);
     if (index >= filtered.length) return const NotificationPage([], null);
-    return NotificationPage([filtered[index]],
-        index + 1 < filtered.length ? 'fictional-next' : null);
+    return NotificationPage(
+        [filtered[index]], index + 1 < filtered.length ? '${index + 1}' : null);
   }
 
   @override
@@ -523,7 +600,7 @@ class _ProductionDemoNotificationClient
 
   @override
   Future<NotificationReadResult> markRead(String id) async {
-    const readAt = '2026-08-21T08:30:00Z';
+    const readAt = '2026-10-27T00:30:00Z';
     values = [
       for (final item in values)
         if (item.id == id)
@@ -536,13 +613,36 @@ class _ProductionDemoNotificationClient
 
   @override
   Future<NotificationReadAllResult> markAllRead() async {
-    final readAt = DateTime.utc(2026, 8, 21, 8, 30);
+    final readAt = DateTime.utc(2026, 10, 27, 0, 30);
+    final changed = values.where((item) => !item.isRead).length;
     values = [for (final item in values) item.markRead(readAt)];
-    return const NotificationReadAllResult(1, 0);
+    return NotificationReadAllResult(changed, 0);
   }
 }
 
-class _ProductionDemoApi extends BasicApi {
+class _ProductionDemoApi extends BasicApi implements OfficerDemoHistorySource {
+  DateTime Function() clock = DateTime.now;
+  @override
+  List<ReportHistoryEntry> demoHistoryFor(String personId) =>
+      List.generate(20, (index) {
+        final offset =
+            personId.codeUnits.fold<int>(0, (total, value) => total + value) %
+                3;
+        final reply = (index + offset) % 6 == 5
+            ? null
+            : switch ((index + offset) % 5) {
+                0 => AttendanceReply.attending,
+                1 => AttendanceReply.arrivingLate,
+                2 => AttendanceReply.leavingEarly,
+                3 => AttendanceReply.notAttending,
+                _ => AttendanceReply.undecided,
+              };
+        return ReportHistoryEntry(
+            DateTime.utc(2026, 10, 24, 6).subtract(Duration(days: index * 7)),
+            '虛構校友隊 vs ${index.isEven ? '示意猛虎隊' : '範例海豚隊'}',
+            index.isEven ? '虛構河濱球場' : '虛構市立球場',
+            reply);
+      });
   factory _ProductionDemoApi(ProductionDemoProbe probe, List<Game> games) {
     final store = MemoryStore();
     final ids = SecureIds(Random(144));
@@ -566,8 +666,9 @@ class _ProductionDemoApi extends BasicApi {
   final ProductionDemoProbe probe;
   final List<Game> _games;
   ProductionDemoDataState actionScenario = ProductionDemoDataState.populated;
-  AttendanceReply _ownReply = AttendanceReply.undecided;
+  final _gameReplies = <String, AttendanceReply>{};
   EventAttendanceReply? _eventReply;
+  final Map<String, EventAttendanceReply?> _extraEventReplies = {};
   final Map<String, EventAttendanceReply?> _activityReplies = {
     'activity_901': null,
     'activity_902': EventAttendanceReply.maybe,
@@ -598,8 +699,8 @@ class _ProductionDemoApi extends BasicApi {
         type: 'trip',
         status: 'published',
         participationCategory: EventParticipationCategory.guestPlayer,
-        startAt: DateTime.utc(2026, 9, 12, 5, 30),
-        endAt: DateTime.utc(2026, 9, 12, 10),
+        startAt: DateTime.utc(2026, 11, 7, 5, 30),
+        endAt: DateTime.utc(2026, 11, 7, 10),
         attendance: _eventAttendance(_eventReply),
         activities: [
           EventActivity(
@@ -607,8 +708,8 @@ class _ProductionDemoApi extends BasicApi {
             title: '虛構集合',
             type: 'gathering',
             position: 1,
-            startAt: DateTime.utc(2026, 9, 12, 5, 30),
-            endAt: DateTime.utc(2026, 9, 12, 6),
+            startAt: DateTime.utc(2026, 11, 7, 5, 30),
+            endAt: DateTime.utc(2026, 11, 7, 6),
             attendance: _eventAttendance(_activityReplies['activity_901']),
           ),
           EventActivity(
@@ -616,8 +717,8 @@ class _ProductionDemoApi extends BasicApi {
             title: '虛構賽後餐敘',
             type: 'meal',
             position: 2,
-            startAt: DateTime.utc(2026, 9, 12, 9),
-            endAt: DateTime.utc(2026, 9, 12, 10),
+            startAt: DateTime.utc(2026, 11, 7, 9),
+            endAt: DateTime.utc(2026, 11, 7, 10),
             attendance: _eventAttendance(_activityReplies['activity_902']),
           ),
           EventActivity(
@@ -625,8 +726,8 @@ class _ProductionDemoApi extends BasicApi {
             title: '虛構交流賽',
             type: 'game',
             position: 3,
-            startAt: DateTime.utc(2026, 9, 12, 6, 30),
-            endAt: DateTime.utc(2026, 9, 12, 8, 30),
+            startAt: DateTime.utc(2026, 11, 7, 6, 30),
+            endAt: DateTime.utc(2026, 11, 7, 8, 30),
             linkedGameId: 'game_901',
           ),
         ],
@@ -636,12 +737,37 @@ class _ProductionDemoApi extends BasicApi {
   Future<EventPage> eventPage({String? cursor}) async {
     probe.eventReads++;
     if (cursor != null) return const EventPage([], null);
-    return EventPage([_fictionalEvent()], null);
+    return EventPage(
+        [_fictionalEvent(), ..._extraEvents()]
+            .where((event) => !(event.endAt ?? event.startAt).isBefore(clock()))
+            .toList(),
+        null);
   }
+
+  List<TeamEvent> _extraEvents() => [
+        for (final (id, title, month, day) in [
+          ('event_902', '虛構十一月球隊聚餐', 11, 21),
+          ('event_903', '虛構十二月冬季訓練', 12, 12),
+        ])
+          TeamEvent(
+              id: id,
+              title: title,
+              type: 'trip',
+              status: 'published',
+              participationCategory: EventParticipationCategory.teamPlayer,
+              startAt: DateTime.utc(2026, month, day, 5),
+              endAt: DateTime.utc(
+                  2026, month, id == 'event_903' ? day + 3 : day, 9),
+              attendance: _eventAttendance(_extraEventReplies[id]),
+              activities: const []),
+      ];
 
   @override
   Future<TeamEvent> event(String id) async {
     probe.eventReads++;
+    if (id == 'event_902' || id == 'event_903') {
+      return _extraEvents().singleWhere((event) => event.id == id);
+    }
     if (id != 'event_901') {
       throw const ContractException('unknown fictional event');
     }
@@ -667,6 +793,16 @@ class _ProductionDemoApi extends BasicApi {
     required bool online,
   }) async {
     if (!online) throw const OfflineReadOnlyException();
+    if (eventId == 'event_902' || eventId == 'event_903') {
+      _eventMutationFixture();
+      probe.eventReplyMutations++;
+      _extraEventReplies[eventId] = reply;
+      return EventAttendanceMutation(
+          _extraEvents().singleWhere((event) => event.id == eventId),
+          null,
+          true,
+          false);
+    }
     if (eventId != 'event_901') {
       throw const ContractException('unknown fictional event');
     }
@@ -721,14 +857,25 @@ class _ProductionDemoApi extends BasicApi {
     if (actionScenario == ProductionDemoDataState.actionError) {
       throw const NetworkException();
     }
-    final actionReply = actionScenario == ProductionDemoDataState.resolved
-        ? AttendanceReply.attending
-        : switch (id) {
-            'game_901' => _ownReply,
-            'game_902' => AttendanceReply.attending,
-            'game_903' => null,
-            _ => AttendanceReply.notAttending,
-          };
+    final actionReply = _gameReplies[id] ??
+        (actionScenario == ProductionDemoDataState.resolved
+            ? AttendanceReply.attending
+            : actionScenario == ProductionDemoDataState.doubleheader &&
+                    _doubleheaderGameIds.contains(id)
+                ? null
+                : switch (id) {
+                    'game_901' => AttendanceReply.undecided,
+                    'game_902' => AttendanceReply.attending,
+                    'game_903' => null,
+                    _ => AttendanceReply.notAttending,
+                  });
+    if (_doubleheaderGameIds.contains(id)) {
+      return AttendanceSnapshot(id, actionReply, [
+        for (final person in _doubleheaderReplies(id))
+          RepliedAttendance(person.personId, person.displayName, person.reply,
+              AttendanceQualification.teamPlayer),
+      ]);
+    }
     return AttendanceSnapshot(id, actionReply, const [
       RepliedAttendance(
         'fictional-teammate',
@@ -748,47 +895,77 @@ class _ProductionDemoApi extends BasicApi {
     probe.reportReads++;
     _findGame(id);
     final completeLineup = id == 'game_902';
+    final doubleheaderReplies =
+        _doubleheaderGameIds.contains(id) ? _doubleheaderReplies(id) : null;
+    const lineupNames = [
+      '林柏宇',
+      '陳奕辰',
+      '張庭瑋',
+      '黃子謙',
+      '吳承翰',
+      '李昱廷',
+      '周冠霖',
+      '許書豪',
+      '歐陽宇軒',
+      '郭彥廷',
+    ];
     return AttendanceReport(
       gameId: id,
-      generatedAt: DateTime.utc(2026, 8, 21, 8, 30),
+      generatedAt: DateTime.utc(2026, 10, 27, 0, 30),
       observation: AttendanceReportObservation(
         8,
         historyLimit,
         minimumResponseRate,
       ),
-      attending: completeLineup
-          ? List.generate(
-              10,
-              (index) => AttendanceReportPerson(
-                'fictional-ready-$index',
-                '虛構齊備隊員 ${index + 1}',
-                index == 8
-                    ? AttendanceReply.leavingEarly
-                    : AttendanceReply.attending,
-                memberNumber: index + 1,
-              ),
-            )
-          : const [
+      attending: doubleheaderReplies != null
+          ? doubleheaderReplies
+              .where((person) => _playsInDemo(person.reply))
+              .toList()
+          : completeLineup
+              ? List.generate(
+                  lineupNames.length,
+                  (index) => AttendanceReportPerson(
+                    'fictional-ready-$index',
+                    lineupNames[index],
+                    index == 8
+                        ? AttendanceReply.leavingEarly
+                        : index == 9
+                            ? AttendanceReply.arrivingLate
+                            : AttendanceReply.attending,
+                    memberNumber: 101 + index,
+                  ),
+                )
+              : const [
+                  AttendanceReportPerson(
+                    'fictional-attending',
+                    '劉品安',
+                    AttendanceReply.arrivingLate,
+                    memberNumber: 118,
+                  ),
+                ],
+      notAttending: doubleheaderReplies != null
+          ? doubleheaderReplies
+              .where((person) => !_playsInDemo(person.reply))
+              .toList()
+          : [
+              if (completeLineup)
+                const AttendanceReportPerson(
+                  'fictional-tentative',
+                  '曾以安',
+                  AttendanceReply.undecided,
+                ),
               AttendanceReportPerson(
-                'fictional-attending',
-                '虛構出席隊員',
-                AttendanceReply.arrivingLate,
-                memberNumber: 18,
+                'fictional-not-attending',
+                '謝明哲',
+                AttendanceReply.notAttending,
               ),
             ],
-      notAttending: const [
-        AttendanceReportPerson(
-          'fictional-not-attending',
-          '虛構不出席隊員',
-          AttendanceReply.notAttending,
-        ),
-      ],
       notYetReplied: completeLineup
           ? const []
           : const [
               AttendanceReportUnansweredPerson(
                 personId: 'fictional-unanswered',
-                displayName: '虛構尚未回覆隊員',
+                displayName: '鄭宇翔',
                 observedReplies: 7,
                 observedGames: 8,
                 responseRate: 88,
@@ -808,43 +985,87 @@ class _ProductionDemoApi extends BasicApi {
     if (!online) throw const OfflineReadOnlyException();
     probe.replyMutations++;
     _findGame(gameId);
-    _ownReply = reply;
+    _gameReplies[gameId] = reply;
     return MutationResult(
       gameId,
       reply,
       true,
-      DateTime.utc(2026, 8, 21, 8, 30),
+      DateTime.utc(2026, 10, 27, 0, 30),
       const MutationNotification(NotificationStatus.notRequired, null),
       false,
     );
   }
 }
 
+const _doubleheaderGameIds = {'game_903', 'game_904'};
+
+bool _playsInDemo(AttendanceReply reply) =>
+    reply == AttendanceReply.attending ||
+    reply == AttendanceReply.arrivingLate ||
+    reply == AttendanceReply.leavingEarly;
+
+List<AttendanceReportPerson> _doubleheaderReplies(String id) {
+  const names = [
+    '林柏宇',
+    '陳奕辰',
+    '張庭瑋',
+    '黃子謙',
+    '吳承翰',
+    '李昱廷',
+    '周冠霖',
+    '許書豪',
+    '歐陽宇軒',
+    '郭彥廷',
+    '劉品安',
+    '謝明哲',
+    '曾以安',
+    '潘俊傑',
+    '蔡育誠',
+    '何冠佑',
+    '司馬文豪',
+    '高振宇',
+  ];
+  final replies = [
+    ...List.filled(10, AttendanceReply.attending),
+    ...List.filled(4, AttendanceReply.notAttending),
+    ...List.filled(2, AttendanceReply.arrivingLate),
+    AttendanceReply.leavingEarly,
+    AttendanceReply.undecided,
+  ];
+  final offset = id == 'game_903' ? 0 : 3;
+  return [
+    for (final (index, name) in names.indexed)
+      AttendanceReportPerson('fictional-doubleheader-$index', name,
+          replies[(index + offset) % replies.length],
+          memberNumber: 101 + index),
+  ];
+}
+
 final _fictionalReportUiModel = SingleGameReportUiModel(
   gameId: 'game_901',
   gameLabel: '虛構校友隊 vs 範例友隊',
-  generatedAt: DateTime.utc(2026, 8, 21, 8, 30),
+  generatedAt: DateTime.utc(2026, 10, 27, 0, 30),
   historyGames: 8,
   historyLimit: 12,
   minimumResponseRate: 60,
   attending: const [
     ReportParticipantUiModel(
       id: 'fictional-attending',
-      displayName: '虛構出席隊員',
-      memberNumber: 18,
+      displayName: '劉品安',
+      memberNumber: 118,
       reply: AttendanceReply.arrivingLate,
     ),
   ],
   notAttending: const [
     ReportParticipantUiModel(
       id: 'fictional-not-attending',
-      displayName: '虛構不出席隊員',
+      displayName: '謝明哲',
     ),
   ],
   notYetReplied: const [
     NotYetRepliedUiModel(
       id: 'fictional-unanswered',
-      displayName: '虛構尚未回覆隊員',
+      displayName: '鄭宇翔',
       observedReplies: 7,
       observedGames: 8,
       responseRate: 88,

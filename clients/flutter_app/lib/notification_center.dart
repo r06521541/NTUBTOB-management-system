@@ -394,27 +394,44 @@ class NotificationCenter extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: controller,
         builder: (context, _) => Scaffold(
-          appBar: AppBar(
-            title: Text('通知中心 (${controller.unreadCount})'),
-            actions: [
-              IconButton(
-                key: const ValueKey('notification-refresh'),
-                tooltip: '重新整理通知',
-                onPressed: controller.busy
-                    ? null
-                    : () => controller.load(online: online),
-                icon: const Icon(Icons.refresh),
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: AppPageTitle(
+                  eyebrow: 'TEAM NOTIFICATIONS',
+                  title: '通知中心',
+                  subtitle: '未讀 ${controller.unreadCount} 則・查看球隊消息與賽事提醒',
+                ),
               ),
-              TextButton(
-                onPressed:
-                    online && controller.unreadCount > 0 && !controller.busy
-                        ? () => controller.markAllRead(online: true)
-                        : null,
-                child: const Text('全部已讀'),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    IconButton(
+                      key: const ValueKey('notification-refresh'),
+                      tooltip: '重新整理通知',
+                      onPressed: controller.busy
+                          ? null
+                          : () => controller.load(online: online),
+                      icon: const Icon(Icons.refresh),
+                    ),
+                    TextButton(
+                      onPressed: online &&
+                              controller.unreadCount > 0 &&
+                              !controller.busy
+                          ? () => controller.markAllRead(online: true)
+                          : null,
+                      child: const Text('全部已讀'),
+                    ),
+                  ],
+                ),
               ),
+              Expanded(child: _body(context)),
             ],
           ),
-          body: _body(context),
         ),
       );
 
@@ -424,19 +441,33 @@ class NotificationCenter extends StatelessWidget {
       return const Center(child: CircularProgressIndicator());
     }
     if (controller.state == NotificationCenterState.unauthorized) {
-      return const Center(child: Text('目前無法查看通知，請重新登入。'));
+      return const Padding(
+          padding: EdgeInsets.all(16),
+          child: AppStatusPanel(
+              icon: Icons.lock_outline,
+              title: '目前無法查看通知，請重新登入。',
+              message: '登入後即可查看此帳號有權限閱讀的通知。'));
     }
     if (controller.state == NotificationCenterState.error) {
-      return const Center(child: Text('通知載入失敗，請稍後再試。'));
+      return Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(children: [
+            const AppStatusPanel(
+                icon: Icons.cloud_off,
+                title: '通知載入失敗，請稍後再試。',
+                message: '請確認網路連線，再重新載入通知。'),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+                onPressed: () => controller.load(online: online),
+                icon: const Icon(Icons.refresh),
+                label: const Text('重試')),
+          ]));
     }
     if (controller.state ==
         NotificationCenterState.offlineEvidenceUnavailable) {
       return const Center(
         child: Text('離線時沒有可驗證的通知快取，無法顯示通知。'),
       );
-    }
-    if (controller.items.isEmpty) {
-      return const Center(child: Text('目前沒有通知'));
     }
     return Column(
       children: [
@@ -458,33 +489,97 @@ class NotificationCenter extends StatelessWidget {
             actions: [SizedBox.shrink()],
           ),
         Expanded(
-          child: ListView.builder(
-            itemCount: controller.items.length,
-            itemBuilder: (context, index) {
-              final item = controller.items[index];
-              return AppSurfaceCard(
-                padding: EdgeInsets.zero,
-                child: ListTile(
-                  leading: Icon(
-                    item.isRead
-                        ? Icons.notifications_none
-                        : Icons.notifications_active,
-                  ),
-                  title: Text(item.title),
-                  subtitle: Text(item.body),
-                  selected: !item.isRead,
-                  onTap: controller.busy
-                      ? null
-                      : () {
-                          onOpen?.call(item);
-                          if (online && !item.isRead) {
-                            controller.markRead(item.id, online: true);
-                          }
-                        },
+          child: controller.items.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: AppStatusPanel(
+                      icon: Icons.notifications_none,
+                      title: controller.unreadOnly ? '沒有未讀通知' : '目前沒有通知',
+                      message: controller.unreadOnly
+                          ? '可以切換「全部」查看已讀消息。'
+                          : '新的隊務消息會顯示在這裡。'),
+                )
+              : ListView.builder(
+                  key: PageStorageKey('notifications-${controller.unreadOnly}'),
+                  padding: const EdgeInsets.all(16),
+                  itemCount: controller.items.length,
+                  itemBuilder: (context, index) {
+                    final item = controller.items[index];
+                    final startsDay = index == 0 ||
+                        !DateUtils.isSameDay(
+                            controller.items[index - 1].createdAt.toLocal(),
+                            item.createdAt.toLocal());
+                    return Column(
+                        key: ValueKey(item.id),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (startsDay)
+                            Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                                child: Text(
+                                    MaterialLocalizations.of(context)
+                                        .formatFullDate(
+                                            item.createdAt.toLocal()),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall)),
+                          AppSurfaceCard(
+                            padding: EdgeInsets.zero,
+                            child: ListTile(
+                              leading: Icon(
+                                item.isRead
+                                    ? Icons.notifications_none
+                                    : Icons.notifications_active,
+                              ),
+                              title: Text(item.title,
+                                  style: TextStyle(
+                                      fontWeight: item.isRead
+                                          ? FontWeight.w500
+                                          : FontWeight.w800)),
+                              subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const SizedBox(height: 4),
+                                    Text(item.body,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                        '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(item.createdAt.toLocal()))}・${switch (item.destination.type) {
+                                          NotificationDestinationType.game =>
+                                            '前往賽事',
+                                          NotificationDestinationType.event =>
+                                            '前往活動',
+                                          _ => '查看通知內容',
+                                        }}',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall),
+                                  ]),
+                              trailing: item.isRead
+                                  ? const Icon(Icons.chevron_right)
+                                  : const AppStatusBadge(
+                                      label: '未讀', tone: AppStatusTone.warning),
+                              selected: !item.isRead,
+                              selectedTileColor: Theme.of(context)
+                                  .colorScheme
+                                  .primaryContainer
+                                  .withValues(alpha: .32),
+                              onTap: controller.busy
+                                  ? null
+                                  : () {
+                                      onOpen?.call(item);
+                                      if (online && !item.isRead) {
+                                        controller.markRead(item.id,
+                                            online: true);
+                                      }
+                                    },
+                            ),
+                          ),
+                        ]);
+                  },
                 ),
-              );
-            },
-          ),
         ),
         if (online && controller.nextCursor != null)
           TextButton(
@@ -504,24 +599,31 @@ class NotificationDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final localCreatedAt = notification.createdAt.toLocal();
-    final localizations = MaterialLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('通知內容')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(notification.title,
-              style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          Text(
-            '${localizations.formatFullDate(localCreatedAt)} '
-            '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(localCreatedAt))}',
-          ),
-          const Divider(height: 32),
-          Text(notification.body),
+          AppPageTitle(
+              eyebrow: 'NOTIFICATION',
+              title: notification.title,
+              subtitle: _notificationDate(context, notification.createdAt)),
+          const SizedBox(height: 16),
+          AppSurfaceCard(
+              padding: const EdgeInsets.all(20),
+              child: SelectableText(notification.body,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyLarge
+                      ?.copyWith(height: 1.6))),
         ],
       ),
     );
   }
+}
+
+String _notificationDate(BuildContext context, DateTime createdAt) {
+  final local = createdAt.toLocal();
+  final labels = MaterialLocalizations.of(context);
+  return '${labels.formatFullDate(local)} ${labels.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
 }

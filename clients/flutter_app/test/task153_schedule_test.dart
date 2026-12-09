@@ -141,7 +141,7 @@ void main() {
     );
     expect(
       selectedDay.style!.backgroundColor!.resolve({}),
-      Theme.of(selectedContext).colorScheme.secondaryContainer,
+      Theme.of(selectedContext).colorScheme.primary,
     );
     expect(selectedDay.style!.side!.resolve({})!.width, 2);
     expect(find.byKey(const ValueKey('schedule-game-oct-3-a')), findsOneWidget);
@@ -244,5 +244,54 @@ void main() {
     );
     expect(find.byKey(todayKey), findsOneWidget);
     expect(fixture.transport.calls, 0);
+  });
+
+  testWidgets(
+      'phone filters show count and clear without network or view reset',
+      (tester) async {
+    final fixture = await pumpSchedule(tester);
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    await tester
+        .tap(find.byKey(const ValueKey('schedule-filter-withLocation')));
+    await tester.enterText(find.byKey(const ValueKey('schedule-search')), '海豚');
+    await tester.pumpAndSettle();
+    expect(find.text('符合條件：1 場'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('schedule-reset-filters')));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('schedule-search')))
+            .controller!
+            .text,
+        isEmpty);
+    expect(find.text('符合條件：5 場'), findsOneWidget);
+    expect(
+        tester
+            .widget<SegmentedButton<SchedulePresentation>>(
+                find.byKey(const ValueKey('schedule-presentation-switch')))
+            .selected,
+        {SchedulePresentation.agenda});
+    expect(fixture.transport.calls, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('phone month view has weekday labels and readable day controls',
+      (tester) async {
+    final fixture = await pumpSchedule(tester, online: false);
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+        find.byKey(const ValueKey('schedule-presentation-switch')));
+    await tester.tap(find.text('月'));
+    await tester.pumpAndSettle();
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('schedule-weekday-labels')));
+    await tester.pumpAndSettle();
+    expect(
+        find.byKey(const ValueKey('schedule-weekday-labels')), findsOneWidget);
+    expect(find.byKey(const ValueKey('schedule-month-grid')), findsOneWidget);
+    expect(fixture.transport.calls, 0);
+    expect(tester.takeException(), isNull);
   });
 }

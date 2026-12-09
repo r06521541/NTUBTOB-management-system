@@ -586,6 +586,27 @@ void main() {
     },
   );
 
+  testWidgets('empty unread view retains switch back to all notifications',
+      (tester) async {
+    final client = FakeNotificationClient()..values = [];
+    final controller = NotificationCenterController(
+        client: client,
+        cache: NotificationCache(MemoryStore(), 'install'),
+        principal: principal,
+        clock: () => now);
+    await controller.load(online: true);
+    await tester.pumpWidget(MaterialApp(
+        home: NotificationCenter(controller: controller, online: true)));
+    await tester.tap(find.text('未讀'));
+    await tester.pumpAndSettle();
+    expect(find.text('沒有未讀通知'), findsOneWidget);
+    client.values = [makeNotification(readAt: now.toIso8601String())];
+    await tester.tap(find.text('全部'));
+    await tester.pumpAndSettle();
+    expect(find.text('場地異動'), findsOneWidget);
+    expect(controller.unreadOnly, isFalse);
+  });
+
   testWidgets('standalone centre renders offline state and disables writes', (
     tester,
   ) async {
@@ -604,7 +625,7 @@ void main() {
         home: NotificationCenter(controller: controller, online: false),
       ),
     );
-    expect(find.text('通知中心 (1)'), findsOneWidget);
+    expect(find.textContaining('未讀 1 則'), findsOneWidget);
     expect(find.textContaining('離線模式'), findsOneWidget);
     expect(find.text('場地異動'), findsOneWidget);
     expect(

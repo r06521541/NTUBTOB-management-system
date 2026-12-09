@@ -1,9 +1,15 @@
 # 專案狀態
 
-更新時間：2026-10-19（TASK203接線續行，未上線）
+更新時間：2026-12-09（PR271 Owner核准以default-off來源squash合併；runtime未上線）
+
+- 2026-12-09：PR271 head `9ed6dd9`（核准UI＋帳號刪除）hosted 16/16通過，Owner核准squash合併。
+  僅來源整合：未套用migration 0020–0024、未部署、未開啟flag。staging／provider／實機驗收另開後續branch。
 
 維護角色：Main Work。當前 task／下一 actor 只看 [HANDOFF.yaml](HANDOFF.yaml)。
-Git 基準 main：`2b8e93e9029ac9be924967696b9be544f377c456`（PR269）。
+Git 基準 main：`8d1f7d46997701021fa3152ba8d143f8ff885ffb`（PR270；API確認合併）。
+PR exacthead e26d1edf104ad77aaf328454fbefaaebc45a0292 的 hosted CI39288894392 全綠；
+merge SHA 的 main CI39290862387 亦全16jobs通過，heartbeat已停止；本輪來源整合完成。功能仍default-off，
+沒有正式migration、部署、provider/Secret或真實帳號變更。此結案狀態編修暫留local，併下次實質規劃commit，不開純狀態PR。
 工作 branch／dirty state 必須由 Git 即時核對，不由本文件推定已整合。
 
 ## Current work and authority
