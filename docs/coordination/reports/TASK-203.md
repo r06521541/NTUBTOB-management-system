@@ -1,6 +1,39 @@
 # TASK-203 implementation evidence and scope consolidation
 
+## PR271 merge evidence — 2026-12-09 (not enabled)
+
+Exact pre-merge head 9ed6dd94f72318e9d3643db8d6eca44d19cf703f = 6eedf18 (approved
+UI) merged with bc704c4. Commands: gh pr view 271 --json headRefOid,mergeable,
+mergeStateStatus,statusCheckRollup -> MERGEABLE/CLEAN, all 16 checks SUCCESS;
+gh run list -> run 44457035594 success on that SHA. git diff bc704c4 9ed6dd9 on
+pubspec.yaml adds only flutter_localizations. No local test rerun for this
+closeout; evidence is the hosted run plus the CI run on the docs commit.
+Squash merge is source-only; no migration, deploy, provider, Secret or flag change.
+
 ## Activation-readiness candidate — 2026-10-24 (not enabled)
+
+Final source checkpoint: exactbc704c492c0363197450f57f5c839206c8360185,
+PR271 remains Draft. Hosted40067351434 completed SUCCESS, all16/16 jobs PASS;
+PR head re-read equals exact same SHA. Android actual log:584tests passed,
+56Dart files formatted0changed,analyze noissues,fictional signed AAB built.
+PG15/16, unsigned iOS and fictional Keychain archive gates all PASS. No actual
+Apple signing/upload/provider/custody/deployment inferred. Commands: gh run view
+40067351434 --json headSha,status,conclusion,jobs; gh pr view271 --json headRefOid,isDraft.
+Local command python -u -m unittest discover -s tests/portal_data -q on ownedPG16
+at parent28e8ead:1216runOK/skipped2,350.186s; exact final changes no Python source.
+python -m tools.repository_quality check --working-tree:37PASS; shared rebuilt/
+installed and all direct suites above PASS. git diff/show --check clean.
+
+Real next gate: keep existing incremental0 OR authorize a bounded paid staging
+custody path below, and identify a dedicated non-production provider test identity.
+Do not reuse Owner's true team identity. Internal operator/provider-specific
+adapters and real custody/backup/deploy/device proof remain unfinished; do not
+call all software/live readiness complete. Bind that next composition to confirmed
+custody/roles and test identity, rather than inventing another unbound controller.
+No live writes, new fees, production enablement or merge. All delegated work
+received/handled/released; four owned containers stopped with data retained.
+This final status is local handoff evidence for next substantive work, not another
+status-only commit/PR/CI cycle.
 
 ### Pending cost decision (not authority)
 

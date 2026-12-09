@@ -1,5 +1,20 @@
 # TASK-203 bounded review
 
+## PR271 merge readiness — 2026-12-09
+
+Merge commit 9ed6dd9 checked: parents 6eedf18 and bc704c4, dependency delta limited
+to flutter_localizations, hosted 16/16 green. Accepted for default-off source
+merge only; activation, migration and live acceptance remain open.
+
+## Final integration observation — 2026-10-20
+
+Independent source reviews below plus Main hosted verification: PRhead
+e26d1edf104ad77aaf328454fbefaaebc45a0292 run39288894392 all16checks green;
+normal PR270 squash merge8d1f7d46997701021fa3152ba8d143f8ff885ffb, then main
+run39290862387 all16jobs green. No bypass/deploy/runtime activation. Source delivery
+accepted; earlier local cleanup timeout and unverified provider/retention/live scope
+remain documented, not erased by hosted success. No outstanding delegated claims.
+
 ## Hosted dependency/format correction — 2026-10-20 ACCEPT
 
 task203-hosted-dependency-review lease1 source ACCEPT received/handled/released.

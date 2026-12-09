@@ -3,37 +3,35 @@ status: in_progress
 next_actor: main-work
 base_commit: 8d1f7d46997701021fa3152ba8d143f8ff885ffb
 updated_by: main-work
-updated_at: 2026-10-24
+updated_at: 2026-12-09
 worktree: C:/Users/USER/Repos/NTUBTOB-management-system
 task: docs/coordination/tasks/TASK-203.md
 report: docs/coordination/reports/TASK-203.md
 review: docs/coordination/reviews/TASK-203.md
 note: >
-  Main task203-activation-readiness lease1; same branch
-  codex/account-erasure-activation-readiness, unique DraftPR271.
-  Current pushed28e8ead4115f25766f810d000ce928b926935d74 hosted40066777010:
-  Android format/analyze PASS,582tests PASS/2FAIL from the same old composition
-  wording; one-line correction independently reviewed, no guard relaxation.
-  Run completed FAILURE: all14 other jobs PASS including PG15/16 and both iOS;
-  final gate fails only because Android tests failed. Main now pushes reviewed
-  one-line correction on samePR, no cancellation or unchanged retry.
-  New0024 separates local/provider/backup completion; three genuine PG RED defects
-  corrected, frozen18PG PASS10.508s. Independent phase/compat and three-Dart-source
-  ACCEPTs received/handled; all delegated claims complete/released, no active agent.
-  Thirtyseven Python quality PASS, shared-erasure245PASS; installed shared rebuilt
-  and Mobile127/Web267/LINE26/notify11/broadcast28 PASS. Full localPG16 localhost55438
-  finished1216run OK skipped2,350.186s. Four owned test containers stopped, data
-  retained. Retained failed historical fixture55435 stays untouched;
-  newphase tests use exact-owned disposable clones, no weakened downgrade/trigger.
-  Main must follow corrected hosted result, preserve any failure and
-  finish samePR only; do not open another delivery or merge as live-ready.
-  Flags default-off. Actual provider adapters/internal operator/custody/backup
-  integration and live acceptance remain. Zero incremental fee authority:
-  staging has no isolated erasure/backup bucket; Taiwan storage not AlwaysFree,
-  account-wide Secret quota unknown. Official Taiwan0.02/GiB-month and component
-  estimate/proposed paid budget recorded report, NOT Owner-approved authority.
-  Do not create/bill/deploy before applicable
-  cost/isolation gates. No production/cloud/Secret/provider/realaccount writes.
-  Preserve TASK201/SSD recovery/environment/launcher/privacy draft/old review/
-  PROJECT_STATE and untracked archive dirty. Current tests/report contain exact
-  evidence; older fc70 run40064866377 all16 SUCCESS proves only that old snapshot.
+  2026-12-09 Owner approved converging PR271 by squash merge into main as
+  default-off source. Pre-merge head 9ed6dd94f72318e9d3643db8d6eca44d19cf703f
+  (approved UI 6eedf18 merged with erasure bc704c4; only new dependency
+  flutter_localizations, native auth deps preserved) hosted44457035594
+  SUCCESS16/16. Merge is source integration only: no migration 0020-0024 applied,
+  no deploy, no flag enabled, not live readiness or wholeTASK completion.
+  Remaining staging/provider/device work continues as follow-up on a new branch.
+  Earlier: bc704c4 hosted40067351434 SUCCESS16/16; Flutter584PASS/analyze clean;
+  full localPG16 Python1216run OK skipped2; 0024 phase source reviewed,18PG PASS.
+  All delegated claims completed, received/handled/released; no active delegate.
+  Four owned test containers stopped, data retained; failed55435 not modified.
+  Owner approved staging-only USD5 one-off and USD1/month on 2026-11-19.
+  Verify measured costs before provisioning; provider budget alerts are not hard caps.
+  Taiwan isolated storage not AlwaysFree;
+  five new Secret versions may add0.30USD/month before storage/operations/egress.
+  Official Taiwan rates/component envelope and proposed5USD oneoff+1USD/month
+  component estimate in report is not a measured all-in quote.
+  Dedicated nonproduction
+  provider identity/consent also needed, never Owner true team-account test erasure.
+  Operator/provider-specific adapters and real custody/backup/restore/deploy/
+  device acceptance remain. Next composition binds confirmed resources/identity,
+  not another generic unbound controller. No realcloud/Secret/provider/DB/deploy
+  or production/trueaccount deletion/newfee performed.
+  Preserve TASK201/SSD/environment/launcher/privacy/archive preexisting dirty.
+  TASK-203 task/report/review/HANDOFF/PROJECT_STATE closeout ships inside PR271.
+  Do not auto-enable after merge or green CI.

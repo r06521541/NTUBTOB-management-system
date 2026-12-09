@@ -1,6 +1,39 @@
 # TASK-203: Apple onboarding and account lifecycle
 
+## PR271 convergence — 2026-12-09
+
+Owner approved squash-merging PR271 into main as default-off source. The
+2026-11-19 checkpoint below is superseded on one point: the approved UI commit
+6eedf183 was merged with bc704c49 as PR head 9ed6dd94f72318e9d3643db8d6eca44d19cf703f
+(conflicts resolved; native auth dependencies kept, flutter_localizations added),
+and hosted run 44457035594 passed 16/16. The merge does not apply migrations
+0020-0024, deploy, or enable any flag. Staging custody, dedicated provider test
+identity, provider adapters and device/deploy acceptance continue on a new branch.
+
+## iOS release integration checkpoint — 2026-11-19
+
+Owner approved staging custody rollout up to USD5 one-off and USD1/month.
+Measure expected cost before provisioning; stop the affected operation if costs
+cannot be bounded within approval. Existing live-operation and isolation limits apply.
+Remote UI incubator tip 5389def44c5c671e00dfa2eb3a522f71d6b70e5b is a reversible
+MemberActionHome spike; the Owner-accepted UI revision is unconfirmed. Dry merge
+against PR271 HEAD bc704c492c0363197450f57f5c839206c8360185 found conflicts in
+pubspec.lock and production_demo_test.dart. Preserve the release branch's native
+auth dependencies and retain both test intents when resolving the confirmed UI
+revision. No merge or cloud provisioning was performed.
+
 ## Activation readiness continuation — 2026-10-24
+
+Current Owner gate after source checkpoint: exactbc704c492c0363197450f57f5c839206c8360185
+hosted40067351434 SUCCESS16/16; Flutter584PASS/analyzeclean/native fake AAB and
+unsigned iOS PASS, PG15/16 PASS. Local fullPG16 priorPython1216runOK/skipped2.
+No active delegates. SamePR271 stays Draft; not activation/wholeTASK completion.
+Existing fee allowance0 still blocks unverified nonzero custody/storage/keys;
+official component estimate/proposed USD5 oneoff+USD1/month is report only, NOT
+authority. Need dedicated nonproduction provider identity before real consent/
+revocation. Operator/provider adapters and live custody/restore/deploy/device
+acceptance remain; next composition must bind confirmed resources/identity.
+No production/cloud/provider/Secret/realaccount writes or new costs performed.
 
 Exact28e8ead4115f25766f810d000ce928b926935d74 hosted40066777010 Android
 format/analyze PASS; Flutter582PASS/2FAIL, both the same stale literal in
