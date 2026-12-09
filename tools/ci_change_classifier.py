@@ -72,8 +72,6 @@ def _path_scope(path: str) -> Optional[str]:
         return "flutter"
     if lower == ".gitattributes" or lower.startswith(".github/workflows/"):
         return "full"
-    if lower == "docs/releases/ios-testflight-preparation.json":
-        return "deployment_tools"
     if lower in (
         "tools/ci_change_classifier.py",
         "tools/repository_quality.py",
@@ -111,10 +109,12 @@ def _path_scope(path: str) -> Optional[str]:
             "pipfile.lock",
             "poetry.lock",
         )
-        or lower.startswith("shared_lib/")
         or lower.startswith("envs/")
     ):
         return "full"
+    if lower.startswith("shared_lib/"):
+        # Python services all import the shared library; the Dart client cannot.
+        return "python_services"
     if (
         lower.startswith("docs/operations/sql/")
         or lower.startswith("docs/operations/data/")
@@ -172,6 +172,7 @@ def classify_paths(paths: Iterable[str]) -> Classification:
         return _full()
 
     scopes = set()
+    python_services = {scope for scope in SCOPES if scope != "flutter"}
     for path in normalized_paths:
         if path.lower() == "shared_lib/shared_module/portal_data/runtime.py":
             scopes.update(
@@ -186,6 +187,9 @@ def classify_paths(paths: Iterable[str]) -> Classification:
         scope = _path_scope(path)
         if scope is None or scope == "full":
             return _full()
+        if scope == "python_services":
+            scopes.update(python_services)
+            continue
         scopes.add(scope)
 
     if scopes == {"docs"}:

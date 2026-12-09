@@ -125,22 +125,34 @@ class ChangeClassifierTests(unittest.TestCase):
             "deployment_tools",
         )
 
-    def test_ios_store_manifest_always_selects_its_validator(self):
+    def test_shared_library_selects_every_python_suite_but_not_flutter(self):
         self.assertScopes(
-            ["docs/releases/ios-testflight-preparation.json"],
+            ["shared_lib/shared_module/models/member.py"],
+            "portal_data",
+            "web_portal",
+            "game_broadcast",
+            "notify_cron",
             "deployment_tools",
+            "update_schedule",
+            "line_webhook",
         )
         self.assertScopes(
             [
-                "docs/releases/ios-testflight-preparation.json",
-                "docs/releases/IOS_APP_STORE_CONNECT_ANSWERS.md",
+                "shared_lib/shared_module/settings.py",
+                "clients/flutter_app/lib/main.dart",
             ],
+            "flutter",
+            "portal_data",
+            "web_portal",
+            "game_broadcast",
+            "notify_cron",
             "deployment_tools",
+            "update_schedule",
+            "line_webhook",
         )
 
     def test_shared_dependencies_workflow_models_and_unknown_paths_are_full(self):
         for path in (
-            "shared_lib/shared_module/models/member.py",
             "requirements.txt",
             ".github/workflows/python-tests.yml",
             "tools/ci_change_classifier.py",
