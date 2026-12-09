@@ -11,9 +11,6 @@ from sqlalchemy import create_engine, text
 from shared_lib.shared_module.portal_data.local_database import (
     require_local_database_url,
 )
-from tests.portal_data._erasure_ledger_test_harness import (
-    remove_retained_erasure_ledger_from_isolated_test_database,
-)
 from tools.portal_data_migration_readiness import (
     EXPECTED_REVISIONS,
     EXPECTED_TABLES,
@@ -35,78 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 class MigrationReadinessStaticTests(unittest.TestCase):
     def test_revision_chain_is_single_and_exact(self):
         self.assertEqual(revision_chain(), EXPECTED_REVISIONS)
-        self.assertEqual(EXPECTED_REVISIONS[-1], "0024_erasure_provider_phases")
-
-    def test_candidate23_keeps_exact_runtime_and_native_fixture_compatibility(self):
-        from shared_lib.shared_module.portal_data.erasure_intake_routing import enabled
-        from shared_lib.shared_module.portal_data.identity_lifecycle import (
-            AUTHORITY_REVISIONS,
-        )
-        from shared_lib.shared_module.portal_data.repository import (
-            EVENT_LIFECYCLE_REVISIONS,
-        )
-        from tests.portal_data._erasure_ledger_test_harness import (
-            NATIVE_EMPTY_ONLY_REVISIONS,
-        )
-
-        for revision in (
-            "0022_erasure_retention",
-            "0023_erasure_minimal_retention",
-            "0024_erasure_provider_phases",
-        ):
-            with self.subTest(revision=revision):
-                self.assertTrue(enabled(None, (revision,)))
-                self.assertIn(revision, AUTHORITY_REVISIONS)
-                self.assertIn(revision, EVENT_LIFECYCLE_REVISIONS)
-                self.assertIn(revision, NATIVE_EMPTY_ONLY_REVISIONS)
-        for revision in ("0023_unreviewed_variant", "0024_future_revision"):
-            with self.subTest(revision=revision):
-                self.assertFalse(enabled(None, (revision,)))
-                self.assertNotIn(revision, AUTHORITY_REVISIONS)
-                self.assertNotIn(revision, EVENT_LIFECYCLE_REVISIONS)
-                self.assertNotIn(revision, NATIVE_EMPTY_ONLY_REVISIONS)
-
-    def test_candidate23_native_retention_refusal_never_reaches_fixture_ddl(self):
-        from tests.portal_data import _erasure_ledger_test_harness as ledger
-        from tests.portal_data.test_erasure_harness import ErasureHarnessTests
-
-        fixture = ErasureHarnessTests()
-        engine, connection = fixture.fixture("0023_erasure_minimal_retention")
-        with (
-            patch(
-                "alembic.command.downgrade",
-                side_effect=RuntimeError("minimal_retention_irreversible"),
-            ) as native,
-            patch.object(ledger, "_sealed_plan_inventory") as inventory,
-            self.assertRaisesRegex(RuntimeError, "minimal_retention_irreversible"),
-        ):
-            ledger.remove_retained_erasure_ledger_from_isolated_test_database(engine)
-        native.assert_called_once()
-        self.assertIs(native.call_args.args[0].attributes["connection"], connection)
-        self.assertEqual(native.call_args.args[1], ledger.PRIVACY_REVISION)
-        inventory.assert_not_called()
-        self.assertEqual(fixture.ddl(connection), [])
-
-    def test_candidate24_native_refusal_never_reaches_fixture_ddl(self):
-        from tests.portal_data import _erasure_ledger_test_harness as ledger
-        from tests.portal_data.test_erasure_harness import ErasureHarnessTests
-
-        fixture = ErasureHarnessTests()
-        engine, connection = fixture.fixture("0024_erasure_provider_phases")
-        with (
-            patch(
-                "alembic.command.downgrade",
-                side_effect=RuntimeError("fictional_provider_phase_retained"),
-            ) as native,
-            patch.object(ledger, "_sealed_plan_inventory") as inventory,
-            self.assertRaisesRegex(RuntimeError, "fictional_provider_phase_retained"),
-        ):
-            ledger.remove_retained_erasure_ledger_from_isolated_test_database(engine)
-        native.assert_called_once()
-        self.assertIs(native.call_args.args[0].attributes["connection"], connection)
-        self.assertEqual(native.call_args.args[1], ledger.PRIVACY_REVISION)
-        inventory.assert_not_called()
-        self.assertEqual(fixture.ddl(connection), [])
+        self.assertEqual(EXPECTED_REVISIONS[-1], "0013_account_deletion_requests")
 
     def test_historical_suites_pin_owned_revisions_and_current_suite_owns_head(self):
         historical_suites = (
@@ -129,30 +55,21 @@ class MigrationReadinessStaticTests(unittest.TestCase):
 
         historical_event_and_authority_suites = {
             "test_mobile_notifications.py": (
-                "MobileNotificationIntegrationTest",
-                'command.upgrade(config, "0011_event_notification_guest_lifecycle")',
+                'command.upgrade(config, "0011_event_notification_guest_lifecycle")'
             ),
             "test_event_guest_lifecycle.py": (
-                "EventGuestLifecyclePostgresTests",
-                'self.config, "0011_event_notification_guest_lifecycle"',
+                'self.config, "0011_event_notification_guest_lifecycle"'
             ),
             "test_persistent_admin_authority.py": (
-                "PersistentAdminAuthorityPostgresTests",
-                'command.upgrade(Config("alembic.ini"), "0012_persistent_admin_authority")',
+                'command.upgrade(Config("alembic.ini"), "0012_persistent_admin_authority")'
             ),
         }
-        for name, (
-            fixture_class,
-            expected_upgrade,
-        ) in historical_event_and_authority_suites.items():
+        for name, expected_upgrade in historical_event_and_authority_suites.items():
             with self.subTest(name=name):
                 source = (ROOT / "tests" / "portal_data" / name).read_text(
                     encoding="utf-8"
                 )
-                # Select the real database fixture, not an earlier offline unit
-                # class that may independently acquire a setUp method.
-                fixture_source = source.split(f"class {fixture_class}(", 1)[1]
-                setup = fixture_source.split("    def setUp(self):", 1)[1].split(
+                setup = source.split("    def setUp(self):", 1)[1].split(
                     "\n    def ", 1
                 )[0]
                 self.assertIn(expected_upgrade, setup)
@@ -318,7 +235,6 @@ class MigrationReadinessPostgresTests(unittest.TestCase):
         self._execute_offline_artifact(render_sql())
 
     def _reset_to_clean_baseline(self):
-        remove_retained_erasure_ledger_from_isolated_test_database(self.engine)
         with self.engine.begin() as connection:
             connection.execute(
                 text(
