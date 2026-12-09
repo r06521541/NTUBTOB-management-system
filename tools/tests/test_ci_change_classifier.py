@@ -84,8 +84,7 @@ class ChangeClassifierTests(unittest.TestCase):
     def test_flutter_sources_and_reusable_workflow_select_flutter(self):
         for path in (
             "clients/flutter_app/lib/main.dart",
-            "clients/flutter_app/android/app/build.gradle.kts",
-            ".github/workflows/flutter-tests.yml",
+            "clients/flutter_app/test/widget_test.dart",
         ):
             with self.subTest(path=path):
                 self.assertScopes([path], "flutter")
@@ -124,6 +123,40 @@ class ChangeClassifierTests(unittest.TestCase):
                 "envs/notify_cronjob_service/.env_example.yaml",
             ],
             "deployment_tools",
+        )
+
+    def test_native_flutter_changes_also_select_platform_builds(self):
+        for path in (
+            "clients/flutter_app/android/app/build.gradle.kts",
+            "clients/flutter_app/ios/Runner/AppDelegate.swift",
+            "clients/flutter_app/pubspec.yaml",
+            "clients/flutter_app/pubspec.lock",
+            ".github/workflows/flutter-tests.yml",
+        ):
+            with self.subTest(path=path):
+                self.assertScopes([path], "flutter", "flutter_native")
+        self.assertScopes(
+            [
+                "clients/flutter_app/lib/main.dart",
+                "clients/flutter_app/ios/Podfile",
+            ],
+            "flutter",
+            "flutter_native",
+        )
+
+    def test_native_flutter_scope_cannot_stand_alone_at_the_gate(self):
+        self.assertIn(
+            "native Flutter scope requires flutter",
+            final_gate_failures(
+                outputs(flutter_native=True), results(quality="success")
+            ),
+        )
+        self.assertEqual(
+            final_gate_failures(
+                outputs(flutter=True, flutter_native=True),
+                results(quality="success", flutter="success"),
+            ),
+            [],
         )
 
     def test_shared_library_selects_every_python_suite_but_not_flutter(self):

@@ -457,6 +457,30 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("needs.classify.outputs.full == 'true'", block)
         self.assertIn("needs.classify.outputs.flutter == 'true'", block)
         self.assertIn("uses: ./.github/workflows/flutter-tests.yml", block)
+        self.assertIn(
+            "native: ${{ needs.classify.outputs.full == 'true' || "
+            "needs.classify.outputs.flutter_native == 'true' }}",
+            block,
+        )
+
+    def test_platform_builds_run_only_for_native_flutter_changes(self):
+        self.assertIn("      native:\n", self.flutter_source)
+        self.assertIn("        default: true\n", self.flutter_source)
+        for job in ("ios_xcode_feasibility", "ios_compile_contract"):
+            with self.subTest(job=job):
+                self.assertIn(
+                    "    if: inputs.native\n",
+                    job_block(self.flutter_source, job),
+                )
+        dart = job_block(self.flutter_source, "test")
+        for step in ("Check formatting", "Analyze", "Run all tests"):
+            with self.subTest(step=step):
+                after = dart.split(f"- name: {step}\n", 1)[1]
+                self.assertNotIn("if:", after.split("- name:", 1)[0])
+        for step in ("Install Android API 36", "Build fake Android debug APK"):
+            with self.subTest(step=step):
+                after = dart.split(f"- name: {step}\n", 1)[1]
+                self.assertTrue(after.startswith("        if: inputs.native\n"))
 
     def test_final_gate_is_stable_always_runs_and_observes_every_child(self):
         block = job_block(self.source, "final")
@@ -521,6 +545,7 @@ class WorkflowContractTests(unittest.TestCase):
             "DEPLOYMENT_TOOLS",
             "UPDATE_SCHEDULE",
             "LINE_WEBHOOK",
+            "FLUTTER_NATIVE",
             "FULL",
         ):
             base_environment[f"CI_SCOPE_{scope}"] = "false"

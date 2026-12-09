@@ -23,6 +23,7 @@ jobs:
       docs_only: ${{ steps.changes.outputs.docs_only }}
       quick_only: ${{ steps.changes.outputs.quick_only }}
       flutter: ${{ steps.changes.outputs.flutter }}
+      flutter_native: ${{ steps.changes.outputs.flutter_native }}
       portal_data: ${{ steps.changes.outputs.portal_data }}
       web_portal: ${{ steps.changes.outputs.web_portal }}
       mobile_api: ${{ steps.changes.outputs.mobile_api }}
@@ -148,6 +149,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/flutter-tests.yml
+    with:
+      native: ${{ needs.classify.outputs.full == 'true' || needs.classify.outputs.flutter_native == 'true' }}
 
   portal_data:
     name: Portal data / ${{ matrix.postgres_image }}
@@ -360,6 +363,7 @@ jobs:
           CI_SCOPE_DOCS_ONLY: ${{ needs.classify.outputs.docs_only }}
           CI_SCOPE_QUICK_ONLY: ${{ needs.classify.outputs.quick_only }}
           CI_SCOPE_FLUTTER: ${{ needs.classify.outputs.flutter }}
+          CI_SCOPE_FLUTTER_NATIVE: ${{ needs.classify.outputs.flutter_native }}
           CI_SCOPE_PORTAL_DATA: ${{ needs.classify.outputs.portal_data }}
           CI_SCOPE_WEB_PORTAL: ${{ needs.classify.outputs.web_portal }}
           CI_SCOPE_MOBILE_API: ${{ needs.classify.outputs.mobile_api }}
@@ -403,7 +407,7 @@ jobs:
 
           enabled=0
           for output in DOCS_ONLY QUICK_ONLY FLUTTER PORTAL_DATA WEB_PORTAL MOBILE_API GAME_BROADCAST \
-            NOTIFY_CRON DEPLOYMENT_TOOLS UPDATE_SCHEDULE LINE_WEBHOOK FULL; do
+            NOTIFY_CRON DEPLOYMENT_TOOLS UPDATE_SCHEDULE LINE_WEBHOOK FLUTTER_NATIVE FULL; do
             variable="CI_SCOPE_$output"
             value="${!variable}"
             if [[ "$value" != "true" && "$value" != "false" ]]; then
@@ -415,6 +419,10 @@ jobs:
           done
           if [[ "$enabled" -eq 0 ]]; then
             echo "classification selected no execution path" >&2
+            failed=1
+          fi
+          if [[ "$CI_SCOPE_FLUTTER_NATIVE" == "true" && "$CI_SCOPE_FLUTTER" != "true" ]]; then
+            echo "native Flutter scope requires flutter" >&2
             failed=1
           fi
           if [[ "$CI_SCOPE_FULL" == "true" && "$enabled" -ne 1 ]]; then

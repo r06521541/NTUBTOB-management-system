@@ -20,7 +20,8 @@ SCOPES = (
     "update_schedule",
     "line_webhook",
 )
-OUTPUTS = ("docs_only", "quick_only", *SCOPES, "full")
+# flutter_native narrows the flutter scope: it is never set without flutter.
+OUTPUTS = ("docs_only", "quick_only", *SCOPES, "flutter_native", "full")
 QUALITY_JOB = "quality"
 SHA_PATTERN = re.compile(r"[0-9a-fA-F]{40}")
 
@@ -38,6 +39,7 @@ class Classification:
     deployment_tools: bool = False
     update_schedule: bool = False
     line_webhook: bool = False
+    flutter_native: bool = False
     full: bool = False
 
     def outputs(self) -> dict[str, str]:
@@ -68,9 +70,17 @@ def _path_scope(path: str) -> Optional[str]:
 
     if lower.endswith(".py") and lower.startswith("docs/"):
         return "full"
-    if lower.startswith("clients/flutter_app/") or lower == (
-        ".github/workflows/flutter-tests.yml"
+    if lower.startswith(
+        ("clients/flutter_app/ios/", "clients/flutter_app/android/")
+    ) or lower in (
+        "clients/flutter_app/pubspec.yaml",
+        "clients/flutter_app/pubspec.lock",
+        ".github/workflows/flutter-tests.yml",
     ):
+        # Native projects, plugins and the build workflow need the iOS and
+        # Android builds; plain Dart changes only need analyze and tests.
+        return "flutter_native"
+    if lower.startswith("clients/flutter_app/"):
         return "flutter"
     if lower == ".gitattributes" or lower.startswith(".github/workflows/"):
         return "full"
@@ -191,6 +201,9 @@ def classify_paths(paths: Iterable[str]) -> Classification:
         scope = _path_scope(path)
         if scope is None or scope == "full":
             return _full()
+        if scope == "flutter_native":
+            scopes.update({"flutter", "flutter_native"})
+            continue
         if scope == "python_services":
             scopes.update(python_services)
             continue
@@ -200,7 +213,7 @@ def classify_paths(paths: Iterable[str]) -> Classification:
         return Classification(docs_only=True)
     if scopes.issubset({"docs", "quick"}):
         return Classification(quick_only=True)
-    values = {scope: True for scope in scopes if scope in SCOPES}
+    values = {scope: True for scope in scopes if scope in OUTPUTS}
     return Classification(**values)
 
 
@@ -247,6 +260,8 @@ def final_gate_failures(
         failures.append("quick-only classification must be exclusive")
     if not enabled:
         failures.append("classification selected no execution path")
+    if "flutter_native" in enabled and "flutter" not in enabled:
+        failures.append("native Flutter scope requires flutter")
 
     for job in ("classify", "quick"):
         if results.get(job) != "success":
