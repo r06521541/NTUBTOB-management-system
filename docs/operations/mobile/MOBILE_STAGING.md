@@ -412,6 +412,24 @@ never token, assertion, attempt, installation, encrypted payload or hash
 material. Serialization failure or an unknown result requires a new read-only
 inspect and must not be blindly retried.
 
+### Forward upgrade 0008 to 0013
+
+`tools/mobile_staging_head_upgrade.py` moves a completed 0008 staging fixture to
+`0013_account_deletion_requests` for the account-deletion App acceptance. It
+reuses the same approval artifact and database identity gate. Without
+`--execute` it is a read-only precheck (`upgrade_pending` or `completed`). With
+`--execute` it upgrades in one transaction and rolls back unless the revision,
+the exact table set and every existing table's row count match afterwards.
+
+```powershell
+python -m tools.mobile_staging_head_upgrade --approval C:\private\candidate-approval.json
+python -m tools.mobile_staging_head_upgrade --approval C:\private\candidate-approval.json --execute
+```
+
+`tools.mobile_staging_data` only knows revisions up to 0008 and fails closed on
+a 0013 database, so run any tester binding or fixture reset before the upgrade.
+Downgrade stays a separate Owner approval.
+
 ## Build, candidate, promotion and recovery
 
 There are two separate Owner approvals and cost checkpoints:

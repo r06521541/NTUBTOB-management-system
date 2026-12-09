@@ -1,0 +1,146 @@
+import hashlib
+import os
+import unittest
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+from sqlalchemy import create_engine, text
+
+from tools import mobile_staging_head_upgrade as upgrade
+from tools.mobile_staging_contract import DatabaseIdentity, StagingContractError
+
+DATABASE_URL = os.environ.get("PORTAL_DATA_TEST_DATABASE_URL")
+FAKE_URL = "postgresql://fake:fake@127.0.0.1:5432/fake_staging"
+
+
+def approval(database_url: str = FAKE_URL, phase: str = "candidate") -> dict:
+    return {
+        "approval_phase": phase,
+        "database_identity_sha256": DatabaseIdentity.from_url(database_url).fingerprint,
+        "production_database_identity_sha256": hashlib.sha256(
+            b"separate-production-database"
+        ).hexdigest(),
+        "database_provider": "local",
+        "database_resource_id": "local-rehearsal",
+        "database_alias": "dedicated-mobile-staging",
+    }
+
+
+class HeadUpgradeGuardTests(unittest.TestCase):
+    def test_build_approval_cannot_mutate(self):
+        with patch.object(upgrade, "inventory") as inventory:
+            with self.assertRaisesRegex(StagingContractError, "candidate approval"):
+                upgrade.execute(approval(phase="build"), FAKE_URL, Path.cwd())
+        inventory.assert_not_called()
+
+    def test_completed_database_is_not_upgraded_again(self):
+        with (
+            patch.object(upgrade, "inventory", return_value={"outcome": "completed"}),
+            patch.object(upgrade, "create_engine") as engine,
+        ):
+            with self.assertRaisesRegex(StagingContractError, "already completed"):
+                upgrade.execute(approval(), FAKE_URL, Path.cwd())
+        engine.assert_not_called()
+
+    def test_unknown_revision_never_reaches_alembic(self):
+        connection = MagicMock()
+        connection.scalar.return_value = True
+        connection.scalars.return_value = iter(["0009_event_management_writes"])
+        with patch.object(upgrade.command, "upgrade") as alembic_upgrade:
+            with self.assertRaisesRegex(StagingContractError, "exact revision 0008"):
+                upgrade._upgrade(connection, Path.cwd())
+        alembic_upgrade.assert_not_called()
+
+    def test_unfinished_0008_fixture_never_reaches_alembic(self):
+        connection = MagicMock()
+        connection.scalar.return_value = True
+        connection.scalars.return_value = iter([upgrade.REVISION])
+        with (
+            patch.object(
+                upgrade,
+                "_database_state",
+                return_value={"database_state": "ready", "fixture_state": "clean"},
+            ),
+            patch.object(upgrade.command, "upgrade") as alembic_upgrade,
+        ):
+            with self.assertRaisesRegex(StagingContractError, "completed fixture"):
+                upgrade._upgrade(connection, Path.cwd())
+        alembic_upgrade.assert_not_called()
+
+    def test_target_tables_add_only_the_0009_to_0013_tables(self):
+        self.assertEqual(
+            upgrade.TARGET_TABLES - upgrade.EXPECTED_TABLES, upgrade.HEAD_TABLES
+        )
+        self.assertTrue(upgrade.EXPECTED_TABLES <= upgrade.TARGET_TABLES)
+
+
+@unittest.skipUnless(DATABASE_URL, "isolated PostgreSQL URL is required")
+class HeadUpgradeIntegrationTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.engine = create_engine(DATABASE_URL)
+        cls.approval = approval(DATABASE_URL)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.engine.dispose()
+
+    def setUp(self):
+        with self.engine.begin() as connection:
+            connection.execute(text("DROP SCHEMA IF EXISTS ntubtob CASCADE"))
+
+    def tearDown(self):
+        from tools.mobile_staging_data import _bootstrap_empty_database
+
+        with self.engine.begin() as connection:
+            connection.execute(text("DROP SCHEMA IF EXISTS ntubtob CASCADE"))
+        _bootstrap_empty_database(self.engine, Path.cwd())
+
+    def _people_count(self):
+        with self.engine.connect() as connection:
+            return connection.scalar(text("SELECT count(*) FROM ntubtob.people"))
+
+    def test_seeded_0008_staging_upgrades_once_to_0013_without_row_changes(self):
+        from tools.mobile_staging_data import execute as execute_staging_data
+
+        execute_staging_data(
+            self.approval, DATABASE_URL, "fake-private-tester-subject", Path.cwd()
+        )
+        people = self._people_count()
+        self.assertEqual(
+            upgrade.inventory(self.approval, DATABASE_URL)["outcome"],
+            "upgrade_pending",
+        )
+
+        result = upgrade.execute(self.approval, DATABASE_URL, Path.cwd())
+
+        self.assertEqual(result["outcome"], "completed")
+        self.assertEqual(result["revision"], upgrade.TARGET_REVISION)
+        self.assertEqual(self._people_count(), people)
+        with self.engine.connect() as connection:
+            self.assertEqual(
+                connection.scalar(
+                    text("SELECT count(*) FROM ntubtob.account_deletion_requests")
+                ),
+                0,
+            )
+        with self.assertRaisesRegex(StagingContractError, "already completed"):
+            upgrade.execute(self.approval, DATABASE_URL, Path.cwd())
+
+    def test_failed_postcheck_rolls_back_to_0008(self):
+        from tools.mobile_staging_data import execute as execute_staging_data
+
+        execute_staging_data(
+            self.approval, DATABASE_URL, "fake-private-tester-subject", Path.cwd()
+        )
+        with patch.object(upgrade, "SEEDED_HEAD_ROWS", {}):
+            with self.assertRaisesRegex(StagingContractError, "changed existing rows"):
+                upgrade.execute(self.approval, DATABASE_URL, Path.cwd())
+        self.assertEqual(
+            upgrade.inventory(self.approval, DATABASE_URL)["outcome"],
+            "upgrade_pending",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
