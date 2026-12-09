@@ -99,7 +99,11 @@ class AccountDeletionExecutorPostgresTests(unittest.TestCase):
         session_id = str(uuid4())
         request_id = str(uuid4())
         with self.engine.begin() as connection:
-            run = lambda sql, **v: connection.scalar(text(sql), v)  # noqa: E731
+
+            def run(sql, **values):
+                result = connection.execute(text(sql), values)
+                return result.scalar() if result.returns_rows else None
+
             person_id = run(
                 "INSERT INTO ntubtob.people (display_name, portal_access_level,"
                 " portal_status, version, created_at, updated_at)"
