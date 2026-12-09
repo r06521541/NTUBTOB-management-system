@@ -484,9 +484,34 @@
 - 任務須提供可追蹤人工例外，不是每次全庫人工逐篇掃描；不以事件建立者等actor欄位推定整場活動歸其個人所有。
 - 公布處理時限、備份／外部副本界線與正式啟用仍須驗證；本決策不授權真實刪除、部署或政策發布。
 
+## DEC-115：Staging 刪除測試身分
+
+- 狀態：`active`；日期：2026-12-09；來源：Owner確認staging與正式LINE Login為不同channel並回覆「採用」。
+  放寬TASK-203 HANDOFF「不得以Owner本人帳號做刪除測試」的限制。
+- Google：使用Owner既有、未用於正式隊務／正式Portal登入的次要Google帳號，不使用Owner主要Google帳號。
+- Apple、LINE：可使用Owner本人帳號，但只限staging App／staging LINE Login channel、只限虛構staging資料，
+  且刪除流程只撤銷該App／channel對帳號的授權，不刪除Apple ID或LINE帳號本身。
+- 本人帳號不得連結正式資料或真實隊員Person；若staging與正式共用同一provider client／channel，或Apple登入已上
+  正式環境，此放寬自動失效，須重新決策。
+- 帳密、驗證碼與provider subject不得交給agent或寫入repository；登入由Owner本人在裝置上操作。
+- 本決策只定義測試身分；不授權雲端資源建立、Secret變更、部署、正式刪除或新增費用。
+
+## DEC-116：最小可上架的帳號刪除
+
+- 狀態：`active`；日期：2026-12-09；來源：Owner表示「最小能用即可」，並同意「管理員在 Portal 按按鈕執行、
+  App 註明 30 天內完成」。補充DEC-112。
+- 範圍以Apple App Review 5.1.1(v)最低要求為準：App內可申請、刪除帳號與其個人資料、撤銷Sign in with Apple授權、
+  告知處理時間；超出此範圍的機制須另經Owner同意，不因已有source而預設啟用。
+- 使用者沿用既有App入口與後端intake提出申請；由管理員在Web Portal確認後觸發執行，App明示30天內完成。
+- 第一版不要求刪除前資料的GCS還原保管、備份期限追蹤或provider分階段完成證據；未上線的migration
+  `0014`–`0024`與其erasure程式捨棄，改以[最小刪除設計](../planning/MINIMAL_ACCOUNT_DELETION.md)實作。
+- 刪除對象是服務帳號：登入綁定、session／token、裝置通知與由帳號帶入的可識別資料。管理員建立的隊員Person
+  與出席紀錄保留，隊籍由球隊決定，App刪除說明須揭露。DEC-114的共用內容逐項人工處理第一版暫停。
+- 本決策不授權部署、正式migration、Secret變更、真實帳號刪除或新增費用；這些仍須逐次核准。
+
 ## 決策維護方式
 
-- DEC 使用單一連續編號；本檔目前現行最高為 `DEC-114`，下一個新決策從 `DEC-115` 開始。Archive 中的編號不重用、
+- DEC 使用單一連續編號；本檔目前現行最高為 `DEC-116`，下一個新決策從 `DEC-117` 開始。Archive 中的編號不重用、
   不重編。
 - 只有跨 task 持續生效的產品、架構、授權或安全決策才新增 DEC。單次 task／PR／部署核准與執行結果不升格為 DEC。
 - 不改語意的澄清更新原 DEC 並記錄修訂日期；語意改變時新增 DEC，以 `supersedes` 指向舊項。
