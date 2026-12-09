@@ -159,7 +159,6 @@ class WorkflowContractTests(unittest.TestCase):
                 self.assertNotIn("services:", block)
         deployment = job_block(self.source, "deployment_tools")
         self.assertIn("tools.tests.test_ios_candidate_inspector", deployment)
-        self.assertIn("tools.tests.test_ios_store_readiness", deployment)
         self.assertIn("os: [ubuntu-latest, windows-latest]", deployment)
         self.assertIn("runs-on: ${{ matrix.os }}", deployment)
         self.assertIn("fail-fast: false", deployment)

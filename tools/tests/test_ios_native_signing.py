@@ -462,10 +462,8 @@ class CommandTests(unittest.TestCase):
         self.assertNotIn("secrets.IOS_DISTRIBUTION", text[upload_step:])
         self.assertIn("steps.signing.outcome == 'success'", text[upload_step:])
         self.assertNotIn("uses:", text[text.index("secrets.IOS_") :])
-        old = (root / ".github/workflows/ios-owner-testflight.yml").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("if: >-\n      false &&", old)
+        # The retired local-controller workflow must not come back.
+        self.assertFalse((root / ".github/workflows/ios-owner-testflight.yml").exists())
 
     def test_upload_exit_zero_survives_native_output_limit_and_group_reap_failure(self):
         for group_failure in (False, True):

@@ -2,7 +2,6 @@
 docs/operations/sql/*.sql text eol=lf
 tools/launch_production_*.py text eol=lf
 tools/portal_data_*production*.py text eol=lf
-tools/portal_data_event_management_rollout.py text eol=lf
 tools/portal_data_zero_admin_bootstrap.py text eol=lf
 
 docs/operations/sql/TASK-071-phase-c-production-inventory.sql text eol=lf
@@ -11,7 +10,7 @@ docs/operations/sql/TASK-071-phase-c-production-postcheck.sql text eol=lf
 docs/operations/sql/TASK-071-phase-c-production-postcheck.sql.sha256 text eol=lf
 docs/operations/sql/portal-data-0003-to-0004.sql text eol=lf
 docs/operations/sql/portal-data-0003-to-0004.sql.sha256 text eol=lf
-docs/operations/sql/TASK-084-phase-c-closeout-inventory.sql text eol=lf
-docs/operations/sql/TASK-084-phase-c-closeout-inventory.sql.sha256 text eol=lf
+docs/coordination/archive/docs-2026-12/operations/sql/TASK-084-phase-c-closeout-inventory.sql text eol=lf
+docs/coordination/archive/docs-2026-12/operations/sql/TASK-084-phase-c-closeout-inventory.sql.sha256 text eol=lf
 tools/portal_data_zero_admin_bootstrap.py text eol=lf
 tools/portal_data_zero_admin_bootstrap.py.sha256 text eol=lf

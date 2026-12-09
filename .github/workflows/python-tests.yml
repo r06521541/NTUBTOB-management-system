@@ -275,17 +275,16 @@ jobs:
       - name: Test certificate preparation with fictional temporary assets
         run: python -m unittest tools.tests.test_ios_certificate_preparation tools.tests.test_ios_certificate_pair tools.tests.test_ios_certificate_packaging tools.tests.test_ios_certificate_custody tools.tests.test_ios_profile_validation tools.tests.test_ios_pkcs12_compatibility tools.tests.test_ios_profile_cms_verification tools.tests.test_ios_profile_intake tools.tests.test_ios_profile_verification_runner tools.tests.test_ios_xcode_feasibility tools.tests.test_ios_fictional_signing -v
 
-      - name: Verify isolated TestFlight controller contracts without private input
+      - name: Verify TestFlight input contracts without private input
         run: python -m unittest discover -s tools/tests -p "test_ios_testflight_*.py" -v
       - name: Verify native signing baseline with fictional CLI responses
-        run: python -m unittest tools.tests.test_ios_native_signing tools.tests.test_ios_native_secret_setup tools.tests.test_ios_native_upload tools.tests.test_ios_native_asc tools.tests.test_ios_native_receipt -v
+        run: python -m unittest tools.tests.test_ios_native_signing tools.tests.test_ios_native_upload tools.tests.test_ios_native_asc -v
       - name: Run deployment and release inspector tests
         if: runner.os == 'Linux'
         run: |
           python -m unittest discover -s tools/tests -p "test_deploy_*.py" -v
           python -m unittest tools.tests.test_ios_candidate_inspector -v
           python -m unittest tools.tests.test_ios_release_pipeline -v
-          python -m unittest tools.tests.test_ios_store_readiness -v
 
   update_schedule:
     name: Update schedule tests
