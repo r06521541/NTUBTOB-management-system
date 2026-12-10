@@ -20,6 +20,7 @@ from alembic.util.exc import CommandError
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from tools.mobile_staging_broker_rollout import BrokerRolloutError
 from tools.mobile_staging_contract import (
     FORWARD_REVISIONS,
     PRODUCTION_PROJECT,
@@ -82,7 +83,6 @@ from tools.mobile_staging_operator import (
     validate_build_context,
     validate_candidate,
 )
-from tools.mobile_staging_broker_rollout import BrokerRolloutError
 from tools.mobile_staging_preflight import cloud_inventory, database_inventory
 from tools.mobile_staging_seed import ANCHOR, FIXTURE_REPLY_AT
 from tools.mobile_staging_seed import REVISION as SEED_REVISION
@@ -284,15 +284,21 @@ class ContractTest(unittest.TestCase):
             aliased = nested / ".." / path.name
             with self.assertRaisesRegex(StagingContractError, "not canonical"):
                 _load_binding_packet(aliased, approval(), now=observed)
-            with patch(
-                "tools.mobile_staging_data._assert_path_chain_no_reparse",
-                side_effect=BrokerRolloutError("PATH_INVALID"),
-            ), self.assertRaisesRegex(StagingContractError, "path is invalid"):
+            with (
+                patch(
+                    "tools.mobile_staging_data._assert_path_chain_no_reparse",
+                    side_effect=BrokerRolloutError("PATH_INVALID"),
+                ),
+                self.assertRaisesRegex(StagingContractError, "path is invalid"),
+            ):
                 _load_binding_packet(path, approval(), now=observed)
-            with patch(
-                "tools.mobile_staging_data._same_opened_binding_identity",
-                side_effect=[True, False],
-            ), self.assertRaisesRegex(StagingContractError, "changed while reading"):
+            with (
+                patch(
+                    "tools.mobile_staging_data._same_opened_binding_identity",
+                    side_effect=[True, False],
+                ),
+                self.assertRaisesRegex(StagingContractError, "changed while reading"),
+            ):
                 _opened_private_json(path, 4096)
             packet["expires_at"] = "2030-01-01T00:20:00Z"
             path = self._write_binding_packet(directory, packet)
@@ -306,8 +312,9 @@ class ContractTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = self._write_binding_packet(directory)
             sidecar = _binding_sidecar_path(path)
-            with patch("tools.mobile_staging_data.os.replace"), self.assertRaisesRegex(
-                StagingContractError, "replace is ambiguous"
+            with (
+                patch("tools.mobile_staging_data.os.replace"),
+                self.assertRaisesRegex(StagingContractError, "replace is ambiguous"),
             ):
                 _mark_binding_consumed(
                     sidecar,
@@ -392,30 +399,34 @@ class ContractTest(unittest.TestCase):
         connection.execute.return_value.rowcount = 1
         engine = MagicMock()
         engine.begin.return_value.__enter__.return_value = connection
-        with patch(
-            "tools.mobile_staging_data._load_binding_packet",
-            return_value=(packet, "d" * 64, Path("sidecar"), "prepared"),
-        ), patch("tools.mobile_staging_data.validate_database_identity"), patch(
-            "tools.mobile_staging_data.create_engine", return_value=engine
-        ), patch(
-            "tools.mobile_staging_data._binding_row_state",
-            side_effect=[
-                ("pending", before, "old-private-subject"),
-                ("applied", after, private_subject),
-            ],
-        ), patch(
-            "tools.mobile_staging_data.inspect_tester_binding",
-            return_value={
-                "database_identity_sha256": STAGING_HASH,
-                "operation": TESTER_BINDING_OPERATION,
-                "state": "applied",
-                "mutation": "none-read-only",
-            },
-        ), patch(
-            "tools.mobile_staging_data._mark_binding_consumed"
-        ) as consume, patch(
-            "tools.mobile_staging_data._binding_now",
-            return_value=datetime(2030, 1, 1, 0, 5, tzinfo=timezone.utc),
+        with (
+            patch(
+                "tools.mobile_staging_data._load_binding_packet",
+                return_value=(packet, "d" * 64, Path("sidecar"), "prepared"),
+            ),
+            patch("tools.mobile_staging_data.validate_database_identity"),
+            patch("tools.mobile_staging_data.create_engine", return_value=engine),
+            patch(
+                "tools.mobile_staging_data._binding_row_state",
+                side_effect=[
+                    ("pending", before, "old-private-subject"),
+                    ("applied", after, private_subject),
+                ],
+            ),
+            patch(
+                "tools.mobile_staging_data.inspect_tester_binding",
+                return_value={
+                    "database_identity_sha256": STAGING_HASH,
+                    "operation": TESTER_BINDING_OPERATION,
+                    "state": "applied",
+                    "mutation": "none-read-only",
+                },
+            ),
+            patch("tools.mobile_staging_data._mark_binding_consumed") as consume,
+            patch(
+                "tools.mobile_staging_data._binding_now",
+                return_value=datetime(2030, 1, 1, 0, 5, tzinfo=timezone.utc),
+            ),
         ):
             result = execute_tester_binding(
                 approval(),
@@ -455,17 +466,21 @@ class ContractTest(unittest.TestCase):
             (),
             (),
         )
-        with patch(
-            "tools.mobile_staging_data._load_binding_packet",
-            return_value=(packet, "d" * 64, Path("sidecar"), "prepared"),
-        ), patch("tools.mobile_staging_data.validate_database_identity"), patch(
-            "tools.mobile_staging_data.create_engine", return_value=engine
-        ), patch(
-            "tools.mobile_staging_data._binding_row_state",
-            return_value=("pending", before, "old-private-subject"),
-        ), patch(
-            "tools.mobile_staging_data._binding_now",
-            return_value=datetime(2030, 1, 1, 0, 16, tzinfo=timezone.utc),
+        with (
+            patch(
+                "tools.mobile_staging_data._load_binding_packet",
+                return_value=(packet, "d" * 64, Path("sidecar"), "prepared"),
+            ),
+            patch("tools.mobile_staging_data.validate_database_identity"),
+            patch("tools.mobile_staging_data.create_engine", return_value=engine),
+            patch(
+                "tools.mobile_staging_data._binding_row_state",
+                return_value=("pending", before, "old-private-subject"),
+            ),
+            patch(
+                "tools.mobile_staging_data._binding_now",
+                return_value=datetime(2030, 1, 1, 0, 16, tzinfo=timezone.utc),
+            ),
         ):
             with self.assertRaisesRegex(StagingContractError, "expired"):
                 execute_tester_binding(
@@ -494,19 +509,21 @@ class ContractTest(unittest.TestCase):
                 "state": "pending",
                 "mutation": "none-read-only",
             }
-            with patch.dict(
-                os.environ,
-                {
-                    "MOBILE_STAGING_DATABASE_URL": DATABASE_URL,
-                    "MOBILE_STAGING_NEW_PROVIDER_SUBJECT": private_subject,
-                },
-                clear=True,
-            ), patch(
-                "tools.mobile_staging_data.inspect_tester_binding",
-                return_value=result,
-            ) as inspect_binding, patch(
-                "sys.stdout", new_callable=io.StringIO
-            ) as output:
+            with (
+                patch.dict(
+                    os.environ,
+                    {
+                        "MOBILE_STAGING_DATABASE_URL": DATABASE_URL,
+                        "MOBILE_STAGING_NEW_PROVIDER_SUBJECT": private_subject,
+                    },
+                    clear=True,
+                ),
+                patch(
+                    "tools.mobile_staging_data.inspect_tester_binding",
+                    return_value=result,
+                ) as inspect_binding,
+                patch("sys.stdout", new_callable=io.StringIO) as output,
+            ):
                 self.assertEqual(
                     staging_data_main(
                         [
@@ -535,12 +552,13 @@ class ContractTest(unittest.TestCase):
                 ["--recover"],
                 ["--recover", "--inspect-tester-binding"],
             ):
-                with self.subTest(arguments=arguments), patch(
-                    "tools.mobile_staging_data.recover"
-                ) as recover_mock, patch(
-                    "tools.mobile_staging_data.inspect_tester_binding"
-                ) as inspect_mock, patch(
-                    "sys.stderr", new_callable=io.StringIO
+                with (
+                    self.subTest(arguments=arguments),
+                    patch("tools.mobile_staging_data.recover") as recover_mock,
+                    patch(
+                        "tools.mobile_staging_data.inspect_tester_binding"
+                    ) as inspect_mock,
+                    patch("sys.stderr", new_callable=io.StringIO),
                 ):
                     self.assertEqual(
                         staging_data_main(
@@ -680,14 +698,14 @@ class ContractTest(unittest.TestCase):
             "fixture_state": "seeded",
             "fixture_fingerprint": ("seeded", "same"),
         }
-        with patch(
-            "tools.mobile_staging_data._database_state",
-            side_effect=[prestate, poststate],
-        ), patch(
-            "tools.mobile_staging_data._alembic_config", return_value="config"
-        ), patch(
-            "tools.mobile_staging_data.command.upgrade"
-        ) as upgrade:
+        with (
+            patch(
+                "tools.mobile_staging_data._database_state",
+                side_effect=[prestate, poststate],
+            ),
+            patch("tools.mobile_staging_data._alembic_config", return_value="config"),
+            patch("tools.mobile_staging_data.command.upgrade") as upgrade,
+        ):
             _upgrade_known_database(engine, Path.cwd(), FORWARD_REVISIONS[0], "seeded")
         upgrade.assert_called_once_with("config", REVISION)
 
@@ -697,10 +715,13 @@ class ContractTest(unittest.TestCase):
     def test_forward_upgrade_value_drift_makes_zero_upgrade_calls(self):
         engine = MagicMock()
         engine.begin.return_value.__enter__.return_value = Mock()
-        with patch(
-            "tools.mobile_staging_data._database_state",
-            side_effect=StagingContractError("fixture people are drifted"),
-        ), patch("tools.mobile_staging_data.command.upgrade") as upgrade:
+        with (
+            patch(
+                "tools.mobile_staging_data._database_state",
+                side_effect=StagingContractError("fixture people are drifted"),
+            ),
+            patch("tools.mobile_staging_data.command.upgrade") as upgrade,
+        ):
             with self.assertRaisesRegex(StagingContractError, "people are drifted"):
                 _upgrade_known_database(
                     engine, Path.cwd(), FORWARD_REVISIONS[0], "seeded", "subject"
@@ -710,10 +731,13 @@ class ContractTest(unittest.TestCase):
     def test_forward_upgrade_table_drift_makes_zero_upgrade_calls(self):
         engine = MagicMock()
         engine.begin.return_value.__enter__.return_value = Mock()
-        with patch(
-            "tools.mobile_staging_data._database_state",
-            side_effect=StagingContractError("schema is partial or drifted"),
-        ), patch("tools.mobile_staging_data.command.upgrade") as upgrade:
+        with (
+            patch(
+                "tools.mobile_staging_data._database_state",
+                side_effect=StagingContractError("schema is partial or drifted"),
+            ),
+            patch("tools.mobile_staging_data.command.upgrade") as upgrade,
+        ):
             with self.assertRaisesRegex(StagingContractError, "schema is partial"):
                 _upgrade_known_database(
                     engine, Path.cwd(), FORWARD_REVISIONS[1], "clean", "subject"
@@ -735,13 +759,13 @@ class ContractTest(unittest.TestCase):
             "fixture_state": "seeded",
             "fixture_fingerprint": ("seeded", "after"),
         }
-        with patch(
-            "tools.mobile_staging_data._database_state", side_effect=[before, after]
-        ), patch(
-            "tools.mobile_staging_data._alembic_config", return_value="config"
-        ), patch(
-            "tools.mobile_staging_data.command.upgrade"
-        ) as upgrade:
+        with (
+            patch(
+                "tools.mobile_staging_data._database_state", side_effect=[before, after]
+            ),
+            patch("tools.mobile_staging_data._alembic_config", return_value="config"),
+            patch("tools.mobile_staging_data.command.upgrade") as upgrade,
+        ):
             with self.assertRaisesRegex(StagingContractError, "postcheck failed"):
                 _upgrade_known_database(
                     engine, Path.cwd(), FORWARD_REVISIONS[0], "seeded", "subject"
@@ -757,14 +781,14 @@ class ContractTest(unittest.TestCase):
         ]
         engine = MagicMock()
         engine.begin.return_value.__enter__.return_value = connection
-        with patch(
-            "tools.mobile_staging_data._fixture_state", return_value="clean"
-        ), patch(
-            "tools.mobile_staging_data._canonical_legacy_fingerprint",
-            side_effect=StagingContractError("legacy ballparks are drifted"),
-        ), patch(
-            "tools.mobile_staging_data.command.upgrade"
-        ) as upgrade:
+        with (
+            patch("tools.mobile_staging_data._fixture_state", return_value="clean"),
+            patch(
+                "tools.mobile_staging_data._canonical_legacy_fingerprint",
+                side_effect=StagingContractError("legacy ballparks are drifted"),
+            ),
+            patch("tools.mobile_staging_data.command.upgrade") as upgrade,
+        ):
             with self.assertRaisesRegex(StagingContractError, "ballparks are drifted"):
                 _upgrade_known_database(
                     engine, Path.cwd(), FORWARD_REVISIONS[0], "clean", "subject"
@@ -774,10 +798,13 @@ class ContractTest(unittest.TestCase):
     def test_seeded_identity_timestamp_drift_makes_zero_upgrade_calls(self):
         engine = MagicMock()
         engine.begin.return_value.__enter__.return_value = Mock()
-        with patch(
-            "tools.mobile_staging_data._database_state",
-            side_effect=StagingContractError("fixture identities are drifted"),
-        ), patch("tools.mobile_staging_data.command.upgrade") as upgrade:
+        with (
+            patch(
+                "tools.mobile_staging_data._database_state",
+                side_effect=StagingContractError("fixture identities are drifted"),
+            ),
+            patch("tools.mobile_staging_data.command.upgrade") as upgrade,
+        ):
             with self.assertRaisesRegex(StagingContractError, "identities are drifted"):
                 _upgrade_known_database(
                     engine, Path.cwd(), FORWARD_REVISIONS[1], "seeded", "subject"
@@ -915,19 +942,21 @@ class ContractTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             approval_path = Path(directory) / "approval.json"
             approval_path.write_text(json.dumps(approval()), encoding="utf-8")
-            with patch.dict(
-                os.environ,
-                {
-                    "MOBILE_STAGING_DATABASE_URL": DATABASE_URL,
-                    "MOBILE_STAGING_PROVIDER_SUBJECT": private_subject,
-                },
-                clear=False,
-            ), patch(
-                "tools.mobile_staging_data.fixture_lifecycle_inventory",
-                return_value=result,
-            ), patch(
-                "sys.stdout", new_callable=io.StringIO
-            ) as output:
+            with (
+                patch.dict(
+                    os.environ,
+                    {
+                        "MOBILE_STAGING_DATABASE_URL": DATABASE_URL,
+                        "MOBILE_STAGING_PROVIDER_SUBJECT": private_subject,
+                    },
+                    clear=False,
+                ),
+                patch(
+                    "tools.mobile_staging_data.fixture_lifecycle_inventory",
+                    return_value=result,
+                ),
+                patch("sys.stdout", new_callable=io.StringIO) as output,
+            ):
                 self.assertEqual(
                     staging_data_main(
                         [
@@ -1067,16 +1096,18 @@ class ContractTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             approval_path = Path(directory) / "approval.json"
             approval_path.write_text(json.dumps(approval()), encoding="utf-8")
-            with patch.dict(
-                os.environ,
-                {"MOBILE_STAGING_DATABASE_URL": DATABASE_URL},
-                clear=True,
-            ), patch(
-                "tools.mobile_staging_data.mobile_principal_inventory",
-                return_value=result,
-            ) as inventory_mock, patch(
-                "sys.stdout", new_callable=io.StringIO
-            ) as output:
+            with (
+                patch.dict(
+                    os.environ,
+                    {"MOBILE_STAGING_DATABASE_URL": DATABASE_URL},
+                    clear=True,
+                ),
+                patch(
+                    "tools.mobile_staging_data.mobile_principal_inventory",
+                    return_value=result,
+                ) as inventory_mock,
+                patch("sys.stdout", new_callable=io.StringIO) as output,
+            ):
                 self.assertEqual(
                     staging_data_main(
                         [
@@ -1106,8 +1137,11 @@ class ContractTest(unittest.TestCase):
 
     def test_database_identity_rejects_surrounding_database_whitespace(self):
         for database in ("%20postgres", "postgres%20"):
-            with self.subTest(database=database), self.assertRaisesRegex(
-                StagingContractError, "Database target is malformed"
+            with (
+                self.subTest(database=database),
+                self.assertRaisesRegex(
+                    StagingContractError, "Database target is malformed"
+                ),
             ):
                 DatabaseIdentity.from_url(
                     f"postgresql://user:password@staging-db.invalid:5432/{database}",
@@ -1271,22 +1305,24 @@ class ContractTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             approval_path = Path(directory) / "approval.json"
             approval_path.write_text(json.dumps(approval()), encoding="utf-8")
-            with patch.dict(
-                os.environ,
-                {
-                    "MOBILE_STAGING_DATABASE_URL": DATABASE_URL,
-                    "MOBILE_STAGING_PROVIDER_SUBJECT": private_subject,
-                },
-                clear=False,
-            ), patch(
-                "tools.mobile_staging_data.officer_inventory",
-                return_value={
-                    "database_identity_sha256": STAGING_HASH,
-                    "state": "baseline",
-                },
-            ), patch(
-                "sys.stdout", new_callable=io.StringIO
-            ) as output:
+            with (
+                patch.dict(
+                    os.environ,
+                    {
+                        "MOBILE_STAGING_DATABASE_URL": DATABASE_URL,
+                        "MOBILE_STAGING_PROVIDER_SUBJECT": private_subject,
+                    },
+                    clear=False,
+                ),
+                patch(
+                    "tools.mobile_staging_data.officer_inventory",
+                    return_value={
+                        "database_identity_sha256": STAGING_HASH,
+                        "state": "baseline",
+                    },
+                ),
+                patch("sys.stdout", new_callable=io.StringIO) as output,
+            ):
                 self.assertEqual(
                     staging_data_main(
                         ["--approval", str(approval_path), "--inspect-officer"]
@@ -1300,23 +1336,25 @@ class ContractTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             approval_path = Path(directory) / "approval.json"
             approval_path.write_text(json.dumps(approval()), encoding="utf-8")
-            with patch.dict(
-                os.environ,
-                {
-                    "MOBILE_STAGING_DATABASE_URL": DATABASE_URL,
-                    "MOBILE_STAGING_PROVIDER_SUBJECT": private_subject,
-                },
-                clear=False,
-            ), patch(
-                "tools.mobile_staging_data.runtime_residue_inventory",
-                return_value={
-                    "database_identity_sha256": STAGING_HASH,
-                    "state": "required",
-                    "residue_rows": 2,
-                },
-            ), patch(
-                "sys.stdout", new_callable=io.StringIO
-            ) as output:
+            with (
+                patch.dict(
+                    os.environ,
+                    {
+                        "MOBILE_STAGING_DATABASE_URL": DATABASE_URL,
+                        "MOBILE_STAGING_PROVIDER_SUBJECT": private_subject,
+                    },
+                    clear=False,
+                ),
+                patch(
+                    "tools.mobile_staging_data.runtime_residue_inventory",
+                    return_value={
+                        "database_identity_sha256": STAGING_HASH,
+                        "state": "required",
+                        "residue_rows": 2,
+                    },
+                ),
+                patch("sys.stdout", new_callable=io.StringIO) as output,
+            ):
                 self.assertEqual(
                     staging_data_main(
                         ["--approval", str(approval_path), "--inspect-runtime-residue"]
@@ -1335,15 +1373,17 @@ class ContractTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             approval_path = Path(directory) / "approval.json"
             approval_path.write_text(json.dumps(approval()), encoding="utf-8")
-            with patch.dict(
-                os.environ,
-                {"MOBILE_STAGING_DATABASE_URL": DATABASE_URL},
-                clear=True,
-            ), patch(
-                "tools.mobile_staging_data.plan",
-                return_value={"mutation": "none-dry-run"},
-            ), patch(
-                "sys.stdout", new_callable=io.StringIO
+            with (
+                patch.dict(
+                    os.environ,
+                    {"MOBILE_STAGING_DATABASE_URL": DATABASE_URL},
+                    clear=True,
+                ),
+                patch(
+                    "tools.mobile_staging_data.plan",
+                    return_value={"mutation": "none-dry-run"},
+                ),
+                patch("sys.stdout", new_callable=io.StringIO),
             ):
                 self.assertEqual(
                     staging_data_main(["--approval", str(approval_path)]), 0
@@ -1653,8 +1693,9 @@ class EmptyDatabaseBootstrapIntegrationTest(unittest.TestCase):
         new_subject = "fake-private-owner-line-subject"
         execute_staging_data(self.approval, TEST_DATABASE_URL, old_subject, Path.cwd())
         now = datetime(2030, 1, 1, 0, 5, tzinfo=timezone.utc)
-        with tempfile.TemporaryDirectory() as directory, patch(
-            "tools.mobile_staging_data._binding_now", return_value=now
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("tools.mobile_staging_data._binding_now", return_value=now),
         ):
             packet_path = Path(directory) / "binding.private.json"
             prepared = prepare_tester_binding(
