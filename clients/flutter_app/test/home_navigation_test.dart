@@ -30,7 +30,7 @@ void main() {
             .getSemantics(find.byKey(const ValueKey('action-home-count')))
             .label,
         '已確認 2 場待回覆');
-    expect(find.text('變更回覆'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-next-game-day')), findsOneWidget);
     expect(find.byKey(const ValueKey('action-home-open-nearest')).hitTestable(),
         findsOneWidget);
     expect(find.byKey(const ValueKey('action-home-reply-game_903')),
@@ -42,8 +42,12 @@ void main() {
             matching: find.textContaining('已載入')),
         findsNothing);
     expect(find.byType(NextAuthorizedGameCard).hitTestable(), findsOneWidget);
-    expect(find.text('未定🤔'), findsOneWidget);
-    expect(find.textContaining('11月7日'), findsOneWidget);
+    expect(find.widgetWithText(AppStatusBadge, '未定🤔'), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('home-next-game-day')),
+            matching: find.textContaining('11/7')),
+        findsOneWidget);
     expect(find.textContaining('undecided'), findsNothing);
     expect(find.textContaining('Friday'), findsNothing);
     expect(find.textContaining('Saturday'), findsNothing);
@@ -60,8 +64,15 @@ void main() {
     await pumpHome(tester, now: DateTime.utc(2026, 12, 1));
     final first = find.byKey(const ValueKey('game-game_903'));
     final second = find.byKey(const ValueKey('game-game_904'));
-    expect(find.text('下一個比賽日・2 場'), findsOneWidget);
-    expect(find.textContaining('12月5日'), findsNWidgets(2));
+    final day = find.byKey(const ValueKey('home-next-game-day'));
+    expect(find.descendant(of: day, matching: find.text('下一個比賽日')),
+        findsOneWidget);
+    expect(
+        find.descendant(of: day, matching: find.text('雙重賽')), findsOneWidget);
+    expect(
+        find.descendant(of: day, matching: find.text('13:30')), findsOneWidget);
+    expect(
+        find.descendant(of: day, matching: find.text('16:00')), findsOneWidget);
     expect(tester.getTopLeft(first).dy, lessThan(tester.getTopLeft(second).dy));
     expect(find.descendant(of: first, matching: find.text('尚未回覆❓')),
         findsOneWidget);
@@ -98,30 +109,36 @@ void main() {
     expect(tester.getSemantics(count).label, '已確認 2 場待回覆');
     expect(status(first, '尚未回覆❓'), findsOneWidget);
     expect(status(second, '尚未回覆❓'), findsOneWidget);
-    final reply = find.byKey(const ValueKey('home-reply-game_904'));
-    expect(tester.widget(reply), isA<FilledButton>());
-    final replyStatus = status(second, '尚未回覆❓');
-    await tester.ensureVisible(replyStatus);
+    final option = find.byKey(const ValueKey('home-option-game_904-attending'));
+    ChoiceChip chip(Finder finder) => tester.widget<ChoiceChip>(finder);
+    expect(chip(option).selected, isFalse);
+    await tester.ensureVisible(option);
     await tester.pumpAndSettle();
-    await tester.tap(replyStatus);
+    await tester.tap(option);
     await tester.pumpAndSettle();
     expect(find.byType(GameDetailPage), findsNothing);
+    final sheet = find.byKey(const ValueKey('home-reply-sheet'));
+    expect(find.descendant(of: sheet, matching: find.text('範例海豚隊 vs 虛構校友隊')),
+        findsOneWidget);
     expect(
         find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('範例海豚隊 vs 虛構校友隊'),
-        ),
+            of: find.byKey(const ValueKey('home-reply-same-day-game_903')),
+            matching: find.textContaining('示意猛虎隊 vs 虛構校友隊')),
         findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('home-reply-option-attending')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('確認回覆'));
+    expect(
+        chip(find.byKey(const ValueKey('home-reply-option-attending')))
+            .selected,
+        isTrue);
+    await tester.tap(find.byKey(const ValueKey('home-reply-confirm')));
     await tester.pumpAndSettle();
     expect(tester.getSemantics(count).label, '已確認 1 場待回覆');
     expect(status(first, '尚未回覆❓'), findsOneWidget);
     expect(status(second, '能到⭕'), findsOneWidget);
-    expect(tester.widget(reply), isA<TextButton>());
-    expect(find.descendant(of: reply, matching: find.text('變更回覆')),
-        findsOneWidget);
+    expect(chip(option).selected, isTrue);
+    expect(
+        chip(find.byKey(const ValueKey('home-option-game_903-attending')))
+            .selected,
+        isFalse);
   });
 
   testWidgets('later home game opens reply dialog and updates the task count',
@@ -137,7 +154,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(status);
     await tester.pumpAndSettle();
-    final dialog = find.byType(AlertDialog);
+    final dialog = find.byKey(const ValueKey('home-reply-sheet'));
     expect(dialog, findsOneWidget);
     expect(find.byType(GameDetailPage), findsNothing);
     expect(find.descendant(of: dialog, matching: find.text('場地未定')),
@@ -182,7 +199,7 @@ void main() {
       (tester) async {
     await pumpHome(tester);
     expect(find.byType(NavigationDestination), findsNWidgets(4));
-    expect(find.widgetWithText(AppPageTitle, '球隊首頁'), findsOneWidget);
+    expect(find.widgetWithText(AppPageTitle, '嗨，虛構一般使用者'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('home-tab-schedule')));
     await tester.pumpAndSettle();
     expect(find.byType(ScheduleDiscoveryPage), findsOneWidget);

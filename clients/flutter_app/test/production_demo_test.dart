@@ -132,7 +132,7 @@ void main() {
       await reveal(tester, find.byKey(const ValueKey('game-game_901')));
       expect(
         tester
-            .widget<ListTile>(find.byKey(const ValueKey('game-game_901')))
+            .widget<InkWell>(find.byKey(const ValueKey('game-game_901')))
             .onTap,
         isNull,
       );
@@ -312,7 +312,7 @@ void main() {
     expect(home.memberActionClock!(), DateTime.utc(2026, 10, 27, 0, 30));
     expect(
         find.byKey(const ValueKey('action-home-actionable')), findsOneWidget);
-    expect(find.text('近期最多 5 場賽事'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-next-game-day')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('demo-data-resolved')));
     await tester.pumpAndSettle();
