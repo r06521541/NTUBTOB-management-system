@@ -26,6 +26,7 @@ from shared_module.mobile_api import (
     PendingReviewService,
 )
 from shared_module.mobile_notifications import NotificationPublishingService
+from shared_module.mobile_push import PushTokenCipher
 from shared_module.models.db import engine
 from shared_module.portal_data.account_deletion import AccountDeletionRepository
 from shared_module.portal_data.identity_lifecycle import IdentityLifecycleRepository
@@ -145,13 +146,17 @@ def unavailable_notifier(_notification):
     raise RuntimeError("notification port is not configured")
 
 
+# Optional: FCM device registration needs the 0014 schema, so set this key only
+# after the database is upgraded. Without it only fake devices are accepted.
+push_token_key = os.environ.get("MOBILE_PUSH_TOKEN_KEY", "")
+push_cipher = PushTokenCipher(push_token_key) if push_token_key else None
 data = IdentityLifecycleRepository(engine)
 attendance = AttendanceReplyService(data, unavailable_notifier)
 app = create_app(
     Dependencies(
         auth,
         BasicApiService(data, attendance, repository),
-        NotificationPublishingService(repository),
+        NotificationPublishingService(repository, push_cipher=push_cipher),
         revision_is_current,
         PendingReviewService(data, auth.token_codec),
         google_auth,

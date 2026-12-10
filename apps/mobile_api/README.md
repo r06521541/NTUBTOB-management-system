@@ -57,17 +57,23 @@ Officer publishing uses the exact `notifications:publish` capability. Preview
 recipient expansion and confirmation remain server-owned; confirmation writes
 the immutable notification, recipients, append-only audit, in-app success and
 retryable push outbox result in one transaction. Device registration is locked
-to the current active Person/session/installation and accepts only uniquely
-owned, explicit `fake` provider tokens in this delivery. The only delivery adapter
-is deterministic and rejecting; no LINE, Discord, APNs or FCM provider is
-configured or invoked.
+to the current active Person/session/installation. Without `MOBILE_PUSH_TOKEN_KEY`
+it accepts only uniquely owned, explicit `fake` provider tokens. With the key
+(set it only after the database is at `0014_mobile_push_fcm`) it also accepts
+`fcm` tokens and stores them encrypted.
+
+Push sending is a separate Cloud Run Job running `python push_drain.py` from this
+image on a schedule. Each run checks for revision `0014_mobile_push_fcm`, sends
+one bounded batch (`MOBILE_PUSH_DRAIN_LIMIT`, default 20, max 100) through FCM
+HTTP v1 for `MOBILE_PUSH_FCM_PROJECT` using the job's service account, and exits.
+The scheduler interval is the retry backoff. Logs carry only counts.
 
 Package the current `shared_lib-0.0.1.tar.gz` under `dist/` before an authorized
 build. This task does not build, deploy, bind Secret Manager, change IAM or
 connect to production.
 
-The source-only `0013_account_deletion_requests` migration is additive and the
-optional request service is not injected in normal bootstrap. A future rollout
+The `0013_account_deletion_requests` migration is additive and the request
+service is composed in normal bootstrap. A future rollout
 must first establish a compatibility-ready rollback build that accepts 0013;
 the earlier 0012-only build may fail its revision guard after migration. Roll
 back only to that compatible application, never erase acknowledged receipts.
