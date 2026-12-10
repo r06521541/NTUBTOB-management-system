@@ -4,6 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import create_engine, text
 
 from tools import mobile_staging_head_upgrade as upgrade
@@ -90,11 +92,10 @@ class HeadUpgradeIntegrationTest(unittest.TestCase):
             connection.execute(text("DROP SCHEMA IF EXISTS ntubtob CASCADE"))
 
     def tearDown(self):
-        from tools.mobile_staging_data import _bootstrap_empty_database
-
+        # Leave the shared CI database where the suite starts: a fresh head.
         with self.engine.begin() as connection:
             connection.execute(text("DROP SCHEMA IF EXISTS ntubtob CASCADE"))
-        _bootstrap_empty_database(self.engine, Path.cwd())
+        command.upgrade(Config("alembic.ini"), "head")
 
     def _people_count(self):
         with self.engine.connect() as connection:
