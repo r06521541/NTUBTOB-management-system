@@ -78,6 +78,7 @@ from tools.mobile_staging_operator import (
     _traffic_is_exact,
     build_command,
     deploy_command,
+    deploy_env_vars,
     execute,
     normalize_digest,
     validate_build_context,
@@ -1444,8 +1445,9 @@ class OperatorTest(unittest.TestCase):
 
     def test_build_and_candidate_are_separate_and_scoped(self):
         build = build_command(approval(phase="build"))
-        update_deploy = deploy_command(approval())
-        bootstrap_deploy = deploy_command(approval(mode="bootstrap"))
+        env_file = Path("env.json")
+        update_deploy = deploy_command(approval(), env_file)
+        bootstrap_deploy = deploy_command(approval(mode="bootstrap"), env_file)
         self.assertIn(
             "projects/ntubtob-mobile-staging/serviceAccounts/"
             + approval()["build_service_account"],
@@ -1460,25 +1462,31 @@ class OperatorTest(unittest.TestCase):
         self.assertIn("--ingress", bootstrap_deploy)
         self.assertIn("--min-instances", bootstrap_deploy)
         self.assertIn("--max-instances", bootstrap_deploy)
-        env_value = update_deploy[update_deploy.index("--set-env-vars") + 1]
-        self.assertTrue(env_value.startswith("^|^"))
-        self.assertIn("MOBILE_API_AUDIENCE=1234567890", env_value)
-        self.assertIn(
-            "MOBILE_API_GOOGLE_AUDIENCES=staging-web.apps.googleusercontent.com",
-            env_value,
+        self.assertEqual(
+            update_deploy[update_deploy.index("--env-vars-file") + 1], str(env_file)
+        )
+        self.assertNotIn("--set-env-vars", update_deploy)
+        self.assertEqual(
+            deploy_env_vars(approval()),
+            {
+                "MOBILE_API_AUDIENCE": "1234567890",
+                "MOBILE_API_GOOGLE_AUDIENCES": "staging-web.apps.googleusercontent.com",
+            },
         )
         multiple = approval()
         multiple["mobile_api_google_audiences"] = (
             "android.apps.googleusercontent.com,web.apps.googleusercontent.com"
         )
-        multiple_env = deploy_command(multiple)[
-            deploy_command(multiple).index("--set-env-vars") + 1
-        ]
-        self.assertIn(
-            "MOBILE_API_GOOGLE_AUDIENCES="
+        self.assertEqual(
+            deploy_env_vars(multiple)["MOBILE_API_GOOGLE_AUDIENCES"],
             "android.apps.googleusercontent.com,web.apps.googleusercontent.com",
-            multiple_env,
         )
+        # gcloud is gcloud.cmd on Windows: cmd.exe metacharacters would split or
+        # rewrite arguments before gcloud sees them.
+        for command in (update_deploy, bootstrap_deploy, build):
+            for argument in command:
+                with self.subTest(argument=argument):
+                    self.assertFalse(set(argument) & set("|^&<>%"))
         self.assertNotIn("--min", bootstrap_deploy)
         self.assertNotIn("--max", bootstrap_deploy)
 
@@ -1594,6 +1602,57 @@ class OperatorTest(unittest.TestCase):
             (service_root / "dist" / "shared_lib-0.0.1.tar.gz").write_bytes(b"stale")
             with self.assertRaises(OperatorError):
                 validate_build_context(root)
+
+    def test_candidate_deploy_reads_env_vars_from_a_temporary_file(self):
+        seen = {}
+
+        class StopAfterDeploy(Exception):
+            pass
+
+        def runner(arguments, cwd):
+            if arguments[:3] == ["git", "status", "--porcelain"]:
+                return CompletedProcess(arguments, 0, "", "")
+            if arguments[:3] == ["git", "rev-parse", "HEAD"]:
+                return CompletedProcess(arguments, 0, COMMIT, "")
+            if arguments[:3] == ["gcloud", "run", "deploy"]:
+                path = Path(arguments[arguments.index("--env-vars-file") + 1])
+                seen["path"] = path
+                seen["values"] = json.loads(path.read_text(encoding="utf-8"))
+                raise StopAfterDeploy
+            raise AssertionError(arguments)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mobile = root / "apps" / "mobile_api"
+            mobile.mkdir(parents=True)
+            (mobile / ".dockerignore").write_text(
+                "\n".join(
+                    [
+                        ".env.yaml",
+                        ".env",
+                        ".env.*",
+                        "*.json",
+                        "*.pem",
+                        "*.key",
+                        "*approval*",
+                        "*state*",
+                        "__pycache__/",
+                        "tests/",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(StopAfterDeploy):
+                execute(
+                    "candidate",
+                    approval(),
+                    DATABASE_URL,
+                    root / "private/state.json",
+                    root,
+                    runner,
+                )
+        self.assertEqual(seen["values"], deploy_env_vars(approval()))
+        self.assertFalse(seen["path"].exists())
 
     def test_build_lost_response_recover_and_finally_cleanup(self):
         commands = []

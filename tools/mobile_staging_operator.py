@@ -193,7 +193,16 @@ def build_command(approval: dict) -> list[str]:
     ]
 
 
-def deploy_command(approval: dict) -> list[str]:
+def deploy_env_vars(approval: dict) -> dict[str, str]:
+    return {
+        "MOBILE_API_AUDIENCE": approval["mobile_api_audience"],
+        "MOBILE_API_GOOGLE_AUDIENCES": approval["mobile_api_google_audiences"],
+    }
+
+
+def deploy_command(approval: dict, env_vars_file: Path) -> list[str]:
+    # Plain env values go through a file: on Windows gcloud is a .cmd script, and
+    # cmd.exe would split a "^|^" delimited --set-env-vars value at each "|".
     arguments = [
         "gcloud",
         "run",
@@ -219,15 +228,8 @@ def deploy_command(approval: dict) -> list[str]:
         ",".join(
             f"{k}={v}" for k, v in sorted(approval["runtime_secret_refs"].items())
         ),
-        "--set-env-vars",
-        "^|^"
-        + "|".join(
-            (
-                f"MOBILE_API_AUDIENCE={approval['mobile_api_audience']}",
-                "MOBILE_API_GOOGLE_AUDIENCES="
-                + approval["mobile_api_google_audiences"],
-            )
-        ),
+        "--env-vars-file",
+        str(env_vars_file),
         "--quiet",
     ]
     if approval["mode"] == "update":
@@ -441,7 +443,13 @@ def execute(
         if approval["approval_phase"] != "candidate":
             raise OperatorError("Candidate operation requires candidate approval")
         if operation == "candidate":
-            output(runner, deploy_command(approval), root)
+            with tempfile.TemporaryDirectory(prefix="mobile-staging-env-") as directory:
+                env_vars_file = Path(directory) / "env.json"
+                # JSON is valid YAML and keeps numeric-looking values as strings.
+                env_vars_file.write_text(
+                    json.dumps(deploy_env_vars(approval)), encoding="utf-8"
+                )
+                output(runner, deploy_command(approval, env_vars_file), root)
         revision = json.loads(
             output(
                 runner,
