@@ -45,6 +45,7 @@ class DatabaseIdentity:
     host: str
     port: int
     database: str
+    user: str = ""
 
     @classmethod
     def from_url(
@@ -57,6 +58,9 @@ class DatabaseIdentity:
             host = (parsed.hostname or "").lower().rstrip(".")
             port = parsed.port or 5432
             database = unquote(parsed.path.lstrip("/"))
+            # Shared poolers (e.g. Supabase) route tenants by user name, so
+            # host/port/database alone cannot tell two projects apart.
+            user = unquote(parsed.username or "")
         except (TypeError, ValueError):
             raise StagingContractError("Database target is malformed") from None
         if (
@@ -72,13 +76,14 @@ class DatabaseIdentity:
             raise StagingContractError("Database provider is invalid")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{5,127}", resource_id or ""):
             raise StagingContractError("Database resource identity is invalid")
-        return cls(provider, resource_id, host, port, database)
+        return cls(provider, resource_id, host, port, database, user)
 
     @property
     def fingerprint(self) -> str:
+        authority = f"{self.user}@{self.host}" if self.user else self.host
         canonical = (
             f"{self.provider}/{self.resource_id}/"
-            f"postgresql://{self.host}:{self.port}/{self.database}"
+            f"postgresql://{authority}:{self.port}/{self.database}"
         )
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
