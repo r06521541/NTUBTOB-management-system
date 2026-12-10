@@ -76,8 +76,8 @@ abstract interface class AccountDeletionPort {
   Future<AccountDeletionReceipt> request({required bool confirmed});
 }
 
-/// Explicit injection only. The real application does not compose this client
-/// until request intake, fulfillment and policy have a separate rollout review.
+/// The real application composes one client per session generation; a stale
+/// client refuses to act after the session is replaced.
 class AccountDeletionClient implements AccountDeletionPort {
   AccountDeletionClient(
     this.session, {

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ntubtob_portal/account_deletion.dart';
 import 'package:ntubtob_portal/app_theme.dart';
 import 'package:ntubtob_portal/basic_app.dart';
 import 'package:ntubtob_portal/foundation.dart';
@@ -205,6 +206,27 @@ Map<String, dynamic> mutationJson() => {
       'notification': {'status': 'not_required', 'code': null},
       'idempotent_replay': false,
     };
+
+class _DeletionPort implements AccountDeletionPort {
+  int reads = 0, requests = 0;
+  @override
+  Listenable? get changes => null;
+  @override
+  bool get online => true;
+  @override
+  void requireCurrent() {}
+  @override
+  Future<AccountDeletionReceipt?> read() async {
+    reads++;
+    return null;
+  }
+
+  @override
+  Future<AccountDeletionReceipt> request({required bool confirmed}) {
+    requests++;
+    throw const AccountDeletionUnavailable();
+  }
+}
 
 Future<BasicApi> apiFor(QueueTransport transport, MemoryStore store) async {
   final session = SessionController(transport, store, 'install', SecureIds());
@@ -1356,6 +1378,37 @@ void main() {
       expect((api.session.api as QueueTransport).calls, isEmpty);
     });
   }
+
+  testWidgets('a supplied deletion client opens the deletion page from support',
+      (tester) async {
+    final api = await apiFor(QueueTransport(), MemoryStore());
+    final port = _DeletionPort();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BasicGamesView(
+          api: api,
+          person: const Person('person-id', '名稱', ['games:read']),
+          games: const [],
+          online: true,
+          lastSyncedAt: DateTime.utc(2026, 8, 20),
+          principalProvenance: PrincipalProvenance.freshServer,
+          deletionClient: port,
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('home-tab-account')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('support-app-info-entry')));
+    await tester.pumpAndSettle();
+    await tester
+        .tap(find.byKey(const ValueKey('account-deletion-status-entry')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AccountDeletionPage), findsOneWidget);
+    expect(port.reads, 1);
+    expect(port.requests, 0);
+  });
 
   testWidgets('offline account status is read-only and non-authoritative', (
     tester,

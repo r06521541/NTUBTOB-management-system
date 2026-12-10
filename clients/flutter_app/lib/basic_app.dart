@@ -303,6 +303,8 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
   AppleLoginCoordinator? _appleLogin;
   SessionController? _session;
   BasicApi? _api;
+  AccountDeletionClient? _deletionClient;
+  int? _deletionGeneration;
   LineLoginPort? _line;
   GoogleLoginPort? _google;
   IdentityLinkController? _identityLink;
@@ -899,6 +901,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
                           identityLink: _identityLink,
                           platform:
                               nativePlatformName(Theme.of(context).platform),
+                          deletionClient: _deletionClientFor(),
                         )
                       : AuthStatePanel(
                           state: state,
@@ -946,6 +949,22 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
         onThemeChanged: (value) => setState(() => _themePreference = value),
       ),
     ));
+  }
+
+  AccountDeletionPort? _deletionClientFor() {
+    final session = _session;
+    if (session == null) return null;
+    final existing = _deletionClient;
+    if (existing != null &&
+        identical(existing.session, session) &&
+        _deletionGeneration == session.generation) {
+      return existing;
+    }
+    _deletionGeneration = session.generation;
+    return _deletionClient = AccountDeletionClient(
+      session,
+      isOnline: () => mounted && state == AuthViewState.authenticated,
+    );
   }
 
   NotificationCenterController? _notificationControllerFor(Person principal) {
