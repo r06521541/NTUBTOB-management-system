@@ -224,6 +224,9 @@ class OpenApiContractTest(unittest.TestCase):
         self.assertIn("LineIdTokenVerifier()", bootstrap)
         self.assertIn("AppleIdTokenVerifier()", bootstrap)
         self.assertIn(
+            "AccountDeletionService(AccountDeletionRepository(engine))", bootstrap
+        )
+        self.assertIn(
             'apple_audience = os.environ.get("MOBILE_API_APPLE_AUDIENCE", "")',
             bootstrap,
         )

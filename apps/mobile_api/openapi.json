@@ -71,7 +71,7 @@
     },
     "/me/account-deletion": {
       "get": {
-        "description": "Optional, explicitly injected source foundation; absent in normal bootstrap. Read only the current active Person's deletion request after fresh identity, Person and session checks. No query parameters. Cache-Control: no-store. A null request is not proof that an in-flight submission cannot still complete. Pending/unlinked/restricted account access and deletion fulfillment are not implemented.",
+        "description": "Composed in the normal bootstrap; 503 when the database revision is unavailable. Read only the current active Person's deletion request after fresh identity, Person and session checks. No query parameters. Cache-Control: no-store. A null request is not proof that an in-flight submission cannot still complete. Pending/unlinked/restricted account access and deletion fulfillment are not implemented.",
         "responses": {"200": {"description": "Own request or null; requested never means deleted", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccountDeletionStatus"}}}}, "401": {"$ref": "#/components/responses/Unauthenticated"}, "403": {"$ref": "#/components/responses/Forbidden"}, "422": {"$ref": "#/components/responses/Validation"}, "503": {"$ref": "#/components/responses/AccountDeletionUnavailable"}}
       },
       "post": {

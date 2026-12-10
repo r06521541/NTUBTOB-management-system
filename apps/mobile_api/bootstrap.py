@@ -13,6 +13,7 @@ from revision_readiness import (
     apple_lifecycle_configuration_is_valid,
     database_revision_is_current,
 )
+from shared_module.account_deletion import AccountDeletionService
 from shared_module.attendance_reply import AttendanceReplyService
 from shared_module.identity_linking import IdentityLinkProofCodec, IdentityLinkService
 from shared_module.mobile_api import (
@@ -26,6 +27,7 @@ from shared_module.mobile_api import (
 )
 from shared_module.mobile_notifications import NotificationPublishingService
 from shared_module.models.db import engine
+from shared_module.portal_data.account_deletion import AccountDeletionRepository
 from shared_module.portal_data.identity_lifecycle import IdentityLifecycleRepository
 from shared_module.portal_data.mobile_repository import MobileRepository
 from shared_module.provider_verifiers import (
@@ -157,5 +159,6 @@ app = create_app(
         apple_auth,
         repository.apple_lifecycle_ready,
         apple_notifications,
+        AccountDeletionService(AccountDeletionRepository(engine)),
     )
 )

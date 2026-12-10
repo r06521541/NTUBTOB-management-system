@@ -96,7 +96,7 @@ class AccountDeletionRouteTests(unittest.TestCase):
         self.assertEqual(set(schema["properties"]), {"confirmed"})
         self.assertIn("202", path["post"]["responses"])
         self.assertNotIn("200", path["post"]["responses"])
-        self.assertIn("absent in normal bootstrap", path["get"]["description"])
+        self.assertIn("Composed in the normal bootstrap", path["get"]["description"])
 
     def test_requires_bearer_and_propagates_stale_auth(self):
         self.assertEqual(self.client.get(self.path).status_code, 401)
