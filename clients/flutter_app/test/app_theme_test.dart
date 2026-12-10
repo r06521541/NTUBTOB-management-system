@@ -3,20 +3,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ntubtob_portal/app_theme.dart';
 
 void main() {
-  test('light tokens faithfully carry the Web Portal palette', () {
+  test('light tokens carry the scoreboard palette', () {
     final theme = appTheme(Brightness.light);
     final tokens = theme.extension<AppVisualTokens>()!;
 
     expect(theme.colorScheme.primary, appBrandNavy);
-    expect(tokens.accent, appBrandGold);
-    expect(tokens.canvas, const Color(0xfff5f6f8));
+    expect(tokens.accent, appStitchRed);
+    expect(tokens.hero, appBrandNavy);
+    expect(tokens.highlight, appBrandGold);
+    expect(tokens.canvas, const Color(0xfff4f2ed));
     expect(tokens.surface, const Color(0xffffffff));
-    expect(tokens.text, const Color(0xff18212b));
-    expect(tokens.muted, const Color(0xff66717e));
-    expect(tokens.border, const Color(0xffd9dee5));
-    expect(tokens.success, const Color(0xff26734d));
-    expect(tokens.warning, const Color(0xff8a641f));
-    expect(tokens.danger, const Color(0xffa63d3d));
+    expect(tokens.text, const Color(0xff101828));
+    expect(tokens.muted, const Color(0xff5b6472));
+    expect(tokens.border, const Color(0xffe4e0d8));
+    expect(tokens.success, const Color(0xff17653f));
+    expect(tokens.warning, const Color(0xff8a5a12));
+    expect(tokens.danger, const Color(0xffa32c21));
+  });
+
+  test('numeric style uses the bundled condensed family', () {
+    final style = appNumericStyle(size: 28);
+    expect(style.fontFamily, appNumericFontFamily);
+    expect(style.fontWeight, FontWeight.w500);
   });
 
   test('dark tokens are a readable derivation rather than light constants', () {

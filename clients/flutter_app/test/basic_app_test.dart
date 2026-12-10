@@ -525,7 +525,7 @@ void main() {
     expect(await sessions.observePresence(), isFalse);
   });
   test('app theme reserves the global primary for team navy', () {
-    expect(appBrandNavy, const Color(0xff29415d));
+    expect(appBrandNavy, const Color(0xff14243b));
     final primary = appTheme(Brightness.light).colorScheme.primary;
     expect(primary.b, greaterThan(primary.g));
     expect(primary.b, greaterThan(primary.r));
