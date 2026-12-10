@@ -100,7 +100,6 @@ class _LocalPreferencesPageState extends State<LocalPreferencesPage> {
       appBar: AppBar(title: const Text('App 偏好設定')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         const AppPageTitle(
-          eyebrow: 'PREFERENCES',
           title: 'App 偏好設定',
           subtitle: '調整只儲存在這台裝置上的顯示與通知選項。',
         ),
@@ -245,7 +244,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
               Padding(
                 padding: EdgeInsets.all(24),
                 child: AppPageTitle(
-                  eyebrow: 'WELCOME',
                   title: '歡迎使用隊務系統',
                   subtitle: '用同一個入口掌握賽事、回覆與隊務通知。',
                 ),
@@ -253,7 +251,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
               Padding(
                 padding: EdgeInsets.all(24),
                 child: AppPageTitle(
-                  eyebrow: 'MEMBER PORTAL',
                   title: '賽事與通知',
                   subtitle: '登入後就能看到球隊的賽事和通知。',
                 ),

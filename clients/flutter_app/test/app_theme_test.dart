@@ -39,7 +39,7 @@ void main() {
       theme: appTheme(Brightness.light),
       home: Scaffold(
         body: ListView(children: [
-          const AppPageTitle(eyebrow: 'NEXT GAME', title: '最近賽事'),
+          const AppPageTitle(title: '最近賽事'),
           const AppStatusBadge(
             label: '已確認',
             tone: AppStatusTone.success,

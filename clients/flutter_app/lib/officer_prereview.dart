@@ -1054,7 +1054,6 @@ class _AttendanceOverviewPageState extends State<AttendanceOverviewPage> {
       itemBuilder: (context, index) {
         if (index == 0) {
           return AppPageTitle(
-            eyebrow: 'ATTENDANCE OVERVIEW',
             title: '出席報表',
             subtitle: widget.games.isEmpty
                 ? '目前沒有賽事。'
@@ -1314,9 +1313,7 @@ class _CanonicalManagementReportsPageState
                         padding: const EdgeInsets.all(16),
                         children: [
                           const AppPageTitle(
-                              eyebrow: 'ATTENDANCE REPORT',
-                              title: '出席報表',
-                              subtitle: '選擇賽事，查看回覆與試排守位'),
+                              title: '出席報表', subtitle: '選擇賽事，查看回覆與試排守位'),
                           const SizedBox(height: 16),
                           if (!widget.online)
                             const AppStatusPanel(
@@ -1587,10 +1584,7 @@ class _ReportContentsState extends State<_ReportContents> {
             widget.trackingOnly ? const NeverScrollableScrollPhysics() : null,
         children: [
           if (!widget.trackingOnly) ...[
-            AppPageTitle(
-                eyebrow: 'ATTENDANCE REPORT',
-                title: report.gameLabel,
-                subtitle: '目前回覆與待追蹤名單'),
+            AppPageTitle(title: report.gameLabel, subtitle: '目前回覆與待追蹤名單'),
             const SizedBox(height: 16),
             Text(
                 '更新時間：${MaterialLocalizations.of(context).formatFullDate(report.generatedAt.toLocal())} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(report.generatedAt.toLocal()))}',
@@ -1741,7 +1735,6 @@ class _ReportContentsState extends State<_ReportContents> {
                       ? const Center(child: Text('報表內容已更新或關閉，請返回重新開啟。'))
                       : ListView(padding: const EdgeInsets.all(16), children: [
                           AppPageTitle(
-                              eyebrow: 'RESPONSE INSIGHT',
                               title: person.displayName,
                               subtitle: person.memberNumber == null
                                   ? widget.report.gameLabel

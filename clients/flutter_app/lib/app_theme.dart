@@ -145,7 +145,7 @@ ThemeData appTheme(Brightness brightness) {
         displayColor: tokens.text,
       );
   const controlShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.all(Radius.circular(12)),
+    borderRadius: BorderRadius.all(Radius.circular(10)),
   );
   return ThemeData(
     useMaterial3: true,
@@ -155,14 +155,14 @@ ThemeData appTheme(Brightness brightness) {
     scaffoldBackgroundColor: tokens.canvas,
     textTheme: textTheme.copyWith(
       headlineLarge: textTheme.headlineLarge?.copyWith(
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.8,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.5,
       ),
       headlineSmall:
-          textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
-      titleLarge: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-      titleMedium: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-      labelLarge: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w800),
+          textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+      titleLarge: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+      titleMedium: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+      labelLarge: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
       bodySmall: textTheme.bodySmall?.copyWith(color: tokens.muted),
     ),
     appBarTheme: AppBarTheme(
@@ -171,9 +171,9 @@ ThemeData appTheme(Brightness brightness) {
       backgroundColor: tokens.canvas,
       foregroundColor: tokens.text,
       surfaceTintColor: Colors.transparent,
-      titleTextStyle: textTheme.titleLarge?.copyWith(
+      titleTextStyle: textTheme.titleMedium?.copyWith(
         color: tokens.text,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w600,
       ),
     ),
     cardTheme: CardThemeData(
@@ -184,7 +184,7 @@ ThemeData appTheme(Brightness brightness) {
       shadowColor: appBrandNavy.withValues(alpha: 0.12),
       shape: RoundedRectangleBorder(
         side: BorderSide(color: tokens.border),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(14),
       ),
     ),
     dividerColor: tokens.border,
@@ -195,7 +195,7 @@ ThemeData appTheme(Brightness brightness) {
         horizontal: AppSpacing.regular,
         vertical: AppSpacing.compact,
       ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -263,7 +263,7 @@ ThemeData appTheme(Brightness brightness) {
       backgroundColor: tokens.surface,
       indicatorColor: scheme.primaryContainer,
       labelTextStyle: WidgetStatePropertyAll(
-        textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700),
+        textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
       ),
     ),
     focusColor: tokens.accent.withValues(alpha: 0.24),
@@ -275,12 +275,10 @@ enum AppStatusTone { neutral, success, warning, danger }
 class AppPageTitle extends StatelessWidget {
   const AppPageTitle({
     super.key,
-    required this.eyebrow,
     required this.title,
     this.subtitle,
   });
 
-  final String eyebrow;
   final String title;
   final String? subtitle;
 
@@ -290,17 +288,9 @@ class AppPageTitle extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              eyebrow.toUpperCase(),
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: context.appTokens.accent,
-                    letterSpacing: 1.2,
-                  ),
-            ),
-            const SizedBox(height: AppSpacing.compact),
-            Text(title, style: Theme.of(context).textTheme.headlineSmall),
+            Text(title, style: Theme.of(context).textTheme.titleLarge),
             if (subtitle != null) ...[
-              const SizedBox(height: AppSpacing.compact),
+              const SizedBox(height: 4),
               Text(
                 subtitle!,
                 style: Theme.of(context)
@@ -381,7 +371,7 @@ class AppStatusBadge extends StatelessWidget {
       label: label,
       child: ExcludeSemantics(
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
             color: background,
             borderRadius: BorderRadius.circular(999),
@@ -400,7 +390,7 @@ class AppStatusBadge extends StatelessWidget {
                           ? Theme.of(context).textTheme.titleMedium
                           : Theme.of(context).textTheme.labelMedium)
                       ?.copyWith(
-                          color: foreground, fontWeight: FontWeight.w800),
+                          color: foreground, fontWeight: FontWeight.w600),
                 ),
               ),
             ],
@@ -457,7 +447,7 @@ class AppNoticePanel extends StatelessWidget {
                   children: [
                     Text(title,
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            color: foreground, fontWeight: FontWeight.w800)),
+                            color: foreground, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 4),
                     Text(message,
                         style: Theme.of(context)
