@@ -70,11 +70,26 @@ class HeadUpgradeGuardTests(unittest.TestCase):
                 upgrade._upgrade(connection, Path.cwd())
         alembic_upgrade.assert_not_called()
 
-    def test_target_tables_add_only_the_0009_to_0013_tables(self):
+    def test_target_tables_add_only_the_0009_to_0014_tables(self):
         self.assertEqual(
-            upgrade.TARGET_TABLES - upgrade.EXPECTED_TABLES, upgrade.HEAD_TABLES
+            upgrade.STEP_TABLES - upgrade.EXPECTED_TABLES, upgrade.HEAD_TABLES
+        )
+        self.assertEqual(
+            upgrade.TARGET_TABLES - upgrade.STEP_TABLES, upgrade.PUSH_TABLES
         )
         self.assertTrue(upgrade.EXPECTED_TABLES <= upgrade.TARGET_TABLES)
+
+    def test_drifted_0013_schema_never_reaches_alembic(self):
+        connection = MagicMock()
+        connection.scalar.return_value = True
+        connection.scalars.side_effect = [
+            iter([upgrade.STEP_REVISION]),
+            iter(sorted(upgrade.STEP_TABLES - {"account_deletion_requests"})),
+        ]
+        with patch.object(upgrade.command, "upgrade") as alembic_upgrade:
+            with self.assertRaisesRegex(StagingContractError, "0013 schema"):
+                upgrade._upgrade(connection, Path.cwd())
+        alembic_upgrade.assert_not_called()
 
 
 @unittest.skipUnless(DATABASE_URL, "isolated PostgreSQL URL is required")
@@ -104,7 +119,7 @@ class HeadUpgradeIntegrationTest(unittest.TestCase):
         with self.engine.connect() as connection:
             return connection.scalar(text("SELECT count(*) FROM ntubtob.people"))
 
-    def test_seeded_0008_staging_upgrades_once_to_0013_without_row_changes(self):
+    def test_seeded_0008_staging_upgrades_once_to_head_without_row_changes(self):
         from tools.mobile_staging_data import execute as execute_staging_data
 
         execute_staging_data(
@@ -130,6 +145,48 @@ class HeadUpgradeIntegrationTest(unittest.TestCase):
             )
         with self.assertRaisesRegex(StagingContractError, "already completed"):
             upgrade.execute(self.approval, DATABASE_URL, Path.cwd())
+
+    def test_used_0013_staging_upgrades_to_0014_keeping_every_row(self):
+        from tools.mobile_staging_data import execute as execute_staging_data
+
+        execute_staging_data(
+            self.approval, DATABASE_URL, "fake-private-tester-subject", Path.cwd()
+        )
+        command.upgrade(Config("alembic.ini"), upgrade.STEP_REVISION)
+        with self.engine.begin() as connection:
+            # Data a used staging DB has beyond the fixture: a deletion request.
+            person = connection.scalar(text("SELECT min(id) FROM ntubtob.people"))
+            connection.execute(
+                text(
+                    "INSERT INTO ntubtob.account_deletion_requests "
+                    "(id, person_id, status, requested_at) VALUES "
+                    "('00000000-0000-4000-8000-000000000001', :person, "
+                    "'requested', now())"
+                ),
+                {"person": person},
+            )
+        people = self._people_count()
+        before = upgrade.inventory(self.approval, DATABASE_URL)
+        self.assertEqual(before["outcome"], "upgrade_pending")
+        self.assertEqual(before["revision"], upgrade.STEP_REVISION)
+
+        result = upgrade.execute(self.approval, DATABASE_URL, Path.cwd())
+
+        self.assertEqual(result["revision"], upgrade.TARGET_REVISION)
+        self.assertEqual(self._people_count(), people)
+        with self.engine.connect() as connection:
+            self.assertEqual(
+                connection.scalar(
+                    text("SELECT count(*) FROM ntubtob.account_deletion_requests")
+                ),
+                1,
+            )
+            self.assertEqual(
+                connection.scalar(
+                    text("SELECT count(*) FROM ntubtob.mobile_push_attempts")
+                ),
+                0,
+            )
 
     def test_failed_postcheck_rolls_back_to_0008(self):
         from tools.mobile_staging_data import execute as execute_staging_data
