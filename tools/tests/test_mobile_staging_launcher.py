@@ -653,8 +653,8 @@ class PowerShellContractTest(unittest.TestCase):
                 "Accessibility foreground state is not exact",
             ),
             (
-                '<hierarchy><node content-desc="請使用 LINE 安全登入"/>'
-                '<node content-desc="請使用 LINE 安全登入"/></hierarchy>',
+                '<hierarchy><node content-desc="請使用 LINE 登入"/>'
+                '<node content-desc="請使用 LINE 登入"/></hierarchy>',
                 "Accessibility foreground state is not exact",
             ),
             (
@@ -687,7 +687,7 @@ class PowerShellContractTest(unittest.TestCase):
         self.assertIn("Accessibility inventory size is not bounded", result.stdout)
 
     def test_logged_out_requires_one_exact_portal_login_button(self):
-        prompt = "請使用 LINE 安全登入 請使用 LINE 安全登入"
+        prompt = "請使用 LINE 登入 請使用 LINE 登入"
         sentinel = "private-provider-subject-sentinel"
         exact_button = (
             '<node package="tw.org.ntubtob.portal" class="android.widget.Button" '

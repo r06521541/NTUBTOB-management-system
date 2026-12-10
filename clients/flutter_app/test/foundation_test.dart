@@ -99,7 +99,7 @@ void main() {
     LoadState.loading: '正在載入，請稍候',
     LoadState.empty: '目前沒有內容',
     LoadState.error: '暫時無法顯示',
-    LoadState.offline: '目前為離線唯讀模式',
+    LoadState.offline: '目前為目前離線',
   }.entries) {
     testWidgets('${entry.key.name} has identifiable UI', (tester) async {
       await tester.pumpWidget(MaterialApp(

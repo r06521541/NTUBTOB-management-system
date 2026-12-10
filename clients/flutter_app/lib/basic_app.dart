@@ -134,24 +134,24 @@ class AuthStatePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, label) = switch (state) {
-      AuthViewState.booting => (Icons.sync, '正在安全啟動'),
-      AuthViewState.loggedOut => (Icons.login, '請使用 LINE 安全登入'),
+      AuthViewState.booting => (Icons.sync, '載入中…'),
+      AuthViewState.loggedOut => (Icons.login, '請使用 LINE 登入'),
       AuthViewState.providerActive => (Icons.open_in_new, 'LINE 登入處理中'),
-      AuthViewState.exchanging => (Icons.sync_lock, '正在交換安全工作階段'),
-      AuthViewState.identityPending => (Icons.hourglass_top, '身分資料處理中，請稍後重試'),
-      AuthViewState.accountUnavailable => (Icons.person_off, '此帳號目前無法使用行動版'),
+      AuthViewState.exchanging => (Icons.sync_lock, '登入中…'),
+      AuthViewState.identityPending => (Icons.hourglass_top, '正在確認你的身分，請稍後再試'),
+      AuthViewState.accountUnavailable => (Icons.person_off, '這個帳號目前無法使用 App'),
       AuthViewState.sessionExpired => (Icons.timer_off, '登入已逾期，請重新登入'),
       AuthViewState.cancelled => (Icons.cancel_outlined, '已取消登入'),
       AuthViewState.recoverableError => (Icons.wifi_off, '連線暫時失敗，請稍後重試'),
-      AuthViewState.contractError => (Icons.gpp_bad, '資料格式異常，已停止處理'),
+      AuthViewState.contractError => (Icons.gpp_bad, '資料讀取發生問題，請稍後再試'),
       AuthViewState.unavailable => (Icons.mobile_off, '此裝置無法使用 LINE 登入'),
       AuthViewState.timeoutUnresolved => (
           Icons.hourglass_disabled,
           'LINE 登入已逾時，請關閉既有登入畫面後返回',
         ),
-      AuthViewState.logoutPending => (Icons.logout, '登出同步中，暫停操作'),
-      AuthViewState.offline => (Icons.cloud_off, '離線唯讀模式'),
-      AuthViewState.authenticated => (Icons.verified_user_outlined, '已安全登入'),
+      AuthViewState.logoutPending => (Icons.logout, '正在登出…'),
+      AuthViewState.offline => (Icons.cloud_off, '目前離線'),
+      AuthViewState.authenticated => (Icons.verified_user_outlined, '已登入'),
     };
     return Semantics(
       label: label,
@@ -1280,11 +1280,11 @@ class _BasicGamesViewState extends State<BasicGamesView> {
           curve: Curves.easeOutCubic,
         );
       } else {
-        setState(() => _refreshResult = '重新整理失敗，仍顯示上次成功同步資料');
+        setState(() => _refreshResult = '重新整理失敗，先顯示上次的資料');
       }
     } on Object {
       if (mounted) {
-        setState(() => _refreshResult = '重新整理失敗，仍顯示上次成功同步資料');
+        setState(() => _refreshResult = '重新整理失敗，先顯示上次的資料');
       }
     } finally {
       if (mounted) setState(() => _refreshInProgress = false);
@@ -1443,11 +1443,11 @@ class _BasicGamesViewState extends State<BasicGamesView> {
           if (!widget.online)
             Semantics(
               key: const ValueKey('offline-read-only'),
-              label: '離線唯讀，出席回覆已停用',
+              label: '目前離線，暫時不能回覆出席',
               child: const AppStatusPanel(
                 icon: Icons.cloud_off,
-                title: '離線唯讀模式',
-                message: '目前顯示上次成功同步的資料，無法重新整理或回覆出席。',
+                title: '目前離線',
+                message: '顯示的是上次的資料；連上網路後才能重新整理或回覆。',
               ),
             ),
           const AppPageTitle(
@@ -1748,7 +1748,7 @@ class _BasicGamesViewState extends State<BasicGamesView> {
           }
         }
         if (game == null) {
-          _showDestinationFeedback('找不到可查看的賽事，仍停留在通知中心。');
+          _showDestinationFeedback('找不到這場賽事。');
           return;
         }
         Navigator.of(context).push(
@@ -1764,7 +1764,7 @@ class _BasicGamesViewState extends State<BasicGamesView> {
         );
       case NotificationDestinationType.event:
         if (!widget.online) {
-          _showDestinationFeedback('離線時無法載入活動，仍停留在通知中心。');
+          _showDestinationFeedback('目前離線，無法開啟活動。');
           return;
         }
         Navigator.of(context).push(
@@ -1780,7 +1780,7 @@ class _BasicGamesViewState extends State<BasicGamesView> {
           ),
         );
       case NotificationDestinationType.notificationList:
-        _showDestinationFeedback('此通知沒有可開啟的內容，仍停留在通知中心。');
+        _showDestinationFeedback('這則通知沒有可以開啟的內容。');
     }
   }
 
@@ -2284,11 +2284,11 @@ class _EventDetailPageState extends State<EventDetailPage> {
       if (mounted) setState(() => _mutationMessage = '出席回覆已儲存。');
     } on EventMutationUncertainException catch (_) {
       if (mounted) {
-        setState(() => _mutationMessage = '結果尚未確認，請重新整理後再判斷，請勿改送另一個選項。');
+        setState(() => _mutationMessage = '還不確定有沒有送出，請重新整理看看，先不要改選其他選項。');
       }
     } on MutationUncertainException catch (_) {
       if (mounted) {
-        setState(() => _mutationMessage = '結果尚未確認，請重新整理後再判斷，請勿改送另一個選項。');
+        setState(() => _mutationMessage = '還不確定有沒有送出，請重新整理看看，先不要改選其他選項。');
       }
     } on Object catch (error) {
       if (isTerminalSessionFailure(error)) {
@@ -2840,7 +2840,7 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
           if (!widget.online)
             const AppStatusPanel(
               icon: Icons.cloud_off,
-              title: '離線唯讀賽程',
+              title: '目前離線',
               message: '目前顯示已載入的賽事，活動需連線查看。',
             ),
           if (!_combined)
@@ -4349,7 +4349,7 @@ class _OfficerNotificationPublishingPageState
         _confirmation.clear();
       });
     } on Object {
-      if (mounted) setState(() => outcome = '預覽失敗，未發布任何通知');
+      if (mounted) setState(() => outcome = '預覽失敗，通知還沒發布');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -4374,7 +4374,7 @@ class _OfficerNotificationPublishingPageState
         preview = null;
         draft = null;
         commandKey = null;
-        outcome = '通知已保存；外部推播結果不影響 App 內通知紀錄';
+        outcome = '通知已發布';
       });
     } on Object {
       if (mounted) setState(() => outcome = '發布失敗；請重新預覽收件人');
@@ -4543,14 +4543,14 @@ class _AccountDataStatusPageState extends State<AccountDataStatusPage> {
     final localizations = MaterialLocalizations.of(context);
     final localLastSyncedAt = widget.lastSyncedAt.toLocal();
     final source = switch (widget.provenance) {
-      PrincipalProvenance.freshServer => '資料來源：伺服器同步資料',
-      PrincipalProvenance.offlineCache => '資料來源：離線快取，唯讀且非權威',
-      null => '資料來源未確認，請勿視為權威',
+      PrincipalProvenance.freshServer => '資料已是最新',
+      PrincipalProvenance.offlineCache => '目前離線，顯示上次的資料',
+      null => '資料可能不是最新',
     };
     final description = switch (widget.provenance) {
-      PrincipalProvenance.freshServer => '目前顯示的是已由伺服器同步的資料。',
-      PrincipalProvenance.offlineCache => '目前顯示的是本機離線快取；內容僅供查看，唯讀且非權威。',
-      null => '目前無法確認資料來源；內容僅供查看，請勿視為權威。',
+      PrincipalProvenance.freshServer => '這是從伺服器取得的最新資料。',
+      PrincipalProvenance.offlineCache => '目前離線，顯示的是上次存在這台裝置的內容，只能查看。',
+      null => '暫時無法確認資料是否為最新，只能查看。',
     };
     return Scaffold(
       appBar: AppBar(title: const Text('帳號與資料狀態')),
@@ -4864,8 +4864,8 @@ class CachedGameDetailPage extends StatelessWidget {
           children: [
             const AppStatusPanel(
               icon: Icons.cloud_off,
-              title: '離線唯讀模式',
-              message: '離線快取賽事，僅供查看。',
+              title: '目前離線',
+              message: '目前離線，顯示上次的賽事。',
             ),
             const SizedBox(height: AppSpacing.regular),
             AppSurfaceCard(
@@ -5212,11 +5212,11 @@ class _GameDetailPageState extends State<GameDetailPage> {
               if (state == DetailViewState.uncertain)
                 Semantics(
                   key: const ValueKey('mutation-uncertain'),
-                  label: '回覆結果待確認，請保持相同選擇，稍後重試確認',
+                  label: '還不確定有沒有送出，請稍後用同樣的選項再試一次',
                   liveRegion: true,
                   child: const AppNoticePanel(
                     title: '回覆結果待確認',
-                    message: '上次回覆可能已送出。請保持相同選擇，稍後重試確認。',
+                    message: '上次的回覆可能已經送出，請稍後用同樣的選項再試一次。',
                   ),
                 )
               else if (state == DetailViewState.mutating)

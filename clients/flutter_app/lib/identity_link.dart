@@ -446,7 +446,7 @@ class IdentityLinkPanel extends StatelessWidget {
                 subtitle: Text('已連結 ${method.linkedAt.toLocal()}'),
               ),
           if (!controller.online)
-            const Text('離線唯讀，無法新增登入方式', key: ValueKey('identity-link-offline')),
+            const Text('目前離線，無法新增登入方式', key: ValueKey('identity-link-offline')),
           if (!recovery && controller.stage == IdentityLinkStage.error) ...[
             Text(
               controller.failure == IdentityLinkFailure.expired
@@ -489,12 +489,12 @@ class IdentityLinkPanel extends StatelessWidget {
                 key: const ValueKey('identity-link-confirm'),
                 onPressed: () =>
                     controller.confirm(recovery: recovery, platform: platform),
-                child: Text(recovery ? '確認追認並登入' : '確認新增登入方式')),
+                child: Text(recovery ? '確認並登入' : '確認新增登入方式')),
           ],
           if (controller.stage == IdentityLinkStage.candidateReady ||
               controller.stage == IdentityLinkStage.proofReady)
             const Text(
-              '安全憑證最長有效 5 分鐘；請儘速完成，逾時後需重新開始。',
+              '請在 5 分鐘內完成，超過時間要重新開始。',
               key: ValueKey('identity-link-expiry-guidance'),
             ),
           if (controller.stage != IdentityLinkStage.idle &&
@@ -573,11 +573,11 @@ class _IdentityRecoveryPageState extends State<IdentityRecoveryPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('用其他登入方式追認')),
+        appBar: AppBar(title: const Text('用原本的登入方式確認')),
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const Text('重新驗證陌生登入方式，再用已連結的另一種登入方式確認帳戶。'),
+            const Text('先登入新的方式，再用你原本的登入方式確認是你本人。'),
             IdentityLinkPanel(
               controller: widget.controller,
               platform: widget.platform,

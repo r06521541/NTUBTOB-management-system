@@ -95,7 +95,7 @@ class AppleAdminOnboardingRoutesTests(unittest.TestCase):
         self.assertNotIn('value="ignore"', body)
         self.assertNotIn('value="unlink"', body)
         self.assertNotIn('value="remap"', body)
-        self.assertIn("不會自動授予管理員", body)
+        self.assertIn("不會自動變成管理員", body)
 
     def test_member_approval_uses_existing_protected_route(self):
         response = self.post("approve_member", member_id="8")

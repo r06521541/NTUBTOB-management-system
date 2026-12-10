@@ -24,8 +24,8 @@
                 <h3>{{ item.nickname }}</h3>
                 <p>{{ 'Apple' if provider == 'apple' else 'LINE' }} 身分</p>
                 {% if provider == 'apple' and not item.person_id %}
-                    <p>請核對申請者身分後明確選擇配對目標；不依姓名或 email 自動配對。新建非會員為 basic，不會自動授予管理員或球員資格。</p>
-                    <p>配對既有成員會沿用目標人員的權限（可能包含管理權），並新增缺少的 team_player 資格；既有已撤銷資格不會恢復。</p>
+                    <p>請核對申請者身分後明確選擇配對目標；不依姓名或 email 自動配對。核可為非會員時只給一般權限，不會自動變成管理員或球員。</p>
+                    <p>配對既有成員會沿用該成員的權限（可能包含管理權），並補上球員資格；之前被撤銷的資格不會恢復。</p>
                 {% endif %}
                 {% if item.fictional_sample|default(false) %}<span class="portal-badge portal-badge-tentative">FICTIONAL DEMO</span>{% endif %}
                 <p>
@@ -42,7 +42,7 @@
                 <p>尚未連結人員</p>
             {% endif %}
             {% if item.fictional_sample|default(false) %}
-                <p class="portal-muted">這筆只用來預覽 pending 工作流程，不存在於資料庫，也不能執行管理操作。</p>
+                <p class="portal-muted">這是預覽用的範例，不是真的申請，無法操作。</p>
                 <a class="portal-button portal-button-secondary" href="{{ url_for('local_preview_identity_review') }}">查看核可對話效果</a>
             {% else %}
             {% if provider == 'line' or not item.person_id %}
@@ -155,8 +155,7 @@
                     </label>
                     <label>
                         <input type="checkbox" name="confirm_remap" value="yes" required />
-                        我確認此操作會同步變更 LINE identity 與 legacy Member 連結；inactive
-                        目標會轉為 active，既有撤銷資格與登入安全狀態不會恢復。
+                        我確認要重新配對：LINE 帳號會改連到這位成員；停用中的成員會改為啟用，之前撤銷的資格與登入安全狀態都不會恢復。
                     </label>
                     <button name="action"
                             value="remap"
@@ -257,7 +256,7 @@
                             </label>
                             <button name="action"
                                     value="person_status"
-                                    {% if not identity_maintenance_enabled %}disabled{% endif %}>更新 Person 狀態</button>
+                                    {% if not identity_maintenance_enabled %}disabled{% endif %}>更新人員狀態</button>
                             </fieldset>
                         </form>
                         <form method="post" action="{{ url_for('identity_admin_action') }}">

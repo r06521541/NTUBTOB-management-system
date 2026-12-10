@@ -446,7 +446,7 @@ class NotificationCenter extends StatelessWidget {
           child: AppStatusPanel(
               icon: Icons.lock_outline,
               title: '目前無法查看通知，請重新登入。',
-              message: '登入後即可查看此帳號有權限閱讀的通知。'));
+              message: '登入後就能看到你的通知。'));
     }
     if (controller.state == NotificationCenterState.error) {
       return Padding(
@@ -466,7 +466,7 @@ class NotificationCenter extends StatelessWidget {
     if (controller.state ==
         NotificationCenterState.offlineEvidenceUnavailable) {
       return const Center(
-        child: Text('離線時沒有可驗證的通知快取，無法顯示通知。'),
+        child: Text('目前離線，也沒有之前存下的通知。'),
       );
     }
     return Column(
@@ -485,7 +485,7 @@ class NotificationCenter extends StatelessWidget {
           ),
         if (controller.readOnly)
           const MaterialBanner(
-            content: Text('離線模式：顯示上次同步內容，無法變更已讀狀態。'),
+            content: Text('目前離線，顯示上次的通知，暫時不能標示已讀。'),
             actions: [SizedBox.shrink()],
           ),
         Expanded(

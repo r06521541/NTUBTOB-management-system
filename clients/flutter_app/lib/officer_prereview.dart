@@ -153,7 +153,7 @@ class AttendanceInsights {
 
   String callout({required bool offline}) {
     if (total == 0) return '尚無回覆資料，暫時無法形成名單建議。';
-    final source = offline ? '離線快取，可能過期；' : '';
+    final source = offline ? '目前離線，可能不是最新；' : '';
     final sample = isSmallSample ? '樣本很少，' : '';
     if (unanswered > 0) {
       return '$source$sample尚有 $unanswered 人未回覆，先以目前已回覆名單規劃。';
@@ -1321,7 +1321,7 @@ class _CanonicalManagementReportsPageState
                           if (!widget.online)
                             const AppStatusPanel(
                                 icon: Icons.cloud_off,
-                                title: '離線唯讀模式',
+                                title: '目前離線',
                                 message: '只顯示此帳號已載入的報表，內容可能不是最新。'),
                           if (widget.games.isEmpty)
                             const AppStatusPanel(
@@ -1391,8 +1391,8 @@ class OfficerReportPanel extends StatelessWidget {
       OfficerReportViewState.retryableError => '報表暫時無法載入，請重試',
       OfficerReportViewState.forbidden => '沒有報表讀取權限',
       OfficerReportViewState.sessionExpired => '登入已逾期，報表已關閉',
-      OfficerReportViewState.contractError => '報表資料格式異常，已停止處理',
-      OfficerReportViewState.offlineCached => '離線快取唯讀報表',
+      OfficerReportViewState.contractError => '報表讀取發生問題，請稍後再試',
+      OfficerReportViewState.offlineCached => '離線中，顯示上次的報表',
     };
     final diagnosticState =
         DebugOfficerReportProjection.fromController(controller);
@@ -1596,7 +1596,7 @@ class _ReportContentsState extends State<_ReportContents> {
                 '更新時間：${MaterialLocalizations.of(context).formatFullDate(report.generatedAt.toLocal())} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(report.generatedAt.toLocal()))}',
                 style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 12),
-            if (widget.offline) const Text('目前為離線快取，僅供讀取'),
+            if (widget.offline) const Text('目前離線，只能查看'),
             AttendanceRepliesCard(
               key: const ValueKey('attendance-insights'),
               people: [
@@ -1703,7 +1703,7 @@ class _ReportContentsState extends State<_ReportContents> {
                 Text(
                     '觀察近 ${report.historyGames} / ${report.historyLimit} 場・最低回覆率 ${report.minimumResponseRate}%'),
               const SizedBox(height: 8),
-              const Text('依回覆率由高至低排列；只計算目前可觀測的歷史賽事，不代表完整生涯出席率。'),
+              const Text('依回覆率由高到低排列，只計算系統裡有紀錄的賽事。'),
               if (unanswered.isEmpty)
                 const Padding(
                     padding: EdgeInsets.symmetric(vertical: 12),
@@ -1767,7 +1767,7 @@ class _ReportContentsState extends State<_ReportContents> {
                           if (history.isNotEmpty) ...[
                             Text('參賽回覆概況',
                                 style: Theme.of(context).textTheme.titleLarge),
-                            const Text('依已邀請且未取消的過往賽事計算，不代表完整生涯出席率。'),
+                            const Text('只計算系統裡有紀錄、未取消的賽事。'),
                             for (final count in [5, 8, 12, 20])
                               AppSurfaceCard(
                                   child: ListTile(
@@ -1818,8 +1818,7 @@ class _ReportContentsState extends State<_ReportContents> {
                                       const SizedBox(height: 12),
                                       Text(
                                           '已回覆 ${person.observedReplies} / ${person.observedGames} 場'),
-                                      const Text(
-                                          '僅依目前報表已載入的觀察場次計算，不代表完整生涯出席率。'),
+                                      const Text('只計算這份報表裡的場次。'),
                                     ]))
                           else
                             const AppStatusPanel(

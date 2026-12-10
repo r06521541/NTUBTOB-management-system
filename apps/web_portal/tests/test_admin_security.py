@@ -2648,7 +2648,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
         self.assertIn(b'value="8"', page.data)
         self.assertRegex(
             page.get_data(as_text=True),
-            r"inactive\s+目標會轉為 active",
+            r"停用中的成員會改為啟用",
         )
         self.assertEqual(missing_confirmation.status_code, 400)
         self.assertEqual(remapped.status_code, 302)
@@ -3582,7 +3582,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
             'action="/events/event_7/activities/activity_70/attendance"', page
         )
         self.assertIn('name="return_event" value="event_7"', page)
-        self.assertIn("linked Game", page)
+        self.assertIn("比賽出席回覆", page)
         repository.scoped_event.assert_called_once_with(80, 7)
 
     def test_event_attendance_posts_require_csrf_and_use_prg(self):
@@ -4201,7 +4201,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
         self.assertIn("符合 3 人", page)
         self.assertIn("虛構人工邀請對象（人員 #10）", page)
         self.assertIn('action="/manage/events/event_7/publish"', page)
-        self.assertIn("發布時固定邀請快照", page)
+        self.assertIn("發布時固定邀請名單", page)
         self.assertNotIn("不得出現在預覽的姓名", page)
 
     def test_event_publish_and_cancel_are_csrf_post_redirect_get_without_notification(
@@ -4791,7 +4791,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
         self.assertTrue(all(response.status_code == 200 for response in pages))
         self.assertIn("GAME COMMAND CENTER".encode(), pages[0].data)
         self.assertIn("人數摘要".encode(), pages[1].data)
-        self.assertIn("不是歷史邀請回覆率".encode(), pages[2].data)
+        self.assertIn("依目前的回覆紀錄分類".encode(), pages[2].data)
         self.assertIn(b'id="lineup-lab"', pages[3].data)
         self.assertIn("虛構隊員".encode(), pages[3].data)
         self.assertIn("參賽回覆概況".encode(), pages[4].data)

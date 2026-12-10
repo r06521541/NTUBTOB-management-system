@@ -261,7 +261,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(port.requests, 1);
     expect(port.reads, 1);
-    expect(find.textContaining('送出結果尚未確認'), findsOneWidget);
+    expect(find.textContaining('還不確定有沒有送出'), findsOneWidget);
     expect(
         find.byKey(const ValueKey('request-account-deletion')), findsNothing);
     await tester
@@ -290,7 +290,7 @@ void main() {
     await tester
         .tap(find.byKey(const ValueKey('read-account-deletion-status')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('不代表前次送出一定沒有發生'), findsOneWidget);
+    expect(find.textContaining('目前查不到申請紀錄'), findsOneWidget);
     expect(port.requests, 1);
     expect(port.reads, 3);
   });
@@ -410,7 +410,7 @@ void main() {
           .tap(find.byKey(const ValueKey('confirm-account-deletion-request')));
       await tester.pumpAndSettle();
       expect(port.requests, 0);
-      expect(find.textContaining(offline ? '離線唯讀' : '登入狀態已變更'), findsOneWidget);
+      expect(find.textContaining(offline ? '目前離線' : '登入狀態已變更'), findsOneWidget);
     });
   }
 
@@ -456,7 +456,7 @@ void main() {
     await tester
         .tap(find.byKey(const ValueKey('confirm-account-deletion-request')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('送出結果尚未確認'), findsOneWidget);
+    expect(find.textContaining('還不確定有沒有送出'), findsOneWidget);
     await tester
         .tap(find.byKey(const ValueKey('read-account-deletion-status')));
     await tester.pumpAndSettle();

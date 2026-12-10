@@ -311,14 +311,13 @@ class _AccountDeletionPageState extends State<AccountDeletionPage> {
               liveRegion: true,
               child: Text(switch (_view) {
                 AccountDeletionView.loading => '正在查詢申請狀態',
-                AccountDeletionView.ready => _reconciledEmpty
-                    ? '目前未查到申請，不代表前次送出一定沒有發生。如要再次申請，請重新確認。'
-                    : '目前沒有刪除申請',
+                AccountDeletionView.ready =>
+                  _reconciledEmpty ? '目前查不到申請紀錄。如果剛剛送出過，請稍後再查一次。' : '目前沒有刪除申請',
                 AccountDeletionView.submitting => '正在記錄申請，請稍候',
                 AccountDeletionView.requested => '申請已受理；管理員會在 30 天內完成刪除',
-                AccountDeletionView.uncertain => '送出結果尚未確認。請查詢狀態；系統不會自動再次送出。',
+                AccountDeletionView.uncertain => '還不確定有沒有送出，請按「重新查詢狀態」確認。',
                 AccountDeletionView.unavailable => '目前無法查詢申請狀態，請稍後再查詢。',
-                AccountDeletionView.offline => '離線唯讀，無法送出或查詢申請。',
+                AccountDeletionView.offline => '目前離線，無法送出或查詢申請。',
                 AccountDeletionView.sessionChanged => '登入狀態已變更，請返回帳號頁重新開啟。',
               })),
           if (_receipt != null) ...[

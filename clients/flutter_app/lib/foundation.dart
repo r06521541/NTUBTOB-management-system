@@ -14,7 +14,7 @@ class FlavorConfig {
         'development' => const FlavorConfig(AppFlavor.development),
         'staging' => const FlavorConfig(AppFlavor.staging),
         'production' => const FlavorConfig(AppFlavor.production),
-        _ => throw ArgumentError.value(value, 'APP_FLAVOR', '未知環境，拒絕啟動'),
+        _ => throw ArgumentError.value(value, 'APP_FLAVOR', '這個版本的設定有誤，無法開啟'),
       };
 
   String get displayLabel => switch (flavor) {
@@ -123,7 +123,7 @@ class InMemoryFakeApiRepository implements FakeApiRepository {
   @override
   Future<DemoSnapshot> readSnapshot() async => _snapshot;
   @override
-  Future<void> submitOfflineMutation() async => throw StateError('離線模式僅供讀取');
+  Future<void> submitOfflineMutation() async => throw StateError('目前離線，只能查看');
 }
 
 class FictionalPushEvent {
@@ -235,7 +235,7 @@ class _DestinationPage extends StatelessWidget {
       '/officer/personal' => 'fictional 個人通知預覽',
       '/officer/broadcast' => 'fictional 通知廣播預覽',
       '/admin' => DemoFixtures.fictional.adminAnnouncement,
-      _ => '拒絕顯示未知頁面',
+      _ => '找不到這個頁面',
     };
     return Center(
       key: ValueKey(destination.route),
@@ -270,7 +270,7 @@ class StatePanel extends StatelessWidget {
       LoadState.error => (Icons.error_outline, '暫時無法顯示', '請稍後重試'),
       LoadState.offline => (
           Icons.cloud_off_outlined,
-          '目前為離線唯讀模式',
+          '目前為目前離線',
           '最後同步：${_formatTimestamp(lastSyncedAt)}',
         ),
       LoadState.loading => throw StateError('handled above'),

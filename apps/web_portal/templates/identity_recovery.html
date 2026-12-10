@@ -1,7 +1,7 @@
 {% extends '_portal_base.html' %}{% block title %}追認既有帳戶｜臺大棒球校友隊{% endblock %}
 {% block content %}<section class="portal-card portal-roster-card">
 <h1>我曾用其他方式登入</h1>
-<p>此流程不會依電子郵件、姓名或頭像合併帳戶。完成兩次 provider 驗證與明確確認前不會登入。</p>
+<p>需要用新、舊兩種登入方式各驗證一次並確認後，才會合併帳戶。</p>
 {% if not candidate_provider %}
   {% for provider in ('google', 'line') %}<form method="post" action="{{ url_for('identity_link_web.begin', provider=provider) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden" name="purpose" value="recovery_link" />
