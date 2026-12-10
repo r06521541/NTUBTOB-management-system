@@ -255,9 +255,12 @@ class MobileNotificationIntegrationTest(unittest.TestCase):
         self.assertEqual(
             database_columns,
             {
+                # token_ciphertext arrives in 0014; the model column is deferred
+                # and never inserted for fake devices, so 0011 stays compatible.
                 table: set(
                     PortalDataBase.metadata.tables[f"ntubtob.{table}"].columns.keys()
                 )
+                - {"token_ciphertext"}
                 for table in expected
             },
         )

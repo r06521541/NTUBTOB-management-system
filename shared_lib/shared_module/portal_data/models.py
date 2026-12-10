@@ -766,7 +766,13 @@ class MobileDeviceRegistrationRecord(PortalDataBase):
         CheckConstraint(
             "platform IN ('ios', 'android')", name="ck_mobile_device_platform"
         ),
-        CheckConstraint("provider = 'fake'", name="ck_mobile_device_provider"),
+        CheckConstraint(
+            "provider IN ('fake', 'fcm')", name="ck_mobile_device_provider"
+        ),
+        CheckConstraint(
+            "(provider = 'fcm') = (token_ciphertext IS NOT NULL)",
+            name="ck_mobile_device_token_ciphertext",
+        ),
         CheckConstraint(
             "status IN ('active', 'revoked')", name="ck_mobile_device_status"
         ),
@@ -796,6 +802,38 @@ class MobileDeviceRegistrationRecord(PortalDataBase):
         DateTime(timezone=True), nullable=False
     )
     revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    # Added in 0014. Deferred so services keep working against a 0013 schema.
+    token_ciphertext: Mapped[Optional[str]] = mapped_column(Text, deferred=True)
+
+
+class MobilePushAttemptRecord(PortalDataBase):
+    __tablename__ = "mobile_push_attempts"
+    __table_args__ = (
+        UniqueConstraint(
+            "delivery_id", "device_registration_id", name="uq_mobile_push_attempt"
+        ),
+        CheckConstraint(
+            "status IN ('sent', 'failed')", name="ck_mobile_push_attempt_status"
+        ),
+        {"schema": SCHEMA},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    delivery_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey(f"{SCHEMA}.mobile_notification_deliveries.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    device_registration_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey(f"{SCHEMA}.mobile_device_registrations.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    error_code: Mapped[Optional[str]] = mapped_column(String(80))
+    attempted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
 
 
 Index(

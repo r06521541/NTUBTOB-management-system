@@ -1,0 +1,57 @@
+"""Test-only reversal of 0014 push tables in the isolated database."""
+
+from sqlalchemy import inspect, text
+
+from shared_lib.shared_module.portal_data.local_database import (
+    LOCAL_DATABASE_NAME,
+    LOCAL_HOSTS,
+)
+
+PUSH_REVISION = "0014_mobile_push_fcm"
+PREVIOUS_REVISION = "0013_account_deletion_requests"
+
+
+def remove_retained_push_foundation_from_isolated_test_database(engine) -> None:
+    """Reverse 0014 so older-revision suites can run on the shared test DB."""
+
+    if (
+        engine.url.drivername not in {"postgresql", "postgresql+psycopg2"}
+        or (engine.url.host or "").lower() not in LOCAL_HOSTS
+        or engine.url.database != LOCAL_DATABASE_NAME
+    ):
+        raise RuntimeError("Push cleanup requires the isolated test database")
+    if not inspect(engine).has_table("alembic_version", schema="ntubtob"):
+        return
+    with engine.connect() as connection:
+        revisions = tuple(
+            connection.scalars(
+                text("SELECT version_num FROM ntubtob.alembic_version")
+            ).all()
+        )
+    if revisions != (PUSH_REVISION,):
+        return
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+                DROP TABLE ntubtob.mobile_push_attempts;
+                DELETE FROM ntubtob.mobile_device_registrations
+                  WHERE provider = 'fcm';
+                ALTER TABLE ntubtob.mobile_device_registrations
+                  DROP CONSTRAINT ck_mobile_device_token_ciphertext;
+                ALTER TABLE ntubtob.mobile_device_registrations
+                  DROP CONSTRAINT ck_mobile_device_provider;
+                ALTER TABLE ntubtob.mobile_device_registrations
+                  ADD CONSTRAINT ck_mobile_device_provider CHECK (provider = 'fake');
+                ALTER TABLE ntubtob.mobile_device_registrations
+                  DROP COLUMN token_ciphertext;
+                """
+            )
+        )
+        connection.execute(
+            text(
+                "UPDATE ntubtob.alembic_version SET version_num = :previous "
+                "WHERE version_num = :current"
+            ),
+            {"previous": PREVIOUS_REVISION, "current": PUSH_REVISION},
+        )

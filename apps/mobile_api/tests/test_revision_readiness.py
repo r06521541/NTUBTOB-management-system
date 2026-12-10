@@ -22,8 +22,8 @@ class _ConnectionContext:
 
 
 class RevisionReadinessTest(unittest.TestCase):
-    def test_current_revision_is_exact_0013(self):
-        self.assertEqual(EXPECTED_REVISION, "0013_account_deletion_requests")
+    def test_current_revision_is_exact_0014(self):
+        self.assertEqual(EXPECTED_REVISION, "0014_mobile_push_fcm")
 
     def test_apple_provider_credential_key_must_be_distinct_from_refresh_key(self):
         refresh_key = urlsafe_b64encode(b"r" * 32).decode("ascii")
@@ -61,6 +61,7 @@ class RevisionReadinessTest(unittest.TestCase):
                 "0011_event_notification_guest_lifecycle",
                 "0012_persistent_admin_authority",
                 "0013_account_deletion_requests",
+                "0014_mobile_push_fcm",
             ),
         )
 
