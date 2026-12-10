@@ -33,6 +33,7 @@ from shared_lib.shared_module.portal_data.models import (
     MobileSessionRecord,
     PersonRecord,
 )
+from tools.setup_portal_data_legacy import main as setup_legacy_fixture
 
 DATABASE_URL = os.environ.get("PORTAL_DATA_TEST_DATABASE_URL") or os.environ.get(
     "PORTAL_DATA_DATABASE_URL"
@@ -290,45 +291,23 @@ class MobilePushPostgresTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.engine = create_engine(require_local_database_url(DATABASE_URL))
-        command.upgrade(Config("alembic.ini"), PUSH_REVISION)
 
     @classmethod
     def tearDownClass(cls):
         cls.engine.dispose()
 
     def setUp(self):
+        # Notifications are immutable (no DELETE), so each test gets a fresh
+        # schema, like test_mobile_notifications.
+        with self.engine.begin() as connection:
+            connection.execute(text("DROP SCHEMA IF EXISTS ntubtob CASCADE"))
+        setup_legacy_fixture()
+        config = Config("alembic.ini")
+        config.set_main_option("sqlalchemy.url", DATABASE_URL)
+        command.upgrade(config, PUSH_REVISION)
         self.box = cipher()
         self.repository = MobileRepository(self.engine)
-        self.people, self.notifications = [], []
         self.devices = [self._device("ios"), self._device("android")]
-
-    def tearDown(self):
-        with self.engine.begin() as connection:
-            for notification_id in self.notifications:
-                for statement in (
-                    "DELETE FROM ntubtob.mobile_push_attempts WHERE delivery_id IN "
-                    "(SELECT id FROM ntubtob.mobile_notification_deliveries "
-                    "WHERE notification_id=:id)",
-                    "DELETE FROM ntubtob.mobile_notification_deliveries "
-                    "WHERE notification_id=:id",
-                    "DELETE FROM ntubtob.mobile_notification_recipients "
-                    "WHERE notification_id=:id",
-                    "DELETE FROM ntubtob.mobile_notifications WHERE id=:id",
-                ):
-                    connection.execute(text(statement), {"id": notification_id})
-            for person_id in self.people:
-                for table in (
-                    "mobile_device_registrations",
-                    "mobile_sessions",
-                    "auth_identities",
-                ):
-                    connection.execute(
-                        text(f"DELETE FROM ntubtob.{table} WHERE person_id=:id"),
-                        {"id": person_id},
-                    )
-                connection.execute(
-                    text("DELETE FROM ntubtob.people WHERE id=:id"), {"id": person_id}
-                )
 
     def _device(self, platform):
         with Session(self.engine) as session, session.begin():
@@ -367,7 +346,6 @@ class MobilePushPostgresTests(unittest.TestCase):
             )
             session.add(mobile_session)
             person_id, session_id = person.id, mobile_session.id
-        self.people.append(person_id)
         token = f"fictional-fcm-token-{uuid4().hex}"
         result = self.repository.register_fcm_device(
             person_id=person_id,
@@ -381,14 +359,16 @@ class MobilePushPostgresTests(unittest.TestCase):
         return {"id": result["registration_id"], "person_id": person_id, "token": token}
 
     def _notification(self, *, visible_until=None):
+        visible_until = visible_until or NOW + timedelta(days=90)
         with Session(self.engine) as session, session.begin():
             notification = MobileNotificationRecord(
                 notification_type="officer_team_broadcast",
                 title="集合提醒",
                 body="週六八點",
                 destination_type="notification",
-                created_at=NOW,
-                visible_until=visible_until or NOW + timedelta(days=90),
+                # The schema requires exactly a 90-day visibility window.
+                created_at=visible_until - timedelta(days=90),
+                visible_until=visible_until,
             )
             session.add(notification)
             session.flush()
@@ -411,7 +391,6 @@ class MobilePushPostgresTests(unittest.TestCase):
             )
             session.add(delivery)
             session.flush()
-            self.notifications.append(notification.id)
             return delivery.id
 
     def _drain(self, outcomes):

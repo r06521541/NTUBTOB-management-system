@@ -20,7 +20,7 @@ from shared_module.mobile_api import (
     MobilePrincipal,
     TokenPair,
 )
-from sqlalchemy import Engine, and_, func, literal, or_, select, text, update
+from sqlalchemy import Engine, and_, func, insert, literal, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -1412,21 +1412,27 @@ class MobileRepository:
                 if token_owner is not None and token_owner is not registration:
                     raise Conflict("device registration is unavailable")
                 if registration is None:
-                    registration = MobileDeviceRegistrationRecord(
-                        person_id=values["person_id"],
-                        session_id=values["session_id"],
-                        installation_id_hash=values["installation_id_hash"],
-                        platform=values["platform"],
-                        provider=provider,
-                        token_hash=values["token_hash"],
-                        status="active",
-                        created_at=values["now"],
-                        updated_at=values["now"],
-                    )
+                    row = {
+                        "person_id": values["person_id"],
+                        "session_id": values["session_id"],
+                        "installation_id_hash": values["installation_id_hash"],
+                        "platform": values["platform"],
+                        "provider": provider,
+                        "token_hash": values["token_hash"],
+                        "status": "active",
+                        "created_at": values["now"],
+                        "updated_at": values["now"],
+                    }
                     if token_ciphertext is not None:
-                        # Only set on 0014+: a 0013 schema has no such column.
-                        registration.token_ciphertext = token_ciphertext
-                    session.add(registration)
+                        row["token_ciphertext"] = token_ciphertext
+                    # Explicit columns: an ORM insert would send NULL for every
+                    # unset column, and 0008-0013 schemas lack token_ciphertext.
+                    registration_id = session.scalar(
+                        insert(MobileDeviceRegistrationRecord)
+                        .values(**row)
+                        .returning(MobileDeviceRegistrationRecord.id)
+                    )
+                    return {"registration_id": registration_id, "status": "active"}
                 else:
                     registration.session_id = values["session_id"]
                     registration.platform = values["platform"]
