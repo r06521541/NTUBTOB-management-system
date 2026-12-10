@@ -1,4 +1,4 @@
-{% extends '_portal_base.html' %} {% block title %}{{ event.title }}｜NTUBTOB{% endblock %}
+{% extends '_portal_base.html' %} {% block title %}{{ event.title }}｜臺大棒球校友隊{% endblock %}
 {% block content %}
     <a class="portal-back-link" href="{{ url_for('events') }}">← 返回活動</a>
     <section class="portal-card portal-event-detail-hero{% if event.status == 'cancelled' %} portal-event-card-cancelled{% endif %}">
@@ -23,7 +23,7 @@
                   data-dashboard-reply-form
                   data-game-label="{{ event.title }}（整體活動）">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                <label><input type="checkbox" name="apply_all" value="true" /> 同時套用所有一般行程（不含 linked Game）</label>
+                <label><input type="checkbox" name="apply_all" value="true" /> 同時套用到所有一般行程（比賽要另外回覆）</label>
                 <div class="portal-reply-actions" role="group" aria-label="整體活動出席回覆">
                     {% for value,label in [('attending','參加'),('not_attending','不參加'),('maybe','可能參加')] %}
                         <button class="portal-reply-button" type="submit" name="reply" value="{{ value }}" data-reply-label="{{ label }}" disabled{% if event.attendance.own_reply == value %} aria-pressed="true"{% endif %}>{{ label }}</button>
@@ -52,7 +52,7 @@
                                   data-game-label="{{ activity.title }}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                                 <input type="hidden" name="return_event" value="{{ event.id }}" />
-                                <div class="portal-reply-actions" role="group" aria-label="linked Game 出席回覆">
+                                <div class="portal-reply-actions" role="group" aria-label="比賽出席回覆">
                                     {% for value in [1,3,4,2,5] %}<button class="portal-reply-button" type="submit" name="reply" value="{{ value }}" data-reply-label="{{ reply_text_mapping[value] }}" disabled{% if activity.game_reply and activity.game_reply.reply == value %} aria-pressed="true"{% endif %}>{{ reply_text_mapping[value] }}</button>{% endfor %}
                                 </div>
                             </form>

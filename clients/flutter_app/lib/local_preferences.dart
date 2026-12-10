@@ -133,7 +133,7 @@ class _LocalPreferencesPageState extends State<LocalPreferencesPage> {
         const ListTile(title: Text('通知')),
         const AppNoticePanel(
           title: '目前使用 App 內通知',
-          message: '目前版本尚未提供裝置推播；允許系統通知不會啟用推播。請到通知中心查看隊務消息。',
+          message: '目前還沒有手機推播，隊務消息請到「通知」查看。',
         ),
         ListTile(
             title: const Text('要求通知權限'),
@@ -255,14 +255,14 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 child: AppPageTitle(
                   eyebrow: 'MEMBER PORTAL',
                   title: '賽事與通知',
-                  subtitle: '只有登入並通過授權後才會顯示。',
+                  subtitle: '登入後就能看到球隊的賽事和通知。',
                 ),
               ),
               Padding(
                 padding: EdgeInsets.all(24),
                 child: AppNoticePanel(
-                  title: '離線仍保持誠實',
-                  message: '離線資料會明確標示為唯讀且可能不是最新。',
+                  title: '離線也能看',
+                  message: '沒有網路時也能看上次的資料，畫面會標示可能不是最新。',
                 ),
               ),
             ]),

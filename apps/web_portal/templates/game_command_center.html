@@ -1,4 +1,4 @@
-{% extends '_portal_base.html' %} {% block title %}比賽管理｜NTUBTOB{% endblock
+{% extends '_portal_base.html' %} {% block title %}比賽管理｜臺大棒球校友隊{% endblock
     %} {% block content %}
 <section class="portal-title">
     <p class="portal-eyebrow">GAME COMMAND CENTER</p>
@@ -18,7 +18,7 @@
 {% if load_error %}
     <section class="portal-card portal-empty" role="alert">
         <h2>目前無法讀取比賽資料</h2>
-        <p>請稍後重新整理；系統沒有執行任何寫入。</p>
+        <p>請稍後重新整理。</p>
     </section>
 {% elif rows %}
     <div class="portal-command-grid">
@@ -52,7 +52,7 @@
         {% else %}
             <section class="portal-card portal-empty">
                 <h2>這個範圍目前沒有比賽</h2>
-                <p>切換其他範圍；此空狀態不代表聯盟歷史完整。</p>
+                <p>可以切換其他範圍看看。</p>
             </section>
         {% endif %}
 {% endblock %}

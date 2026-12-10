@@ -72,7 +72,7 @@ class ReportParticipantUiModel {
   String get replyAnnotation => switch (reply) {
         AttendanceReply.arrivingLate => '晚到',
         AttendanceReply.leavingEarly => '早走',
-        AttendanceReply.undecided => '待確認',
+        AttendanceReply.undecided => '未定',
         _ => '',
       };
 
@@ -153,7 +153,7 @@ class AttendanceInsights {
 
   String callout({required bool offline}) {
     if (total == 0) return '尚無回覆資料，暫時無法形成名單建議。';
-    final source = offline ? '離線快取，可能過期；' : '';
+    final source = offline ? '目前離線，可能不是最新；' : '';
     final sample = isSmallSample ? '樣本很少，' : '';
     if (unanswered > 0) {
       return '$source$sample尚有 $unanswered 人未回覆，先以目前已回覆名單規劃。';
@@ -1321,7 +1321,7 @@ class _CanonicalManagementReportsPageState
                           if (!widget.online)
                             const AppStatusPanel(
                                 icon: Icons.cloud_off,
-                                title: '離線唯讀模式',
+                                title: '目前離線',
                                 message: '只顯示此帳號已載入的報表，內容可能不是最新。'),
                           if (widget.games.isEmpty)
                             const AppStatusPanel(
@@ -1391,8 +1391,8 @@ class OfficerReportPanel extends StatelessWidget {
       OfficerReportViewState.retryableError => '報表暫時無法載入，請重試',
       OfficerReportViewState.forbidden => '沒有報表讀取權限',
       OfficerReportViewState.sessionExpired => '登入已逾期，報表已關閉',
-      OfficerReportViewState.contractError => '報表資料格式異常，已停止處理',
-      OfficerReportViewState.offlineCached => '離線快取唯讀報表',
+      OfficerReportViewState.contractError => '報表讀取發生問題，請稍後再試',
+      OfficerReportViewState.offlineCached => '離線中，顯示上次的報表',
     };
     final diagnosticState =
         DebugOfficerReportProjection.fromController(controller);
@@ -1596,7 +1596,7 @@ class _ReportContentsState extends State<_ReportContents> {
                 '更新時間：${MaterialLocalizations.of(context).formatFullDate(report.generatedAt.toLocal())} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(report.generatedAt.toLocal()))}',
                 style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 12),
-            if (widget.offline) const Text('目前為離線快取，僅供讀取'),
+            if (widget.offline) const Text('目前離線，只能查看'),
             AttendanceRepliesCard(
               key: const ValueKey('attendance-insights'),
               people: [
@@ -1703,7 +1703,7 @@ class _ReportContentsState extends State<_ReportContents> {
                 Text(
                     '觀察近 ${report.historyGames} / ${report.historyLimit} 場・最低回覆率 ${report.minimumResponseRate}%'),
               const SizedBox(height: 8),
-              const Text('依回覆率由高至低排列；只計算目前可觀測的歷史賽事，不代表完整生涯出席率。'),
+              const Text('依回覆率由高到低排列，只計算系統裡有紀錄的賽事。'),
               if (unanswered.isEmpty)
                 const Padding(
                     padding: EdgeInsets.symmetric(vertical: 12),
@@ -1767,7 +1767,7 @@ class _ReportContentsState extends State<_ReportContents> {
                           if (history.isNotEmpty) ...[
                             Text('參賽回覆概況',
                                 style: Theme.of(context).textTheme.titleLarge),
-                            const Text('依已邀請且未取消的過往假賽事計算，不代表完整生涯出席率。'),
+                            const Text('只計算系統裡有紀錄、未取消的賽事。'),
                             for (final count in [5, 8, 12, 20])
                               AppSurfaceCard(
                                   child: ListTile(
@@ -1818,8 +1818,7 @@ class _ReportContentsState extends State<_ReportContents> {
                                       const SizedBox(height: 12),
                                       Text(
                                           '已回覆 ${person.observedReplies} / ${person.observedGames} 場'),
-                                      const Text(
-                                          '僅依目前報表已載入的觀察場次計算，不代表完整生涯出席率。'),
+                                      const Text('只計算這份報表裡的場次。'),
                                     ]))
                           else
                             const AppStatusPanel(
@@ -2305,7 +2304,7 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
         rowKey: (player) =>
             ValueKey('lineup-position-${position.label}-player-${player.id}'),
         annotation: (player) => _positionFor(player)?.label,
-        emptyLabel: '目前沒有可安排先發的球員。晚到與待確認球員會保留在預備名單。',
+        emptyLabel: '目前沒有可安排先發的球員。晚到與未定的球員會保留在預備名單。',
       ),
     );
     if (!mounted || selected == null) return;
@@ -2454,7 +2453,7 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
     }
     final reserves = _summaryOrdered(_draft.reserves)
         .map((player) => player.reply == AttendanceReply.undecided
-            ? '${player.displayName}${player.memberNumber == null ? '' : ' #${player.memberNumber}'}（不確定）'
+            ? '${player.displayName}${player.memberNumber == null ? '' : ' #${player.memberNumber}'}（未定）'
             : _annotatedName(player))
         .join('、');
     if (reserves.isNotEmpty) lines.add('預備球員：$reserves');
@@ -2751,11 +2750,11 @@ class _LineupPlayerPicker extends StatelessWidget {
 
 String _participantReplyLabel(AttendanceReply? reply) {
   final label = switch (reply) {
-    AttendanceReply.attending => '出席',
+    AttendanceReply.attending => '能到',
     AttendanceReply.arrivingLate => '晚到',
     AttendanceReply.leavingEarly => '早走',
-    AttendanceReply.notAttending => '不出席',
-    AttendanceReply.undecided => '待確認',
+    AttendanceReply.notAttending => '不到',
+    AttendanceReply.undecided => '未定',
     null => '狀態待確認',
   };
   return '$label${attendanceReplyEmoji(reply)}';

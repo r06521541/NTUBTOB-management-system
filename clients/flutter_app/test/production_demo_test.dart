@@ -277,7 +277,7 @@ void main() {
     ),
     (
       value: ProductionDemoEventMutationFixture.uncertain,
-      expected: '結果尚未確認，請重新整理後再判斷，請勿改送另一個選項。',
+      expected: '還不確定有沒有送出，請重新整理看看，先不要改選其他選項。',
     ),
   ]) {
     testWidgets(
@@ -426,7 +426,7 @@ void main() {
     await reveal(tester, find.byKey(const ValueKey('home-tab-schedule')));
     await tester.tap(find.byKey(const ValueKey('home-tab-schedule')));
     await tester.pumpAndSettle();
-    expect(find.text('離線唯讀賽程'), findsOneWidget);
+    expect(find.text('目前離線'), findsOneWidget);
     final gameReads = probe.gameReads;
     final attendanceReads = probe.attendanceReads;
     final replyMutations = probe.replyMutations;
@@ -832,7 +832,7 @@ void main() {
       find.byKey(const ValueKey('officer-report-offlineCached')),
       findsOneWidget,
     );
-    expect(find.text('目前為離線快取，僅供讀取'), findsOneWidget);
+    expect(find.text('目前離線，只能查看'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('lineup-lab-entry')));
     await tester.pumpAndSettle();
     expect(find.textContaining('離線唯讀來源可能過期'), findsOneWidget);

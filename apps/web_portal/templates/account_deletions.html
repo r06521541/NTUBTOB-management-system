@@ -1,4 +1,4 @@
-{% extends '_portal_base.html' %} {% block title %}帳號刪除申請｜NTUBTOB{% endblock %}
+{% extends '_portal_base.html' %} {% block title %}帳號刪除申請｜臺大棒球校友隊{% endblock %}
 {% block content %}
     <section class="portal-title">
         <p class="portal-eyebrow">ACCOUNT DELETION</p>
@@ -18,7 +18,7 @@
         {% for item in pending %}
             <article class="account-card">
                 <h2>{{ item.display_name }}</h2>
-                <p>申請時間：{{ item.requested_at.strftime('%Y-%m-%d %H:%M') }}（UTC）</p>
+                <p>申請時間：{{ item.requested_at.astimezone(local_timezone).strftime('%Y-%m-%d %H:%M') }}</p>
                 <p>登入方式：{{ item.providers|join('、') if item.providers else '無' }}</p>
                 <form method="post" action="{{ url_for('admin_execute_account_deletion') }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />

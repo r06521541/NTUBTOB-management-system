@@ -107,7 +107,7 @@
     }
 
     function replyLabel(reply) {
-        return ({3: "晚到", 4: "早走", 2: "不到", 5: "不確定"})[reply] || "";
+        return ({3: "晚到", 4: "早走", 2: "不到", 5: "未定"})[reply] || "";
     }
 
     function summaryName(id) {

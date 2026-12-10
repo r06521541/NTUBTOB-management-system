@@ -349,7 +349,7 @@ void main() {
     expect(insights.responsePercent, 50);
     expect(insights.availabilityPercent, 100);
     expect(insights.isSmallSample, isTrue);
-    expect(insights.callout(offline: true), contains('可能過期'));
+    expect(insights.callout(offline: true), contains('可能不是最新'));
     expect(insights.callout(offline: false), contains('樣本很少'));
   });
 
@@ -1668,8 +1668,8 @@ void main() {
     final panel = find.byKey(
       const ValueKey('officer-report-offlineCached'),
     );
-    expect(tester.getSemantics(panel).label, contains('離線快取唯讀報表'));
-    expect(find.text('目前為離線快取，僅供讀取'), findsOneWidget);
+    expect(tester.getSemantics(panel).label, contains('離線中，顯示上次的報表'));
+    expect(find.text('目前離線，只能查看'), findsOneWidget);
     expect(controller.mutationsEnabled, isFalse);
   });
 
@@ -1847,7 +1847,7 @@ void main() {
       OfficerReportViewState.retryableError: '請重試',
       OfficerReportViewState.forbidden: '沒有報表讀取權限',
       OfficerReportViewState.sessionExpired: '登入已逾期',
-      OfficerReportViewState.contractError: '資料格式異常',
+      OfficerReportViewState.contractError: '報表讀取發生問題',
     }.entries) {
       controller.state = entry.key;
       await tester.pumpWidget(

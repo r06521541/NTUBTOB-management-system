@@ -32,9 +32,9 @@ class EventManagementWebContractTests(unittest.TestCase):
             ROOT / "apps/web_portal/templates/event_management_edit.html"
         ).read_text(encoding="utf-8")
 
-        self.assertIn("發布時固定邀請快照", edit)
+        self.assertIn("發布時固定邀請名單", edit)
         self.assertIn("不會發送通知", edit)
-        self.assertIn("快照已發布", edit)
+        self.assertIn("邀請名單已固定", edit)
         self.assertIn("資格池預覽", edit)
         self.assertIn("candidate.display_name", edit)
         self.assertIn("candidate.person_id", edit)

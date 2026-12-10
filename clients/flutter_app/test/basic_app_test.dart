@@ -755,7 +755,7 @@ void main() {
     await tester.pump();
 
     expect(find.byType(NotificationCenter), findsOneWidget);
-    expect(find.text('找不到可查看的賽事，仍停留在通知中心。'), findsOneWidget);
+    expect(find.text('找不到這場賽事。'), findsOneWidget);
     expect(transport.calls, isEmpty);
     expect(client.detailReads, 0);
   });
@@ -801,7 +801,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(CachedGameDetailPage), findsOneWidget);
-    expect(find.text('離線快取賽事，僅供查看。'), findsOneWidget);
+    expect(find.text('目前離線，顯示上次的賽事。'), findsOneWidget);
     expect(transport.calls, isEmpty);
     expect(client.readMutations, 0);
   });
@@ -1271,7 +1271,7 @@ void main() {
     final semantics = tester.getSemantics(
       find.byKey(const ValueKey('account-data-provenance')),
     );
-    expect(semantics.label, contains('伺服器同步資料'));
+    expect(semantics.label, contains('資料已是最新'));
     final renderedText = tester
         .widgetList<Text>(
           find.descendant(
@@ -1381,9 +1381,8 @@ void main() {
     final semantics = tester.getSemantics(
       find.byKey(const ValueKey('account-data-provenance')),
     );
-    expect(semantics.label, contains('離線快取'));
-    expect(semantics.label, contains('唯讀'));
-    expect(semantics.label, contains('非權威'));
+    expect(semantics.label, contains('目前離線'));
+    expect(semantics.label, contains('只能查看'));
     expect(find.byTooltip('重新整理賽事'), findsNothing);
     expect(find.text('出席報表'), findsNothing);
     expect((api.session.api as QueueTransport).calls, isEmpty);
@@ -1413,7 +1412,7 @@ void main() {
       final semantics = tester.getSemantics(
         find.byKey(const ValueKey('account-data-provenance')),
       );
-      expect(semantics.label, contains('資料來源未確認，請勿視為權威'));
+      expect(semantics.label, contains('資料可能不是最新'));
       expect(semantics.label, isNot(contains('fresh_server')));
       expect(semantics.label, isNot(contains('offline_cache')));
       expect(transport.calls, isEmpty);
@@ -1801,7 +1800,7 @@ void main() {
     await tester.tap(confirm);
     await tester.pumpAndSettle();
     expect(fake.confirms, hasLength(1));
-    expect(find.text('通知已保存；外部推播結果不影響 App 內通知紀錄'), findsOneWidget);
+    expect(find.text('通知已發布'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('publishing-preview')));
     await tester.pumpAndSettle();
@@ -1893,7 +1892,7 @@ void main() {
     );
     final offline = find.byKey(const ValueKey('offline-read-only'));
     expect(offline, findsOneWidget);
-    expect(tester.getSemantics(offline).label, contains('離線唯讀'));
+    expect(tester.getSemantics(offline).label, contains('目前離線'));
     expect(
       tester
           .widget<IconButton>(find.byKey(const ValueKey('games-refresh')))
@@ -3080,7 +3079,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('請使用 LINE 安全登入'), findsNothing);
+    expect(find.text('請使用 LINE 登入'), findsNothing);
     expect(
       find.byKey(const ValueKey('debug-cache-session-projection')),
       findsNothing,
@@ -3381,11 +3380,11 @@ void main() {
 
   for (final entry in <String?, String>{
     null: '尚未回覆❓',
-    'undecided': '未決定🤔',
-    'attending': '出席⭕',
-    'not_attending': '不出席❌',
+    'undecided': '未定🤔',
+    'attending': '能到⭕',
+    'not_attending': '不到❌',
     'arriving_late': '晚到😅',
-    'leaving_early': '早退👋',
+    'leaving_early': '早走👋',
   }.entries) {
     testWidgets('next game displays Chinese status for ${entry.key}',
         (tester) async {
@@ -3446,23 +3445,23 @@ void main() {
     ));
     await tester.pumpAndSettle();
     final status = find.byKey(const ValueKey('game-own-reply-status'));
-    expect(tester.widget<AppStatusBadge>(status).label, '未決定🤔');
+    expect(tester.widget<AppStatusBadge>(status).label, '未定🤔');
     expect(find.textContaining('fresh_server_get'), findsNothing);
     expect(find.textContaining('undecided'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('reply-attending')));
     await tester.pump();
-    expect(tester.widget<AppStatusBadge>(status).label, '未決定🤔');
+    expect(tester.widget<AppStatusBadge>(status).label, '未定🤔');
     await tester.pumpAndSettle();
-    expect(find.text('這次選擇：出席⭕'), findsOneWidget);
+    expect(find.text('這次選擇：能到⭕'), findsOneWidget);
     expect(transport.calls.where((call) => call.$1 == 'PUT'), isEmpty);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
-    expect(tester.widget<AppStatusBadge>(status).label, '未決定🤔');
+    expect(tester.widget<AppStatusBadge>(status).label, '未定🤔');
     await tester.tap(find.byKey(const ValueKey('reply-attending')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('確認回覆'));
     await tester.pumpAndSettle();
-    expect(tester.widget<AppStatusBadge>(status).label, '出席⭕');
+    expect(tester.widget<AppStatusBadge>(status).label, '能到⭕');
     expect(find.byKey(const ValueKey('game-reply-draft')), findsNothing);
     expect(transport.calls.where((call) => call.$1 == 'PUT'), hasLength(1));
     expect(tester.takeException(), isNull);

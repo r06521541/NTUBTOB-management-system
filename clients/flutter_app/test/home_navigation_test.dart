@@ -41,7 +41,7 @@ void main() {
             matching: find.textContaining('已載入')),
         findsNothing);
     expect(find.byType(NextAuthorizedGameCard).hitTestable(), findsOneWidget);
-    expect(find.text('未決定🤔'), findsOneWidget);
+    expect(find.text('未定🤔'), findsOneWidget);
     expect(find.textContaining('11月7日'), findsOneWidget);
     expect(find.textContaining('undecided'), findsNothing);
     expect(find.textContaining('Friday'), findsNothing);
@@ -64,7 +64,7 @@ void main() {
     expect(tester.getTopLeft(first).dy, lessThan(tester.getTopLeft(second).dy));
     expect(find.descendant(of: first, matching: find.text('尚未回覆❓')),
         findsOneWidget);
-    expect(find.descendant(of: second, matching: find.text('不出席❌')),
+    expect(find.descendant(of: second, matching: find.text('不到❌')),
         findsOneWidget);
     expect(find.text('示意猛虎隊 vs 虛構校友隊'), findsOneWidget);
     for (final entry in [(first, 'game_903'), (second, 'game_904')]) {
@@ -117,7 +117,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSemantics(count).label, '已確認 1 場待回覆');
     expect(status(first, '尚未回覆❓'), findsOneWidget);
-    expect(status(second, '出席⭕'), findsOneWidget);
+    expect(status(second, '能到⭕'), findsOneWidget);
     expect(tester.widget(reply), isA<TextButton>());
     expect(find.descendant(of: reply, matching: find.text('變更回覆')),
         findsOneWidget);
@@ -153,7 +153,7 @@ void main() {
     await tester.tap(find.text('確認回覆'));
     await tester.pumpAndSettle();
     expect(
-        find.descendant(of: game, matching: find.text('出席⭕')), findsOneWidget);
+        find.descendant(of: game, matching: find.text('能到⭕')), findsOneWidget);
     await tester.scrollUntilVisible(count, -300);
     await tester.pumpAndSettle();
     expect(tester.getSemantics(count).label, '已確認 0 場待回覆');

@@ -626,7 +626,7 @@ void main() {
       ),
     );
     expect(find.textContaining('未讀 1 則'), findsOneWidget);
-    expect(find.textContaining('離線模式'), findsOneWidget);
+    expect(find.textContaining('目前離線'), findsOneWidget);
     expect(find.text('場地異動'), findsOneWidget);
     expect(
       tester

@@ -1,4 +1,4 @@
-{% extends '_portal_base.html' %} {% block title %}{{ game.get_formatted_short_date() }} {{ game.home_team }} vs {{ game.away_team }}｜NTUBTOB{%
+{% extends '_portal_base.html' %} {% block title %}{{ game.get_formatted_short_date() }} {{ game.home_team }} vs {{ game.away_team }}｜臺大棒球校友隊{%
     endblock %} {% block content %}
     {% set match_status = game.get_status_label() %}
     {% set status_class = 'portal-badge-pending' if match_status == '即將開打' else 'portal-badge-tentative' if match_status == '進行中' else 'portal-badge-declined' %}
@@ -62,7 +62,7 @@
 {% else %}
     <section class="portal-card portal-empty" role="alert">
         <h2>出席資料暫時無法讀取</h2>
-        <p>比賽摘要仍可查看，系統沒有執行任何寫入。</p>
+        <p>比賽摘要仍可查看。</p>
     </section>
 {% endif %}
 {% endblock %}

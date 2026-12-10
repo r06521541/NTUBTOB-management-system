@@ -346,7 +346,7 @@ void main() {
     await tester.tap(find.text('Google 登入'));
     await tester.pumpAndSettle();
     expect(find.text('連線暫時失敗，請稍後重試'), findsOneWidget);
-    expect(find.text('資料格式異常，已停止處理'), findsNothing);
+    expect(find.text('資料讀取發生問題，請稍後再試'), findsNothing);
     expect(
         find.text('required database revision is unavailable'), findsNothing);
     expect(find.text('fictional-request'), findsNothing);

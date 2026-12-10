@@ -1,4 +1,4 @@
-{% extends '_portal_base.html' %} {% block title %}比賽洞察｜NTUBTOB{% endblock
+{% extends '_portal_base.html' %} {% block title %}比賽洞察｜臺大棒球校友隊{% endblock
     %} {% block content %}
 <section class="portal-title">
     <p class="portal-eyebrow">ATTENDANCE INSIGHTS</p>
@@ -9,8 +9,7 @@
 </nav>
 <section>
     <p>
-        只呈現既有 Game 與目前有效資格／回覆 read
-        model，不推算勝率、能力或歷史邀請率。
+        整理目前系統裡的比賽與出席回覆。
     </p>
 </section>
 <section class="portal-insight-grid">
@@ -33,16 +32,16 @@
         {% if insight.recorded %}
             <section class="portal-card portal-roster-card">
                 <h2>最近比賽的已記錄回覆量</h2>
-                <p class="portal-muted">這是目前資料列分類，不是歷史邀請回覆率。</p>
+                <p class="portal-muted">依目前的回覆紀錄分類。</p>
                 <div class="portal-insight-list">
                     {% for item in insight.recorded %}<a href="{{ url_for('game_command_detail', game_id=item.game.id, name_style=name_style) }}"><span>{{ item.game.get_formatted_date() }} · {{ item.game.get_opponent()
-                    }}</span><strong>{{ item.recorded_replies }} 筆</strong><small>team_player 未解析 {{ item.team_player_unresolved }}</small></a>{% endfor %}
+                    }}</span><strong>{{ item.recorded_replies }} 筆</strong><small>身分未確認 {{ item.team_player_unresolved }}</small></a>{% endfor %}
                         </div>
                         </section>
                     {% else %}
                         <section class="portal-card portal-empty">
                             <h2>沒有可呈現的已記錄回覆</h2>
-                            <p>目前資料不足，不會產生推估值。</p>
+                            <p>資料還不夠多，暫時無法統計。</p>
                         </section>
                     {% endif %}
     {% endblock %}

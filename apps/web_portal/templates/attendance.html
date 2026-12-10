@@ -1,4 +1,4 @@
-{% extends '_portal_base.html' %} {% block title %}出席｜NTUBTOB{% endblock %}
+{% extends '_portal_base.html' %} {% block title %}出席｜臺大棒球校友隊{% endblock %}
 {% block content %}
     <section class="portal-title">
         <p class="portal-eyebrow">ATTENDANCE</p>
@@ -16,7 +16,7 @@
     {% if load_error %}
         <section class="portal-card portal-empty" role="alert">
             <h2>部分出席資料暫時無法讀取</h2>
-            <p>請稍後重新整理；此頁沒有執行任何寫入。</p>
+            <p>請稍後重新整理。</p>
         </section>
     {% endif %}
     {% if games_with_attendance %}

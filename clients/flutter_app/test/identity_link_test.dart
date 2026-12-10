@@ -339,7 +339,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('identity-link-expiry-guidance')),
         findsOneWidget);
-    expect(find.textContaining('最長有效 5 分鐘'), findsOneWidget);
+    expect(find.textContaining('5 分鐘內完成'), findsOneWidget);
   });
 
   testWidgets('expired candidate stops before a second provider call',
@@ -747,7 +747,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('identity-link-proof-line')));
     await tester.pump();
     expect(credentials.calls, 2);
-    expect(find.text('確認追認並登入'), findsOneWidget);
+    expect(find.text('確認並登入'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('identity-link-confirm')));
     await tester.pump();
     expect(api.calls.where((path) => path.endsWith('/confirm')).length, 1);

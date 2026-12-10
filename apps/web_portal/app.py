@@ -2831,6 +2831,7 @@ def admin_account_deletions():
     return render_template(
         "account_deletions.html",
         pending=repository.account_deletion_executor().list_pending(),
+        local_timezone=local_timezone,
         csrf_token=get_or_create_csrf_token(),
         maintenance_enabled=is_identity_maintenance_enabled(
             demo_mode=DEMO_MODE_ENABLED
