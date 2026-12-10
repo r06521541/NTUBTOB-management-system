@@ -10,6 +10,7 @@ from sqlalchemy import create_engine, text
 
 from tools import mobile_staging_head_upgrade as upgrade
 from tools.mobile_staging_contract import DatabaseIdentity, StagingContractError
+from tools.setup_portal_data_legacy import LEGACY_FIXTURE_SQL
 
 DATABASE_URL = os.environ.get("PORTAL_DATA_TEST_DATABASE_URL")
 FAKE_URL = "postgresql://fake:fake@127.0.0.1:5432/fake_staging"
@@ -92,9 +93,11 @@ class HeadUpgradeIntegrationTest(unittest.TestCase):
             connection.execute(text("DROP SCHEMA IF EXISTS ntubtob CASCADE"))
 
     def tearDown(self):
-        # Leave the shared CI database where the suite starts: a fresh head.
+        # Leave the shared CI database where the suite starts: the legacy
+        # fixture upgraded to head (same steps as the CI job).
         with self.engine.begin() as connection:
             connection.execute(text("DROP SCHEMA IF EXISTS ntubtob CASCADE"))
+            connection.execute(text(LEGACY_FIXTURE_SQL))
         command.upgrade(Config("alembic.ini"), "head")
 
     def _people_count(self):
