@@ -902,6 +902,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
                           platform:
                               nativePlatformName(Theme.of(context).platform),
                           deletionClient: _deletionClientFor(),
+                          onLogout: _logout,
                         )
                       : AuthStatePanel(
                           state: state,
@@ -915,16 +916,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
                         ),
                 ),
                 floatingActionButton: state == AuthViewState.authenticated
-                    ? FloatingActionButton(
-                        onPressed: canStartLogout(
-                          state,
-                          basicLoadInProgress: _basicLoadInProgress,
-                        )
-                            ? _logout
-                            : null,
-                        tooltip: '登出',
-                        child: const Icon(Icons.logout),
-                      )
+                    ? null
                     : LoginActionButton(
                         state: state,
                         onLogin: _login == null ? null : _signIn,
@@ -1216,6 +1208,7 @@ class BasicGamesView extends StatefulWidget {
     this.diagnosticEnabled = true,
     this.deletionClient,
     this.memberActionClock,
+    this.onLogout,
   });
   final BasicApi api;
   final Person person;
@@ -1234,6 +1227,7 @@ class BasicGamesView extends StatefulWidget {
   final String? platform;
   final AccountDeletionPort? deletionClient;
   final DateTime Function()? memberActionClock;
+  final Future<void> Function()? onLogout;
 
   /// Test injection can disable the diagnostic, but cannot enable it in a
   /// release build because rendering is always additionally gated by
@@ -1388,6 +1382,17 @@ class _BasicGamesViewState extends State<BasicGamesView> {
           ),
         ),
       ),
+      if (widget.online && widget.onLogout != null)
+        AppSurfaceCard(
+          child: ListTile(
+            key: const ValueKey('logout-entry'),
+            leading: Icon(Icons.logout, color: context.appTokens.danger),
+            title:
+                Text('登出', style: TextStyle(color: context.appTokens.danger)),
+            subtitle: const Text('登出這台裝置，不會刪除帳號或伺服器資料'),
+            onTap: widget.onLogout,
+          ),
+        ),
       if (DebugPrincipalProjection.shouldRender(
         debugBuild: kDebugMode,
         diagnosticEnabled: widget.diagnosticEnabled,

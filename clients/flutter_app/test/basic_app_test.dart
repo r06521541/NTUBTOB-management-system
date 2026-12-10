@@ -1327,6 +1327,39 @@ void main() {
   });
 
   for (final online in [true, false]) {
+    testWidgets('logout lives in the account tab only while online=$online',
+        (tester) async {
+      final api = await apiFor(QueueTransport(), MemoryStore());
+      var logoutCalls = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BasicGamesView(
+            api: api,
+            person: const Person('person-id', '名稱', ['games:read']),
+            games: const [],
+            online: online,
+            lastSyncedAt: DateTime.utc(2026, 8, 20),
+            onLogout: () async => logoutCalls++,
+          ),
+        ),
+      );
+
+      expect(find.byType(FloatingActionButton), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('home-tab-account')));
+      await tester.pumpAndSettle();
+      final entry = find.byKey(const ValueKey('logout-entry'));
+      if (!online) {
+        expect(entry, findsNothing);
+        return;
+      }
+      await tester.scrollUntilVisible(entry, 200);
+      await tester.tap(entry);
+      await tester.pump();
+      expect(logoutCalls, 1);
+    });
+  }
+
+  for (final online in [true, false]) {
     testWidgets(
         'support and app information is reachable without transport, online=$online',
         (
