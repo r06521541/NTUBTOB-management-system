@@ -69,10 +69,22 @@ void main() {
         findsOneWidget);
     expect(
         find.descendant(of: day, matching: find.text('雙重賽')), findsOneWidget);
-    expect(
-        find.descendant(of: day, matching: find.text('13:30')), findsOneWidget);
-    expect(
-        find.descendant(of: day, matching: find.text('16:00')), findsOneWidget);
+    String clock(int hour, int minute) {
+      final local = DateTime.utc(2026, 12, 5, hour, minute).toLocal();
+      return '${local.hour.toString().padLeft(2, '0')}:'
+          '${local.minute.toString().padLeft(2, '0')}';
+    }
+
+    for (final (game, start) in [
+      (first, DateTime.utc(2026, 12, 5, 5, 30)),
+      (second, DateTime.utc(2026, 12, 5, 8)),
+    ]) {
+      expect(find.descendant(of: day, matching: game), findsOneWidget);
+      expect(
+          find.descendant(
+              of: game, matching: find.text(clock(start.hour, start.minute))),
+          findsOneWidget);
+    }
     expect(tester.getTopLeft(first).dy, lessThan(tester.getTopLeft(second).dy));
     expect(find.descendant(of: first, matching: find.text('尚未回覆❓')),
         findsOneWidget);
