@@ -1,4 +1,4 @@
-{% extends '_portal_base.html' %}{% block title %}單場出席報告｜NTUBTOB{% endblock %}{% block content %}
+{% extends '_portal_base.html' %}{% block title %}單場出席報告｜臺大棒球校友隊{% endblock %}{% block content %}
 <a class="portal-back-link" href="{{ url_for('game_command_detail', game_id=report.game_id) }}">← 返回賽事</a>
 <section class="portal-title"><p class="portal-eyebrow">ATTENDANCE REPORT</p><h1>{{ report.home_team }} vs {{ report.away_team }}</h1><p>{{ report.start_datetime.strftime('%Y/%m/%d %H:%M') }} · 目前回覆與待追蹤洞察</p></section>
 <div class="portal-attendance-report-grid">

@@ -3381,11 +3381,11 @@ void main() {
 
   for (final entry in <String?, String>{
     null: '尚未回覆❓',
-    'undecided': '未決定🤔',
-    'attending': '出席⭕',
-    'not_attending': '不出席❌',
+    'undecided': '未定🤔',
+    'attending': '能到⭕',
+    'not_attending': '不到❌',
     'arriving_late': '晚到😅',
-    'leaving_early': '早退👋',
+    'leaving_early': '早走👋',
   }.entries) {
     testWidgets('next game displays Chinese status for ${entry.key}',
         (tester) async {
@@ -3446,23 +3446,23 @@ void main() {
     ));
     await tester.pumpAndSettle();
     final status = find.byKey(const ValueKey('game-own-reply-status'));
-    expect(tester.widget<AppStatusBadge>(status).label, '未決定🤔');
+    expect(tester.widget<AppStatusBadge>(status).label, '未定🤔');
     expect(find.textContaining('fresh_server_get'), findsNothing);
     expect(find.textContaining('undecided'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('reply-attending')));
     await tester.pump();
-    expect(tester.widget<AppStatusBadge>(status).label, '未決定🤔');
+    expect(tester.widget<AppStatusBadge>(status).label, '未定🤔');
     await tester.pumpAndSettle();
-    expect(find.text('這次選擇：出席⭕'), findsOneWidget);
+    expect(find.text('這次選擇：能到⭕'), findsOneWidget);
     expect(transport.calls.where((call) => call.$1 == 'PUT'), isEmpty);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
-    expect(tester.widget<AppStatusBadge>(status).label, '未決定🤔');
+    expect(tester.widget<AppStatusBadge>(status).label, '未定🤔');
     await tester.tap(find.byKey(const ValueKey('reply-attending')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('確認回覆'));
     await tester.pumpAndSettle();
-    expect(tester.widget<AppStatusBadge>(status).label, '出席⭕');
+    expect(tester.widget<AppStatusBadge>(status).label, '能到⭕');
     expect(find.byKey(const ValueKey('game-reply-draft')), findsNothing);
     expect(transport.calls.where((call) => call.$1 == 'PUT'), hasLength(1));
     expect(tester.takeException(), isNull);

@@ -83,7 +83,9 @@ class AccountDeletionAdminRoutesTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
         self.assertIn("Fictional Applicant", body)
-        self.assertIn("2035-01-02 03:04", body)
+        # 03:04 UTC is shown in Taipei time.
+        self.assertIn("2035-01-02 11:04", body)
+        self.assertNotIn("UTC", body)
         self.assertIn("apple、line", body)
         self.assertIn(f'value="{REQUEST_ID}"', body)
         self.assertIn('name="confirm" value="yes" required', body)

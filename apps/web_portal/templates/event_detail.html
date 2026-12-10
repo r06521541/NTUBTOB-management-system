@@ -1,4 +1,4 @@
-{% extends '_portal_base.html' %} {% block title %}{{ event.title }}｜NTUBTOB{% endblock %}
+{% extends '_portal_base.html' %} {% block title %}{{ event.title }}｜臺大棒球校友隊{% endblock %}
 {% block content %}
     <a class="portal-back-link" href="{{ url_for('events') }}">← 返回活動</a>
     <section class="portal-card portal-event-detail-hero{% if event.status == 'cancelled' %} portal-event-card-cancelled{% endif %}">

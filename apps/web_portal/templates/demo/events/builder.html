@@ -1,5 +1,5 @@
 {% extends 'demo/base.html' %}
-{% block title %}編輯 {{ event.title }}｜NTUBTOB{% endblock %}
+{% block title %}編輯 {{ event.title }}｜臺大棒球校友隊{% endblock %}
 {% block content %}<a class="back-link" href="{{ url_for('demo_events.officer_events') }}">← 返回活動管理</a><section class="builder-heading"><div><span class="eyebrow">{{ event.status }} · EVENT BUILDER</span><h1>{{ event.title }}</h1></div><div class="builder-status">{% for value,label in [('draft','轉為草稿'),('published','發布 Demo'),('cancelled','取消 Demo')] %}<form method="post"
       action="{{ url_for('demo_events.update_status', event_id=event.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button name="status"
         value="{{ value }}"

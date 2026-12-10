@@ -5362,11 +5362,11 @@ Widget _attendanceReplyOptions({
 
 String _replyLabel(AttendanceReply? reply) {
   final label = switch (reply) {
-    AttendanceReply.attending => '出席',
-    AttendanceReply.notAttending => '不出席',
+    AttendanceReply.attending => '能到',
+    AttendanceReply.notAttending => '不到',
     AttendanceReply.arrivingLate => '晚到',
-    AttendanceReply.leavingEarly => '早退',
-    AttendanceReply.undecided => '未決定',
+    AttendanceReply.leavingEarly => '早走',
+    AttendanceReply.undecided => '未定',
     null => '尚未回覆',
   };
   return '$label${attendanceReplyEmoji(reply)}';

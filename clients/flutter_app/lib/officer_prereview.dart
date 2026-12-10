@@ -72,7 +72,7 @@ class ReportParticipantUiModel {
   String get replyAnnotation => switch (reply) {
         AttendanceReply.arrivingLate => '晚到',
         AttendanceReply.leavingEarly => '早走',
-        AttendanceReply.undecided => '待確認',
+        AttendanceReply.undecided => '未定',
         _ => '',
       };
 
@@ -1767,7 +1767,7 @@ class _ReportContentsState extends State<_ReportContents> {
                           if (history.isNotEmpty) ...[
                             Text('參賽回覆概況',
                                 style: Theme.of(context).textTheme.titleLarge),
-                            const Text('依已邀請且未取消的過往假賽事計算，不代表完整生涯出席率。'),
+                            const Text('依已邀請且未取消的過往賽事計算，不代表完整生涯出席率。'),
                             for (final count in [5, 8, 12, 20])
                               AppSurfaceCard(
                                   child: ListTile(
@@ -2305,7 +2305,7 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
         rowKey: (player) =>
             ValueKey('lineup-position-${position.label}-player-${player.id}'),
         annotation: (player) => _positionFor(player)?.label,
-        emptyLabel: '目前沒有可安排先發的球員。晚到與待確認球員會保留在預備名單。',
+        emptyLabel: '目前沒有可安排先發的球員。晚到與未定的球員會保留在預備名單。',
       ),
     );
     if (!mounted || selected == null) return;
@@ -2454,7 +2454,7 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
     }
     final reserves = _summaryOrdered(_draft.reserves)
         .map((player) => player.reply == AttendanceReply.undecided
-            ? '${player.displayName}${player.memberNumber == null ? '' : ' #${player.memberNumber}'}（不確定）'
+            ? '${player.displayName}${player.memberNumber == null ? '' : ' #${player.memberNumber}'}（未定）'
             : _annotatedName(player))
         .join('、');
     if (reserves.isNotEmpty) lines.add('預備球員：$reserves');
@@ -2751,11 +2751,11 @@ class _LineupPlayerPicker extends StatelessWidget {
 
 String _participantReplyLabel(AttendanceReply? reply) {
   final label = switch (reply) {
-    AttendanceReply.attending => '出席',
+    AttendanceReply.attending => '能到',
     AttendanceReply.arrivingLate => '晚到',
     AttendanceReply.leavingEarly => '早走',
-    AttendanceReply.notAttending => '不出席',
-    AttendanceReply.undecided => '待確認',
+    AttendanceReply.notAttending => '不到',
+    AttendanceReply.undecided => '未定',
     null => '狀態待確認',
   };
   return '$label${attendanceReplyEmoji(reply)}';
