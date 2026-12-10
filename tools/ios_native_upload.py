@@ -23,6 +23,20 @@ MAX_CREDENTIAL = 48000
 MAX_IPA = 512 * 1024 * 1024
 ROOT = "ntubtob-native-upload"
 SIDEFILE_ROOTS = {"logs": "Library/Logs", "caches": "Library/Caches"}
+# Fixed public top-level names Apple upload tooling is expected to create/update
+# outside the private HOME (Transporter/ContentDelivery resolve the account home).
+# Only these constants may be printed; every other name stays private and STOPs.
+KNOWN_APPLE_SIDEFILES = {
+    "logs": frozenset({"ContentDelivery", "com.apple.amp.itmstransporter", "altool"}),
+    "caches": frozenset(
+        {
+            "com.apple.amp.itmstransporter",
+            "com.apple.altool",
+            "com.apple.dt.altool",
+            "com.apple.ContentDeliveryServices",
+        }
+    ),
+}
 MAX_METADATA = 2000
 OPTIONS = {
     "upload_app": "--upload-app",
@@ -399,6 +413,16 @@ def sidefile_delta(before, after):
         changed = comparable and (
             left["state"] != right["state"] or left["entries"] != right["entries"]
         )
+        touched = (
+            {
+                key
+                for key, value in right["entries"].items()
+                if left["entries"].get(key) != value
+            }
+            if comparable
+            else None
+        )
+        known = KNOWN_APPLE_SIDEFILES[alias]
         roots[alias] = {
             "status": (
                 ("CHANGED" if changed else "UNCHANGED") if comparable else "INCOMPLETE"
@@ -425,6 +449,10 @@ def sidefile_delta(before, after):
                 if comparable
                 else None
             ),
+            # Public fixed constants only; unknown names are counted, never named.
+            "known_apple_changed": (sorted(touched & known) if comparable else None),
+            "unknown_changed": len(touched - known) if comparable else None,
+            "state_changed": (left["state"] != right["state"]) if comparable else None,
         }
     statuses = {item["status"] for item in roots.values()}
     status = (
@@ -432,10 +460,22 @@ def sidefile_delta(before, after):
         if "INCOMPLETE" in statuses
         else "CHANGED" if "CHANGED" in statuses else "UNCHANGED"
     )
+    # Additions/updates of fixed Apple tool names only: no removal, no unknown
+    # name, no root appearing/disappearing. Anything else keeps STOP.
+    known_only = status == "CHANGED" and all(
+        item["removed"] == 0
+        and item["unknown_changed"] == 0
+        and item["state_changed"] is False
+        for item in roots.values()
+    )
     return {
         "scope": "TOP_LEVEL_METADATA_ONLY",
         "status": status,
-        "runtime_audit_verdict": "PASS" if status == "UNCHANGED" else "STOP",
+        "runtime_audit_verdict": (
+            "PASS"
+            if status == "UNCHANGED"
+            else "WARN_KNOWN_APPLE_TOOL" if known_only else "STOP"
+        ),
         "roots": roots,
         "cause_verified": False,
         "content_inspected": False,
@@ -531,7 +571,7 @@ def execute(temp, home, bound, raw, *, run=signing.command, make_reader=None):
     from tools import ios_testflight_inputs as inputs
 
     effect = {"started": False, "observed_exit": None, "process_stopped": True}
-    failure, errors, reader = None, [], None
+    failure, errors, warnings, reader = None, [], [], None
     root, before, owned = None, None, False
     after = None
     current_attempt = False
@@ -616,11 +656,19 @@ def execute(temp, home, bound, raw, *, run=signing.command, make_reader=None):
             try:
                 after = native_metadata(home)
                 _require_capture(after)
-                require(
-                    sidefile_delta(before, after)["status"] == "UNCHANGED",
-                    "native_sidefiles",
-                    "EXTERNAL_METADATA_CHANGED",
-                )
+                verdict = sidefile_delta(before, after)["runtime_audit_verdict"]
+                if verdict == "WARN_KNOWN_APPLE_TOOL":
+                    warnings.append(
+                        Failure(
+                            "native_sidefiles", "KNOWN_APPLE_TOOL_METADATA_CHANGED"
+                        ).public()
+                    )
+                else:
+                    require(
+                        verdict == "PASS",
+                        "native_sidefiles",
+                        "EXTERNAL_METADATA_CHANGED",
+                    )
             except Failure as error:
                 errors.append(error.public())
             except Exception:
@@ -637,14 +685,16 @@ def execute(temp, home, bound, raw, *, run=signing.command, make_reader=None):
                 errors.append(error.public())
             except Exception:
                 errors.append(Failure("upload_cleanup", "CLEANUP_IO_FAILED").public())
+    completed = effect["observed_exit"] == 0 and failure is None and not errors
     return {
         "classification": (
-            "CLI_COMPLETED"
-            if effect["observed_exit"] == 0 and failure is None and not errors
+            ("CLI_COMPLETED_WITH_SIDEFILE_WARNING" if warnings else "CLI_COMPLETED")
+            if completed
             else "STOP"
         ),
         "failure": failure,
         "cleanup_failures": errors,
+        "warnings": warnings,
         "sidefile_audit": sidefile_delta(before, after),
         "upload_attempted": effect["started"],
         "observed_exit": effect["observed_exit"],
