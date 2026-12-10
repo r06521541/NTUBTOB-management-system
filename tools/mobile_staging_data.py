@@ -20,17 +20,17 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 try:
+    from .mobile_staging_broker_rollout import (
+        BrokerRolloutError,
+        _assert_path_chain_no_reparse,
+        _same_file_identity,
+    )
     from .mobile_staging_contract import (
         FORWARD_REVISIONS,
         REVISION,
         StagingContractError,
         load_approval,
         validate_database_identity,
-    )
-    from .mobile_staging_broker_rollout import (
-        BrokerRolloutError,
-        _assert_path_chain_no_reparse,
-        _same_file_identity,
     )
     from .mobile_staging_seed import (
         ANCHOR,
@@ -43,17 +43,17 @@ try:
     )
     from .setup_portal_data_legacy import LEGACY_FIXTURE_SQL
 except ImportError:  # pragma: no cover
+    from mobile_staging_broker_rollout import (
+        BrokerRolloutError,
+        _assert_path_chain_no_reparse,
+        _same_file_identity,
+    )
     from mobile_staging_contract import (
         FORWARD_REVISIONS,
         REVISION,
         StagingContractError,
         load_approval,
         validate_database_identity,
-    )
-    from mobile_staging_broker_rollout import (
-        BrokerRolloutError,
-        _assert_path_chain_no_reparse,
-        _same_file_identity,
     )
     from mobile_staging_seed import (
         ANCHOR,
@@ -329,6 +329,20 @@ def _legacy_fixture_audit(connection) -> bool:
     }
 
 
+def _google_link_after_state_is_valid(after_state) -> bool:
+    """LINE-to-Google link audit: recovery after losing LINE, or adding Google
+    as a second sign-in while signed in with LINE. Both are product outcomes."""
+    return after_state in (
+        {
+            "status": "linked",
+            "source_provider": "line",
+            "target_provider": "google",
+            "outcome": outcome,
+        }
+        for outcome in ("recovery_link", "self_link")
+    )
+
+
 def _google_recovery_fingerprint(connection) -> tuple:
     """Accept only one complete Google recovery graph for the fictional tester."""
     canonical_identities = list(
@@ -437,13 +451,7 @@ def _google_recovery_fingerprint(connection) -> tuple:
         or linked["target_person_id"] != OFFICER_PERSON_ID
         or linked["auth_identity_id"] != identity["id"]
         or linked["before_state"] != {"status": "pending"}
-        or linked["after_state"]
-        != {
-            "status": "linked",
-            "source_provider": "line",
-            "target_provider": "google",
-            "outcome": "recovery_link",
-        }
+        or not _google_link_after_state_is_valid(linked["after_state"])
         or linked["reason"] != "Self-service cross-provider identity link"
         or not isinstance(linked_request, str)
         or re.fullmatch(r"identity-self-link-[0-9a-f]{40}", linked_request) is None
