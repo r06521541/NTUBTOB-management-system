@@ -33,6 +33,9 @@ from shared_lib.shared_module.portal_data.models import (
     MobileSessionRecord,
     PersonRecord,
 )
+from tests.portal_data._mobile_push_test_harness import (
+    remove_retained_push_foundation_from_isolated_test_database,
+)
 
 NOW = datetime(2035, 1, 1, tzinfo=timezone.utc)
 DATABASE_URL = os.environ.get("PORTAL_DATA_TEST_DATABASE_URL") or os.environ.get(
@@ -181,6 +184,8 @@ class AccountDeletionPostgresTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.engine = create_engine(require_local_database_url(DATABASE_URL))
+        # CI starts at head; step back from 0014 before pinning this suite.
+        remove_retained_push_foundation_from_isolated_test_database(cls.engine)
         with cls.engine.begin() as connection:
             config = Config("alembic.ini")
             config.attributes["connection"] = connection

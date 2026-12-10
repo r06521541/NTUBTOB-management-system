@@ -41,6 +41,7 @@ from .models import (
     MobileNotificationPublishAuditRecord,
     MobileNotificationRecipientRecord,
     MobileNotificationRecord,
+    MobilePushAttemptRecord,
     MobileRefreshAttemptRecord,
     MobileRefreshTokenRecord,
     MobileSessionRecord,
@@ -1376,6 +1377,16 @@ class MobileRepository:
         return device
 
     def register_fake_device(self, **values) -> dict:
+        return self._register_device(values, provider="fake", token_ciphertext=None)
+
+    def register_fcm_device(self, **values) -> dict:
+        return self._register_device(
+            values, provider="fcm", token_ciphertext=values["token_ciphertext"]
+        )
+
+    def _register_device(
+        self, values: dict, *, provider: str, token_ciphertext: str | None
+    ) -> dict:
         try:
             with Session(self.engine) as session, session.begin():
                 self._lock_current_device_session(session, values, verify_platform=True)
@@ -1391,7 +1402,7 @@ class MobileRepository:
                 token_owner = session.scalar(
                     select(MobileDeviceRegistrationRecord)
                     .where(
-                        MobileDeviceRegistrationRecord.provider == "fake",
+                        MobileDeviceRegistrationRecord.provider == provider,
                         MobileDeviceRegistrationRecord.token_hash
                         == values["token_hash"],
                         MobileDeviceRegistrationRecord.status == "active",
@@ -1406,16 +1417,25 @@ class MobileRepository:
                         session_id=values["session_id"],
                         installation_id_hash=values["installation_id_hash"],
                         platform=values["platform"],
-                        provider="fake",
+                        provider=provider,
                         token_hash=values["token_hash"],
                         status="active",
                         created_at=values["now"],
                         updated_at=values["now"],
                     )
+                    if token_ciphertext is not None:
+                        # Only set on 0014+: a 0013 schema has no such column.
+                        registration.token_ciphertext = token_ciphertext
                     session.add(registration)
                 else:
                     registration.session_id = values["session_id"]
                     registration.platform = values["platform"]
+                    if (
+                        registration.provider != provider
+                        or token_ciphertext is not None
+                    ):
+                        registration.provider = provider
+                        registration.token_ciphertext = token_ciphertext
                     registration.token_hash = values["token_hash"]
                     registration.status = "active"
                     registration.revoked_at = None
@@ -1479,6 +1499,133 @@ class MobileRepository:
                 **outcome,
                 "attempt_count": delivery.attempt_count,
             }
+
+    def pending_push_deliveries(self, *, limit: int) -> list[int]:
+        with Session(self.engine) as session:
+            return list(
+                session.scalars(
+                    select(MobileNotificationDeliveryRecord.id)
+                    .where(
+                        MobileNotificationDeliveryRecord.channel == "push",
+                        MobileNotificationDeliveryRecord.status.in_(
+                            ("pending", "failed")
+                        ),
+                        MobileNotificationDeliveryRecord.retryable.is_(True),
+                    )
+                    .order_by(MobileNotificationDeliveryRecord.id)
+                    .limit(limit)
+                )
+            )
+
+    def push_job(self, delivery_id: int, *, now: datetime) -> dict:
+        """Return the message and the active FCM devices not yet sent to."""
+        with Session(self.engine) as session:
+            notification = session.scalar(
+                select(MobileNotificationRecord)
+                .join(
+                    MobileNotificationDeliveryRecord,
+                    MobileNotificationDeliveryRecord.notification_id
+                    == MobileNotificationRecord.id,
+                )
+                .where(MobileNotificationDeliveryRecord.id == delivery_id)
+            )
+            if notification is None:
+                raise Conflict("push delivery is unavailable")
+            expired = notification.visible_until <= now
+            already_sent = select(MobilePushAttemptRecord.device_registration_id).where(
+                MobilePushAttemptRecord.delivery_id == delivery_id,
+                MobilePushAttemptRecord.status == "sent",
+            )
+            rows = (
+                []
+                if expired
+                else session.execute(
+                    select(
+                        MobileDeviceRegistrationRecord.id,
+                        MobileDeviceRegistrationRecord.token_ciphertext,
+                    )
+                    .join(
+                        MobileNotificationRecipientRecord,
+                        MobileNotificationRecipientRecord.person_id
+                        == MobileDeviceRegistrationRecord.person_id,
+                    )
+                    .where(
+                        MobileNotificationRecipientRecord.notification_id
+                        == notification.id,
+                        MobileDeviceRegistrationRecord.provider == "fcm",
+                        MobileDeviceRegistrationRecord.status == "active",
+                        MobileDeviceRegistrationRecord.id.not_in(already_sent),
+                    )
+                    .order_by(MobileDeviceRegistrationRecord.id)
+                ).all()
+            )
+            return {
+                "notification_id": notification.id,
+                "title": notification.title,
+                "body": notification.body,
+                "expired": expired,
+                "targets": [
+                    {"device_registration_id": row.id, "token_ciphertext": row[1]}
+                    for row in rows
+                ],
+            }
+
+    def record_push_attempt(self, **values) -> None:
+        outcome = values["outcome"]
+        with Session(self.engine) as session, session.begin():
+            attempt = session.scalar(
+                select(MobilePushAttemptRecord)
+                .where(
+                    MobilePushAttemptRecord.delivery_id == values["delivery_id"],
+                    MobilePushAttemptRecord.device_registration_id
+                    == values["device_registration_id"],
+                )
+                .with_for_update()
+            )
+            if attempt is None:
+                attempt = MobilePushAttemptRecord(
+                    delivery_id=values["delivery_id"],
+                    device_registration_id=values["device_registration_id"],
+                )
+                session.add(attempt)
+            attempt.status = outcome.status
+            attempt.error_code = outcome.error_code
+            attempt.attempted_at = values["now"]
+            if outcome.revoke_device:
+                session.execute(
+                    update(MobileDeviceRegistrationRecord)
+                    .where(
+                        MobileDeviceRegistrationRecord.id
+                        == values["device_registration_id"],
+                        MobileDeviceRegistrationRecord.status == "active",
+                    )
+                    .values(
+                        status="revoked",
+                        revoked_at=values["now"],
+                        updated_at=values["now"],
+                    )
+                )
+
+    def finish_push_delivery(self, **values) -> None:
+        with Session(self.engine) as session, session.begin():
+            delivery = session.scalar(
+                select(MobileNotificationDeliveryRecord)
+                .where(MobileNotificationDeliveryRecord.id == values["delivery_id"])
+                .with_for_update()
+            )
+            if delivery is None:
+                raise Conflict("push delivery is unavailable")
+            delivery.attempt_count += 1
+            delivery.updated_at = values["now"]
+            if values["expired"]:
+                delivery.status, delivery.error_code = "failed", "expired"
+                delivery.retryable = False
+            elif values["retryable_failures"]:
+                delivery.status, delivery.error_code = "failed", "retryable_failure"
+                delivery.retryable = delivery.attempt_count < values["max_attempts"]
+            else:
+                delivery.status, delivery.error_code = "succeeded", None
+                delivery.retryable = False
 
     def idempotent(self, **values) -> tuple[int, dict, bool]:
         """Claim durably, serialize execution, and reconcile a saved mutation.

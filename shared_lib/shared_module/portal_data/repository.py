@@ -72,6 +72,7 @@ EVENT_LIFECYCLE_REVISIONS = frozenset(
         EVENT_LIFECYCLE_REVISION,
         "0012_persistent_admin_authority",
         "0013_account_deletion_requests",
+        "0014_mobile_push_fcm",
     }
 )
 MAX_EVENT_NOTIFICATION_RECIPIENTS = 500

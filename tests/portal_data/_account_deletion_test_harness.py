@@ -6,6 +6,9 @@ from shared_lib.shared_module.portal_data.local_database import (
     LOCAL_DATABASE_NAME,
     LOCAL_HOSTS,
 )
+from tests.portal_data._mobile_push_test_harness import (
+    remove_retained_push_foundation_from_isolated_test_database,
+)
 
 PRE_0013_REVISIONS = frozenset(
     {
@@ -38,6 +41,7 @@ def remove_retained_account_deletion_requests_from_isolated_test_database(
         )
     if not inspect(engine).has_table("alembic_version", schema="ntubtob"):
         return
+    remove_retained_push_foundation_from_isolated_test_database(engine)
     with engine.connect() as connection:
         revisions = tuple(
             connection.scalars(

@@ -59,6 +59,7 @@ def prepare_event_guest_lifecycle_downgrade_for_isolated_test_database(
     if current_rows in (
         ("0012_persistent_admin_authority",),
         ("0013_account_deletion_requests",),
+        ("0014_mobile_push_fcm",),
     ):
         remove_retained_admin_authority_from_isolated_test_database(engine)
         current_rows = _revision_rows(engine)

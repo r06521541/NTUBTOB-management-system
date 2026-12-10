@@ -37,9 +37,20 @@ class RejectingDeliveryAdapter:
         }
 
 
+FCM_TOKEN_MAX_LENGTH = 4096
+
+
 class NotificationPublishingService:
-    def __init__(self, repository, *, clock: Callable[[], datetime] = utc_now):
+    def __init__(
+        self,
+        repository,
+        *,
+        clock: Callable[[], datetime] = utc_now,
+        push_cipher=None,
+    ):
         self.repository, self.clock = repository, clock
+        # FCM registration is accepted only when a token cipher is configured.
+        self.push_cipher = push_cipher
 
     @staticmethod
     def _authorize(principal: MobilePrincipal) -> None:
@@ -153,28 +164,35 @@ class NotificationPublishingService:
             "destination": normalized_destination,
         }
 
-    def _preview(self, principal: MobilePrincipal, draft: dict) -> tuple[dict, tuple[int, ...]]:
+    def _preview(
+        self, principal: MobilePrincipal, draft: dict
+    ) -> tuple[dict, tuple[int, ...]]:
         self._authorize(principal)
         normalized = self._draft(draft)
-        if (
-            normalized["destination"]["type"] == "game"
-            and not self.repository.notification_game_exists(
-                normalized["destination"]["game_id"]
-            )
+        if normalized["destination"][
+            "type"
+        ] == "game" and not self.repository.notification_game_exists(
+            normalized["destination"]["game_id"]
         ):
             raise InvalidArgument("game destination is unavailable")
         recipients = tuple(
-            sorted(set(self.repository.expand_notification_recipients(
-                normalized["audience"], self.clock()
-            )))
+            sorted(
+                set(
+                    self.repository.expand_notification_recipients(
+                        normalized["audience"], self.clock()
+                    )
+                )
+            )
         )
-        if not recipients or len(recipients) > MAX_RECIPIENTS or any(
-            type(person_id) is not int or person_id <= 0 for person_id in recipients
+        if (
+            not recipients
+            or len(recipients) > MAX_RECIPIENTS
+            or any(
+                type(person_id) is not int or person_id <= 0 for person_id in recipients
+            )
         ):
             raise InvalidArgument("recipient expansion is empty or outside bounds")
-        revision = canonical_hash(
-            {"draft": normalized, "recipient_ids": recipients}
-        )
+        revision = canonical_hash({"draft": normalized, "recipient_ids": recipients})
         return (
             {
                 "draft": normalized,
@@ -205,7 +223,10 @@ class NotificationPublishingService:
             raise IdempotencyConflict("notification preview revision changed")
         if typed_confirmation != preview["confirmation_text"]:
             raise InvalidArgument("typed confirmation does not match preview")
-        if not isinstance(idempotency_key, str) or not 16 <= len(idempotency_key) <= 200:
+        if (
+            not isinstance(idempotency_key, str)
+            or not 16 <= len(idempotency_key) <= 200
+        ):
             raise InvalidArgument("Idempotency-Key required")
         now = self.clock()
         result = self.repository.commit_notification_publish(
@@ -238,6 +259,13 @@ class NotificationPublishingService:
         provider: str,
         token: str,
     ) -> dict:
+        if provider == "fcm" and self.push_cipher is not None:
+            return self._register_fcm_device(
+                principal,
+                installation_id=installation_id,
+                platform=platform,
+                token=token,
+            )
         if platform not in {"ios", "android"} or provider != "fake":
             raise InvalidArgument("fake device registration required")
         if (
@@ -261,10 +289,41 @@ class NotificationPublishingService:
             "status": result["status"],
         }
 
+    def _register_fcm_device(
+        self, principal: MobilePrincipal, *, installation_id, platform, token
+    ) -> dict:
+        if (
+            platform not in {"ios", "android"}
+            or not isinstance(installation_id, str)
+            or not 16 <= len(installation_id) <= 200
+            or not isinstance(token, str)
+            or not 32 <= len(token) <= FCM_TOKEN_MAX_LENGTH
+            or not token.isascii()
+            or not token.isprintable()
+            or any(character.isspace() for character in token)
+        ):
+            raise InvalidArgument("device registration is malformed")
+        result = self.repository.register_fcm_device(
+            person_id=principal.person_id,
+            session_id=principal.session_id,
+            installation_id_hash=secret_hash(installation_id),
+            platform=platform,
+            token_hash=secret_hash(token),
+            token_ciphertext=self.push_cipher.encrypt(token),
+            now=self.clock(),
+        )
+        return {
+            "registration_id": f"device_{result['registration_id']}",
+            "status": result["status"],
+        }
+
     def revoke_device(
         self, principal: MobilePrincipal, *, installation_id: str
     ) -> dict:
-        if not isinstance(installation_id, str) or not 16 <= len(installation_id) <= 200:
+        if (
+            not isinstance(installation_id, str)
+            or not 16 <= len(installation_id) <= 200
+        ):
             raise InvalidArgument("installation_id is malformed")
         changed = self.repository.revoke_fake_device(
             person_id=principal.person_id,

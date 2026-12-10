@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 class MigrationReadinessStaticTests(unittest.TestCase):
     def test_revision_chain_is_single_and_exact(self):
         self.assertEqual(revision_chain(), EXPECTED_REVISIONS)
-        self.assertEqual(EXPECTED_REVISIONS[-1], "0013_account_deletion_requests")
+        self.assertEqual(EXPECTED_REVISIONS[-1], "0014_mobile_push_fcm")
 
     def test_historical_suites_pin_owned_revisions_and_current_suite_owns_head(self):
         historical_suites = (
@@ -75,13 +75,16 @@ class MigrationReadinessStaticTests(unittest.TestCase):
                 self.assertIn(expected_upgrade, setup)
                 self.assertNotIn('"head"', setup)
 
-        current_suites = ("test_account_deletion.py",)
-        for name in current_suites:
+        current_suites = {
+            "test_account_deletion.py": "0013_account_deletion_requests",
+            "test_mobile_push.py": "0014_mobile_push_fcm",
+        }
+        for name, revision in current_suites.items():
             with self.subTest(name=name):
                 source = (ROOT / "tests" / "portal_data" / name).read_text(
                     encoding="utf-8"
                 )
-                self.assertIn("0013_account_deletion_requests", source)
+                self.assertIn(revision, source)
 
         notification_source = (
             ROOT / "tests" / "portal_data" / "test_mobile_notifications.py"

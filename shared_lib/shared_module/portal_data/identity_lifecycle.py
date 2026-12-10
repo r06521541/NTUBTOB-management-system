@@ -57,7 +57,11 @@ REVIEW_RETENTION = timedelta(days=365)
 BOOTSTRAP_REASON_PREFIX = "Zero-admin bootstrap: "
 CURRENT_AUTHORITY_REVISION = "0012_persistent_admin_authority"
 AUTHORITY_REVISIONS = frozenset(
-    {CURRENT_AUTHORITY_REVISION, "0013_account_deletion_requests"}
+    {
+        CURRENT_AUTHORITY_REVISION,
+        "0013_account_deletion_requests",
+        "0014_mobile_push_fcm",
+    }
 )
 PRE_AUTHORITY_REVISIONS = frozenset(
     {
