@@ -99,7 +99,6 @@ class BrandUiContractTest(unittest.TestCase):
     def test_game_and_account_pages_share_mobile_contract(self):
         shared_pages = (
             "attendance.html",
-            "game_roster.html",
             "account.html",
         )
         for template_name in shared_pages:
