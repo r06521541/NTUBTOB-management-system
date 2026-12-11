@@ -20,10 +20,10 @@ import 'support_app_info.dart';
 import 'officer_prereview.dart';
 
 String? nativePlatformName(TargetPlatform platform) => switch (platform) {
-  TargetPlatform.android => 'android',
-  TargetPlatform.iOS => 'ios',
-  _ => null,
-};
+      TargetPlatform.android => 'android',
+      TargetPlatform.iOS => 'ios',
+      _ => null,
+    };
 
 enum AuthViewState {
   booting,
@@ -48,25 +48,29 @@ enum PrincipalProvenance { freshServer, offlineCache }
 AuthViewState googleLoginAuthViewState(
   LoginState loginState,
   AuthViewState current,
-) => switch (loginState) {
-  LoginState.providerActive => AuthViewState.providerActive,
-  LoginState.exchanging => AuthViewState.exchanging,
-  LoginState.cancelled => AuthViewState.cancelled,
-  LoginState.unavailable => AuthViewState.unavailable,
-  LoginState.identityPending => AuthViewState.identityPending,
-  LoginState.accountUnavailable => AuthViewState.accountUnavailable,
-  LoginState.authenticated || LoginState.idle => current,
-  LoginState.recoverableError => AuthViewState.recoverableError,
-  LoginState.offline => AuthViewState.offline,
-  _ => AuthViewState.contractError,
-};
+) =>
+    switch (loginState) {
+      LoginState.providerActive => AuthViewState.providerActive,
+      LoginState.exchanging => AuthViewState.exchanging,
+      LoginState.cancelled => AuthViewState.cancelled,
+      LoginState.unavailable => AuthViewState.unavailable,
+      LoginState.identityPending => AuthViewState.identityPending,
+      LoginState.accountUnavailable => AuthViewState.accountUnavailable,
+      LoginState.authenticated || LoginState.idle => current,
+      LoginState.recoverableError => AuthViewState.recoverableError,
+      LoginState.offline => AuthViewState.offline,
+      _ => AuthViewState.contractError,
+    };
 
 class AuthOperationContext {
   const AuthOperationContext(this.epoch, this.personId);
   final int epoch;
   final String? personId;
 
-  bool matches({required int currentEpoch, required String? currentPersonId}) =>
+  bool matches({
+    required int currentEpoch,
+    required String? currentPersonId,
+  }) =>
       epoch == currentEpoch && personId == currentPersonId;
 }
 
@@ -143,9 +147,9 @@ class AuthStatePanel extends StatelessWidget {
       AuthViewState.contractError => (Icons.gpp_bad, '資料讀取發生問題，請稍後再試'),
       AuthViewState.unavailable => (Icons.mobile_off, '此裝置無法使用 LINE 登入'),
       AuthViewState.timeoutUnresolved => (
-        Icons.hourglass_disabled,
-        'LINE 登入已逾時，請關閉既有登入畫面後返回',
-      ),
+          Icons.hourglass_disabled,
+          'LINE 登入已逾時，請關閉既有登入畫面後返回',
+        ),
       AuthViewState.logoutPending => (Icons.logout, '正在登出…'),
       AuthViewState.offline => (Icons.cloud_off, '目前離線'),
       AuthViewState.authenticated => (Icons.verified_user_outlined, '已登入'),
@@ -156,27 +160,23 @@ class AuthStatePanel extends StatelessWidget {
       child: Center(
         child: SizedBox(
           width: 320,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppStatusPanel(
-                icon: icon,
-                title: label,
-                loading:
-                    state == AuthViewState.booting ||
-                    state == AuthViewState.exchanging,
-                liveRegion: true,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            AppStatusPanel(
+              icon: icon,
+              title: label,
+              loading: state == AuthViewState.booting ||
+                  state == AuthViewState.exchanging,
+              liveRegion: true,
+            ),
+            if ((state == AuthViewState.identityPending ||
+                    state == AuthViewState.accountUnavailable) &&
+                onRecoverIdentity != null)
+              TextButton(
+                key: const ValueKey('identity-recovery-entry'),
+                onPressed: onRecoverIdentity,
+                child: const Text('我曾用其他方式登入'),
               ),
-              if ((state == AuthViewState.identityPending ||
-                      state == AuthViewState.accountUnavailable) &&
-                  onRecoverIdentity != null)
-                TextButton(
-                  key: const ValueKey('identity-recovery-entry'),
-                  onPressed: onRecoverIdentity,
-                  child: const Text('我曾用其他方式登入'),
-                ),
-            ],
-          ),
+          ]),
         ),
       ),
     );
@@ -219,8 +219,8 @@ class CacheSessionAggregateProducer {
         sessionPresent: await session.observePresence(),
         basicCachePresent: await basicCache.observePresence(),
         officerReportCachePresent: await reportCache.observeAnyPresence(),
-        pendingAttendanceIntentCount: await api
-            .observePendingAttendanceIntentCount(),
+        pendingAttendanceIntentCount:
+            await api.observePendingAttendanceIntentCount(),
       );
     } on Object {
       return null;
@@ -369,10 +369,8 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
       final transport = HttpApiTransport(widget.config.apiBaseUrl!, _http);
       final notificationCache = NotificationCache(_store, installationId);
       final basicCache = BasicCache(_store, installationId);
-      final reportCache = DurablePrincipalOfficerReportCache(
-        _store,
-        installationId,
-      );
+      final reportCache =
+          DurablePrincipalOfficerReportCache(_store, installationId);
       late final BasicApi basicApi;
       late final SessionController session;
       session = SessionController(
@@ -543,14 +541,16 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
       LoginState.unavailable => AuthViewState.unavailable,
       LoginState.offline => AuthViewState.offline,
       LoginState.recoverableError ||
-      LoginState.timeoutResolved => AuthViewState.recoverableError,
+      LoginState.timeoutResolved =>
+        AuthViewState.recoverableError,
       LoginState.timeoutUnresolved => AuthViewState.timeoutUnresolved,
       LoginState.identityPending => AuthViewState.identityPending,
       LoginState.accountUnavailable => AuthViewState.accountUnavailable,
       LoginState.authenticated || LoginState.idle => state,
       LoginState.error ||
       LoginState.stale ||
-      LoginState.duplicate => AuthViewState.contractError,
+      LoginState.duplicate =>
+        AuthViewState.contractError,
     };
     setState(() => state = next);
     if (next == AuthViewState.identityPending && login.pendingReview != null) {
@@ -588,7 +588,8 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
       LoginState.authenticated => state,
       LoginState.error ||
       LoginState.stale ||
-      LoginState.duplicate => AuthViewState.contractError,
+      LoginState.duplicate =>
+        AuthViewState.contractError,
       LoginState.idle => state,
       LoginState.recoverableError => AuthViewState.recoverableError,
       LoginState.offline => AuthViewState.offline,
@@ -614,11 +615,11 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
       _ids,
     );
     _pendingReviewClient = client;
-    _navigatorKey.currentState?.push(
-      MaterialPageRoute<void>(
-        builder: (_) => PendingReviewPage(client: client),
+    _navigatorKey.currentState?.push(MaterialPageRoute<void>(
+      builder: (_) => PendingReviewPage(
+        client: client,
       ),
-    );
+    ));
   }
 
   void _retirePendingReview({bool popRoutes = true}) {
@@ -638,13 +639,16 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
     if (controller == null || platform == null || !mounted) return;
     final result = await _navigatorKey.currentState?.push<IdentityLinkStage>(
       MaterialPageRoute<IdentityLinkStage>(
-        builder: (_) =>
-            IdentityRecoveryPage(controller: controller, platform: platform),
+        builder: (_) => IdentityRecoveryPage(
+          controller: controller,
+          platform: platform,
+        ),
       ),
     );
     if (mounted && result == IdentityLinkStage.reauthenticationRequired) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('登入方式已連結，請重新正常登入。')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('登入方式已連結，請重新正常登入。')),
+      );
     } else if (mounted && result == IdentityLinkStage.error) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -706,9 +710,8 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
               previous.person.accessLevel != loadedPerson.accessLevel ||
               previous.person.capabilities.length !=
                   loadedPerson.capabilities.length ||
-              previous.person.capabilities.any(
-                (capability) => !loadedPerson.capabilities.contains(capability),
-              ))) {
+              previous.person.capabilities.any((capability) =>
+                  !loadedPerson.capabilities.contains(capability)))) {
         await _api!.clearPendingProfileIntents();
         if (epoch != _authEpoch) return false;
       }
@@ -800,10 +803,10 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
   }
 
   Future<void> _logout() => runBasicLogoutIfAllowed(
-    state: state,
-    basicLoadInProgress: _basicLoadInProgress,
-    logout: _performLogout,
-  );
+        state: state,
+        basicLoadInProgress: _basicLoadInProgress,
+        logout: _performLogout,
+      );
 
   Future<void> _performLogout() async {
     _authEpoch++;
@@ -879,75 +882,72 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    navigatorKey: _navigatorKey,
-    title: '臺大校友比賽報你知',
-    locale: const Locale('zh', 'TW'),
-    supportedLocales: const [Locale('zh', 'TW')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: appTheme(Brightness.light),
-    darkTheme: appTheme(Brightness.dark),
-    themeMode: _themePreference.themeMode,
-    home: _onboardingComplete == false
-        ? OnboardingPage(
-            onComplete: _completeOnboarding,
-            supportAction: const SupportAppInfoAction(),
-          )
-        : Scaffold(
-            appBar: AppBar(
-              title: const Text('隊務系統'),
-              actions: const [SupportAppInfoAction()],
-            ),
-            body: DebugCacheSessionComposition(
-              aggregate: cacheSessionAggregate,
-              diagnosticEnabled: widget.diagnosticEnabled,
-              child:
-                  state == AuthViewState.authenticated ||
-                      state == AuthViewState.offline
-                  ? BasicGamesView(
-                      api: _api!,
-                      person: person!,
-                      games: games,
-                      online: state == AuthViewState.authenticated,
-                      lastSyncedAt: lastSyncedAt!,
-                      principalProvenance: principalProvenance,
-                      reportCache: _reportCache,
-                      notificationController: _notificationControllerFor(
-                        person!,
+        navigatorKey: _navigatorKey,
+        title: '臺大校友比賽報你知',
+        locale: const Locale('zh', 'TW'),
+        supportedLocales: const [Locale('zh', 'TW')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: appTheme(Brightness.light),
+        darkTheme: appTheme(Brightness.dark),
+        themeMode: _themePreference.themeMode,
+        home: _onboardingComplete == false
+            ? OnboardingPage(
+                onComplete: _completeOnboarding,
+                supportAction: const SupportAppInfoAction(),
+              )
+            : Scaffold(
+                appBar: AppBar(
+                  title: const Text('隊務系統'),
+                  actions: const [SupportAppInfoAction()],
+                ),
+                body: DebugCacheSessionComposition(
+                  aggregate: cacheSessionAggregate,
+                  diagnosticEnabled: widget.diagnosticEnabled,
+                  child: state == AuthViewState.authenticated ||
+                          state == AuthViewState.offline
+                      ? BasicGamesView(
+                          api: _api!,
+                          person: person!,
+                          games: games,
+                          online: state == AuthViewState.authenticated,
+                          lastSyncedAt: lastSyncedAt!,
+                          principalProvenance: principalProvenance,
+                          reportCache: _reportCache,
+                          notificationController:
+                              _notificationControllerFor(person!),
+                          onRefresh: _loadBasic,
+                          onPersonUpdated: _profileUpdateCallback(),
+                          onProfileTerminalSession:
+                              _handleProfileTerminalSession,
+                          onOpenSettings: _openSettings,
+                          identityLink: _identityLink,
+                          platform:
+                              nativePlatformName(Theme.of(context).platform),
+                          deletionClient: _deletionClientFor(),
+                          onLogout: _logout,
+                        )
+                      : AuthStatePanel(
+                          state: state,
+                          onRecoverIdentity: shouldOfferIdentityRecovery(
+                                  state: state,
+                                  pendingReviewCredential:
+                                      pendingReviewCredential(
+                                          _login, _googleLogin, _appleLogin))
+                              ? _openIdentityRecovery
+                              : null,
+                        ),
+                ),
+                floatingActionButton: state == AuthViewState.authenticated
+                    ? null
+                    : LoginActionButton(
+                        state: state,
+                        onLogin: _login == null ? null : _signIn,
+                        onGoogleLogin:
+                            _googleLogin == null ? null : _signInGoogle,
+                        onAppleLogin: _appleLogin == null ? null : _signInApple,
                       ),
-                      onRefresh: _loadBasic,
-                      onPersonUpdated: _profileUpdateCallback(),
-                      onProfileTerminalSession: _handleProfileTerminalSession,
-                      onOpenSettings: _openSettings,
-                      identityLink: _identityLink,
-                      platform: nativePlatformName(Theme.of(context).platform),
-                      deletionClient: _deletionClientFor(),
-                      onLogout: _logout,
-                    )
-                  : AuthStatePanel(
-                      state: state,
-                      onRecoverIdentity:
-                          shouldOfferIdentityRecovery(
-                            state: state,
-                            pendingReviewCredential: pendingReviewCredential(
-                              _login,
-                              _googleLogin,
-                              _appleLogin,
-                            ),
-                          )
-                          ? _openIdentityRecovery
-                          : null,
-                    ),
-            ),
-            floatingActionButton: state == AuthViewState.authenticated
-                ? null
-                : LoginActionButton(
-                    state: state,
-                    onLogin: _login == null ? null : _signIn,
-                    onGoogleLogin: _googleLogin == null ? null : _signInGoogle,
-                    onAppleLogin: _appleLogin == null ? null : _signInApple,
-                  ),
-          ),
-  );
+              ),
+      );
 
   Future<void> _completeOnboarding() async {
     await _preferences!.completeOnboarding();
@@ -955,19 +955,17 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
   }
 
   void _openSettings() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => LocalPreferencesPage(
-          preferences: _preferences!,
-          crashQueue: _crashQueue,
-          permissions: NotificationPermissionActions(
-            _push ?? widget.permissionPort,
-          ),
-          pushAvailable: _push != null,
-          onThemeChanged: (value) => setState(() => _themePreference = value),
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => LocalPreferencesPage(
+        preferences: _preferences!,
+        crashQueue: _crashQueue,
+        permissions: NotificationPermissionActions(
+          _push ?? widget.permissionPort,
         ),
+        pushAvailable: _push != null,
+        onThemeChanged: (value) => setState(() => _themePreference = value),
       ),
-    );
+    ));
   }
 
   AccountDeletionPort? _deletionClientFor() {
@@ -1027,12 +1025,10 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
     if (!_profileContextMatches(epoch, current.id)) return;
     await _notificationCache!.reconcileFreshPrincipal(current, refreshed);
     if (!_profileContextMatches(epoch, current.id)) return;
-    final capabilityChanged =
-        current.accessLevel != refreshed.accessLevel ||
+    final capabilityChanged = current.accessLevel != refreshed.accessLevel ||
         current.capabilities.length != refreshed.capabilities.length ||
-        current.capabilities.any(
-          (capability) => !refreshed.capabilities.contains(capability),
-        );
+        current.capabilities
+            .any((capability) => !refreshed.capabilities.contains(capability));
     if (!refreshed.canReadNotifications || capabilityChanged) {
       await _api!.clearPendingProfileIntents();
       if (!_profileContextMatches(epoch, current.id)) return;
@@ -1059,10 +1055,10 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
 
   bool _profileContextMatches(int epoch, String personId) =>
       mounted &&
-      AuthOperationContext(
-        epoch,
-        personId,
-      ).matches(currentEpoch: _authEpoch, currentPersonId: person?.id) &&
+      AuthOperationContext(epoch, personId).matches(
+        currentEpoch: _authEpoch,
+        currentPersonId: person?.id,
+      ) &&
       state == AuthViewState.authenticated &&
       person?.id == personId;
 
@@ -1150,9 +1146,8 @@ class DisplayNamePage extends StatefulWidget {
 }
 
 class _DisplayNamePageState extends State<DisplayNamePage> {
-  late final TextEditingController _name = TextEditingController(
-    text: widget.person.displayName,
-  );
+  late final TextEditingController _name =
+      TextEditingController(text: widget.person.displayName);
   bool _saving = false;
   String? _message;
   @override
@@ -1198,27 +1193,23 @@ class _DisplayNamePageState extends State<DisplayNamePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('編輯顯示名稱')),
-    body: Padding(
-      padding: const EdgeInsets.all(AppSpacing.regular),
-      child: Column(
-        children: [
-          TextField(
-            controller: _name,
-            maxLength: 120,
-            autofocus: true,
-            decoration: const InputDecoration(labelText: '顯示名稱'),
-          ),
-          if (_message != null) Text(_message!),
-          const SizedBox(height: AppSpacing.regular),
-          FilledButton(
-            onPressed: _saving ? null : _save,
-            child: Text(_saving ? '儲存中…' : '儲存'),
-          ),
-        ],
-      ),
-    ),
-  );
+        appBar: AppBar(title: const Text('編輯顯示名稱')),
+        body: Padding(
+          padding: const EdgeInsets.all(AppSpacing.regular),
+          child: Column(children: [
+            TextField(
+                controller: _name,
+                maxLength: 120,
+                autofocus: true,
+                decoration: const InputDecoration(labelText: '顯示名稱')),
+            if (_message != null) Text(_message!),
+            const SizedBox(height: AppSpacing.regular),
+            FilledButton(
+                onPressed: _saving ? null : _save,
+                child: Text(_saving ? '儲存中…' : '儲存')),
+          ]),
+        ),
+      );
 }
 
 class BasicGamesView extends StatefulWidget {
@@ -1285,25 +1276,22 @@ class GameOfficerTools {
 class _BasicGamesViewState extends State<BasicGamesView> {
   GameOfficerTools? get _gameReportOpener =>
       widget.person.accessLevel != AccessLevel.basic &&
-          widget.person.canReadAttendanceReport
-      ? GameOfficerTools(widget.person, widget.reportCache, _openGameLineup)
-      : null;
+              widget.person.canReadAttendanceReport
+          ? GameOfficerTools(widget.person, widget.reportCache, _openGameLineup)
+          : null;
 
   void _openGameLineup(Game game, LineupPlanningMode mode) {
     if (!mounted || _gameReportOpener == null) return;
-    Navigator.of(context).push(
-      MaterialPageRoute<LineupDraft>(
+    Navigator.of(context).push(MaterialPageRoute<LineupDraft>(
         builder: (_) => CanonicalManagementReportsPage(
-          api: widget.api,
-          person: widget.person,
-          games: [game],
-          online: widget.online,
-          cache: widget.reportCache,
-          initialGameId: game.id,
-          initialLineupMode: mode,
-        ),
-      ),
-    );
+              api: widget.api,
+              person: widget.person,
+              games: [game],
+              online: widget.online,
+              cache: widget.reportCache,
+              initialGameId: game.id,
+              initialLineupMode: mode,
+            )));
   }
 
   final _scrollController = ScrollController();
@@ -1390,53 +1378,49 @@ class _BasicGamesViewState extends State<BasicGamesView> {
       ),
       if (preferenceTiles.isNotEmpty)
         _AccountMenuGroup(label: '偏好與帳號', children: preferenceTiles),
-      _AccountMenuGroup(
-        label: '說明與資料',
-        children: [
-          _AccountMenuTile(
-            key: const ValueKey('support-app-info-entry'),
-            icon: Icons.support_agent_outlined,
-            title: '支援與 App 資訊',
-            subtitle: '帳號協助、資料使用與版本資訊',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) =>
-                    SupportAppInfoPage(deletionClient: widget.deletionClient),
+      _AccountMenuGroup(label: '說明與資料', children: [
+        _AccountMenuTile(
+          key: const ValueKey('support-app-info-entry'),
+          icon: Icons.support_agent_outlined,
+          title: '支援與 App 資訊',
+          subtitle: '帳號協助、資料使用與版本資訊',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => SupportAppInfoPage(
+                deletionClient: widget.deletionClient,
               ),
             ),
           ),
-          _AccountMenuTile(
-            key: const ValueKey('account-data-status-entry'),
-            icon: Icons.account_circle_outlined,
-            title: '帳號與資料狀態',
-            subtitle: '查看目前顯示的帳號與資料來源',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => AccountDataStatusPage(
-                  person: widget.person,
-                  lastSyncedAt: widget.lastSyncedAt,
-                  provenance: widget.principalProvenance,
-                  identityLink: widget.online ? widget.identityLink : null,
-                  platform: widget.platform,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-      if (widget.online && widget.onLogout != null)
-        _AccountMenuGroup(
-          children: [
-            _AccountMenuTile(
-              key: const ValueKey('logout-entry'),
-              icon: Icons.logout,
-              title: '登出',
-              subtitle: '登出這台裝置，不會刪除帳號或伺服器資料',
-              danger: true,
-              onTap: widget.onLogout,
-            ),
-          ],
         ),
+        _AccountMenuTile(
+          key: const ValueKey('account-data-status-entry'),
+          icon: Icons.account_circle_outlined,
+          title: '帳號與資料狀態',
+          subtitle: '查看目前顯示的帳號與資料來源',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => AccountDataStatusPage(
+                person: widget.person,
+                lastSyncedAt: widget.lastSyncedAt,
+                provenance: widget.principalProvenance,
+                identityLink: widget.online ? widget.identityLink : null,
+                platform: widget.platform,
+              ),
+            ),
+          ),
+        ),
+      ]),
+      if (widget.online && widget.onLogout != null)
+        _AccountMenuGroup(children: [
+          _AccountMenuTile(
+            key: const ValueKey('logout-entry'),
+            icon: Icons.logout,
+            title: '登出',
+            subtitle: '登出這台裝置，不會刪除帳號或伺服器資料',
+            danger: true,
+            onTap: widget.onLogout,
+          ),
+        ]),
       if (DebugPrincipalProjection.shouldRender(
         debugBuild: kDebugMode,
         diagnosticEnabled: widget.diagnosticEnabled,
@@ -1455,8 +1439,8 @@ class _BasicGamesViewState extends State<BasicGamesView> {
         tooltip: '重新整理賽事',
         onPressed:
             widget.online && widget.onRefresh != null && !_refreshInProgress
-            ? _refresh
-            : null,
+                ? _refresh
+                : null,
         icon: _refreshInProgress
             ? const SizedBox(
                 width: 20,
@@ -1474,7 +1458,9 @@ class _BasicGamesViewState extends State<BasicGamesView> {
           liveRegion: true,
           child: ExcludeSemantics(
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.compact),
+              padding: const EdgeInsets.symmetric(
+                vertical: AppSpacing.compact,
+              ),
               child: Row(
                 children: [
                   if (_refreshInProgress)
@@ -1558,12 +1544,9 @@ class _BasicGamesViewState extends State<BasicGamesView> {
                     ? GameDetailPage(
                         api: widget.api,
                         gameId: game.id,
-                        onOpenReport: _gameReportOpener,
-                      )
+                        onOpenReport: _gameReportOpener)
                     : CachedGameDetailPage(
-                        game: game,
-                        onOpenReport: _gameReportOpener,
-                      ),
+                        game: game, onOpenReport: _gameReportOpener),
               ),
             ),
           ),
@@ -1588,8 +1571,7 @@ class _BasicGamesViewState extends State<BasicGamesView> {
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => OfficerNotificationPublishingPage(
-                      client:
-                          widget.publishingClient ??
+                      client: widget.publishingClient ??
                           OfficerNotificationPublisher(
                             widget.api.session,
                             widget.person,
@@ -1601,46 +1583,37 @@ class _BasicGamesViewState extends State<BasicGamesView> {
               ),
             ),
           for (final day in ScheduleCalendarProjection.groupByLocalDay(
-            orderedGames.skipWhile(
-              (game) => DateUtils.isSameDay(
-                game.startAt.toLocal(),
-                orderedGames.first.startAt.toLocal(),
-              ),
-            ),
-          ).entries) ...[
+              orderedGames.skipWhile((game) => DateUtils.isSameDay(
+                    game.startAt.toLocal(),
+                    orderedGames.first.startAt.toLocal(),
+                  ))).entries) ...[
             _AgendaDateHeading(day: day.key),
             AppSurfaceCard(
               padding: EdgeInsets.zero,
-              child: Column(
-                children: [
-                  for (final game in day.value)
-                    NextAuthorizedGameCard(
-                      key: ValueKey('home-upcoming-${game.id}'),
-                      api: widget.api,
-                      game: game,
-                      online: widget.online,
-                      showDate: false,
-                      wrapInCard: false,
-                      onReplySaved: () async {
-                        await _memberActionKey.currentState?._refreshGame(game);
-                      },
-                      onOpen: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
+              child: Column(children: [
+                for (final game in day.value)
+                  NextAuthorizedGameCard(
+                    key: ValueKey('home-upcoming-${game.id}'),
+                    api: widget.api,
+                    game: game,
+                    online: widget.online,
+                    showDate: false,
+                    wrapInCard: false,
+                    onReplySaved: () async {
+                      await _memberActionKey.currentState?._refreshGame(game);
+                    },
+                    onOpen: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
                           builder: (_) => widget.online
                               ? GameDetailPage(
                                   api: widget.api,
                                   gameId: game.id,
-                                  onOpenReport: _gameReportOpener,
-                                )
+                                  onOpenReport: _gameReportOpener)
                               : CachedGameDetailPage(
-                                  game: game,
-                                  onOpenReport: _gameReportOpener,
-                                ),
-                        ),
-                      ),
+                                  game: game, onOpenReport: _gameReportOpener)),
                     ),
-                ],
-              ),
+                  ),
+              ]),
             ),
           ],
           if (widget.person.canReadEvents)
@@ -1682,33 +1655,31 @@ class _BasicGamesViewState extends State<BasicGamesView> {
         _HomeTab.notifications,
       _HomeTab.account,
     ];
-    final activeTab = tabs.contains(_selectedTab)
-        ? _selectedTab
-        : _HomeTab.home;
+    final activeTab =
+        tabs.contains(_selectedTab) ? _selectedTab : _HomeTab.home;
     return Material(
-      child: Column(
-        children: [
-          Expanded(
-            child: IndexedStack(
-              key: ValueKey('home-pages-${widget.person.id}'),
-              index: tabs.indexOf(activeTab),
-              children: [
-                for (final tab in tabs)
-                  if (!_visitedTabs.contains(tab))
-                    const SizedBox.shrink()
-                  else
-                    switch (tab) {
-                      _HomeTab.home => home,
-                      _HomeTab.schedule => ScheduleDiscoveryPage(
+        child: Column(
+      children: [
+        Expanded(
+          child: IndexedStack(
+            key: ValueKey('home-pages-${widget.person.id}'),
+            index: tabs.indexOf(activeTab),
+            children: [
+              for (final tab in tabs)
+                if (!_visitedTabs.contains(tab))
+                  const SizedBox.shrink()
+                else
+                  switch (tab) {
+                    _HomeTab.home => home,
+                    _HomeTab.schedule => ScheduleDiscoveryPage(
                         onOpenReport: _gameReportOpener,
                         principalScope: widget.person.id,
                         includeEvents: widget.person.canReadEvents,
                         onTerminalSession: widget.onProfileTerminalSession,
                         api: widget.api,
                         games: widget.games,
-                        online: widget.online,
-                      ),
-                      _HomeTab.reports => AttendanceOverviewPage(
+                        online: widget.online),
+                    _HomeTab.reports => AttendanceOverviewPage(
                         api: widget.api,
                         online: widget.online,
                         person: widget.person,
@@ -1720,21 +1691,18 @@ class _BasicGamesViewState extends State<BasicGamesView> {
                                 ? GameDetailPage(
                                     api: widget.api,
                                     gameId: game.id,
-                                    onOpenReport: _gameReportOpener,
-                                  )
+                                    onOpenReport: _gameReportOpener)
                                 : CachedGameDetailPage(
                                     game: game,
-                                    onOpenReport: _gameReportOpener,
-                                  ),
+                                    onOpenReport: _gameReportOpener),
                           ),
                         ),
                       ),
-                      _HomeTab.notifications => NotificationCenter(
+                    _HomeTab.notifications => NotificationCenter(
                         controller: widget.notificationController!,
                         online: widget.online,
-                        onOpen: _openNotificationDestination,
-                      ),
-                      _HomeTab.account => Material(
+                        onOpen: _openNotificationDestination),
+                    _HomeTab.account => Material(
                         color: context.appTokens.canvas,
                         child: ListView(
                           key: const ValueKey('my-account-list'),
@@ -1746,93 +1714,82 @@ class _BasicGamesViewState extends State<BasicGamesView> {
                           ],
                         ),
                       ),
-                    },
-              ],
+                  },
+            ],
+          ),
+        ),
+        if (activeTab == _HomeTab.home && syncWidgets.isNotEmpty)
+          ColoredBox(
+            color: context.appTokens.canvas,
+            child: Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: AppSpacing.regular),
+              child: Column(children: syncWidgets),
             ),
           ),
-          if (activeTab == _HomeTab.home && syncWidgets.isNotEmpty)
-            ColoredBox(
-              color: context.appTokens.canvas,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.regular,
-                ),
-                child: Column(children: syncWidgets),
-              ),
-            ),
-          NavigationBar(
-            selectedIndex: tabs.indexOf(activeTab),
-            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-            onDestinationSelected: (index) {
-              final tab = tabs[index];
-              final firstVisit = !_visitedTabs.contains(tab);
-              setState(() {
-                _selectedTab = tab;
-                _visitedTabs.add(tab);
-              });
-              if (tab == _HomeTab.notifications && firstVisit) {
-                widget.notificationController!.load(online: widget.online);
-              }
-            },
-            destinations: [
-              for (final tab in tabs)
-                switch (tab) {
-                  _HomeTab.home => const NavigationDestination(
+        NavigationBar(
+          selectedIndex: tabs.indexOf(activeTab),
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          onDestinationSelected: (index) {
+            final tab = tabs[index];
+            final firstVisit = !_visitedTabs.contains(tab);
+            setState(() {
+              _selectedTab = tab;
+              _visitedTabs.add(tab);
+            });
+            if (tab == _HomeTab.notifications && firstVisit) {
+              widget.notificationController!.load(online: widget.online);
+            }
+          },
+          destinations: [
+            for (final tab in tabs)
+              switch (tab) {
+                _HomeTab.home => const NavigationDestination(
                     key: ValueKey('home-tab-games'),
                     icon: Icon(Icons.home_outlined),
                     selectedIcon: Icon(Icons.home),
                     label: '首頁',
                   ),
-                  _HomeTab.schedule => const NavigationDestination(
+                _HomeTab.schedule => const NavigationDestination(
                     key: ValueKey('home-tab-schedule'),
                     icon: Icon(Icons.calendar_month_outlined),
                     selectedIcon: Icon(Icons.calendar_month),
-                    label: '行事曆',
-                  ),
-                  _HomeTab.reports => const NavigationDestination(
+                    label: '行事曆'),
+                _HomeTab.reports => const NavigationDestination(
                     key: ValueKey('home-tab-reports'),
                     icon: Icon(Icons.assessment_outlined),
                     selectedIcon: Icon(Icons.assessment),
-                    label: '出席報表',
-                  ),
-                  _HomeTab.notifications => NavigationDestination(
+                    label: '出席報表'),
+                _HomeTab.notifications => NavigationDestination(
                     key: const ValueKey('home-tab-notifications'),
                     icon: ListenableBuilder(
-                      listenable: widget.notificationController!,
-                      builder: (context, _) => Badge(
-                        isLabelVisible:
-                            widget.notificationController!.unreadCount > 0,
-                        label: Text(
-                          '${widget.notificationController!.unreadCount}',
-                        ),
-                        child: const Icon(Icons.notifications_outlined),
-                      ),
-                    ),
+                        listenable: widget.notificationController!,
+                        builder: (context, _) => Badge(
+                            isLabelVisible:
+                                widget.notificationController!.unreadCount > 0,
+                            label: Text(
+                                '${widget.notificationController!.unreadCount}'),
+                            child: const Icon(Icons.notifications_outlined))),
                     selectedIcon: ListenableBuilder(
-                      listenable: widget.notificationController!,
-                      builder: (context, _) => Badge(
-                        isLabelVisible:
-                            widget.notificationController!.unreadCount > 0,
-                        label: Text(
-                          '${widget.notificationController!.unreadCount}',
-                        ),
-                        child: const Icon(Icons.notifications),
-                      ),
-                    ),
-                    label: '通知',
-                  ),
-                  _HomeTab.account => const NavigationDestination(
+                        listenable: widget.notificationController!,
+                        builder: (context, _) => Badge(
+                            isLabelVisible:
+                                widget.notificationController!.unreadCount > 0,
+                            label: Text(
+                                '${widget.notificationController!.unreadCount}'),
+                            child: const Icon(Icons.notifications))),
+                    label: '通知'),
+                _HomeTab.account => const NavigationDestination(
                     key: ValueKey('home-tab-account'),
                     icon: Icon(Icons.person_outline),
                     selectedIcon: Icon(Icons.person),
                     label: '我的',
                   ),
-                },
-            ],
-          ),
-        ],
-      ),
-    );
+              }
+          ],
+        ),
+      ],
+    ));
   }
 
   void _openNotificationDestination(MobileNotification item) {
@@ -1861,12 +1818,9 @@ class _BasicGamesViewState extends State<BasicGamesView> {
                 ? GameDetailPage(
                     api: widget.api,
                     gameId: game!.id,
-                    onOpenReport: _gameReportOpener,
-                  )
+                    onOpenReport: _gameReportOpener)
                 : CachedGameDetailPage(
-                    game: game!,
-                    onOpenReport: _gameReportOpener,
-                  ),
+                    game: game!, onOpenReport: _gameReportOpener),
           ),
         );
       case NotificationDestinationType.event:
@@ -1932,10 +1886,8 @@ class ScheduleCalendarProjection {
     final last = DateTime(month.year, month.month + 1, 0);
     final days = first.weekday - 1 + last.day;
     final cellCount = compact ? ((days + 6) ~/ 7) * 7 : 42;
-    return List.generate(
-      cellCount,
-      (index) => DateTime(start.year, start.month, start.day + index),
-    );
+    return List.generate(cellCount,
+        (index) => DateTime(start.year, start.month, start.day + index));
   }
 
   static Map<DateTime, List<Game>> groupByLocalDay(Iterable<Game> games) {
@@ -1982,10 +1934,8 @@ class _EventListPageState extends State<EventListPage> {
   Future<void> _replyFromCard(TeamEvent event) async {
     if (_replyBusy || !widget.online || event.cancelled) return;
     final api = widget.api;
-    final operation = AuthOperationContext(
-      api.session.generation,
-      widget.principalScope,
-    );
+    final operation =
+        AuthOperationContext(api.session.generation, widget.principalScope);
     setState(() => _replyBusy = true);
     try {
       EventAttendanceReply? selected;
@@ -1999,23 +1949,18 @@ class _EventListPageState extends State<EventListPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  _eventMetadata(context, event),
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
+                Text(_eventMetadata(context, event),
+                    style: Theme.of(context).textTheme.titleMedium),
                 Text(event.title, style: Theme.of(context).textTheme.bodySmall),
                 const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final option in EventAttendanceReply.values)
-                      ChoiceChip(
-                        label: Text(_eventReplyLabel(option)),
-                        selected: selected == option,
-                        onSelected: (_) => update(() => selected = option),
-                      ),
-                  ],
-                ),
+                Wrap(spacing: 8, children: [
+                  for (final option in EventAttendanceReply.values)
+                    ChoiceChip(
+                      label: Text(_eventReplyLabel(option)),
+                      selected: selected == option,
+                      onSelected: (_) => update(() => selected = option),
+                    ),
+                ]),
               ],
             ),
             actions: [
@@ -2039,12 +1984,8 @@ class _EventListPageState extends State<EventListPage> {
           widget.api != api) {
         return;
       }
-      final saved = await api.replyToEvent(
-        event.id,
-        reply,
-        applyToActivities: false,
-        online: true,
-      );
+      final saved = await api.replyToEvent(event.id, reply,
+          applyToActivities: false, online: true);
       if (!_matches(operation) || !widget.online || widget.api != api) return;
       setState(() {
         _events = _events
@@ -2059,15 +2000,14 @@ class _EventListPageState extends State<EventListPage> {
         final message = switch (error) {
           EventMutationUncertainException() ||
           MutationUncertainException() ||
-          MutationPendingException() => '回覆結果待確認，請開啟活動詳情確認。',
+          MutationPendingException() =>
+            '回覆結果待確認，請開啟活動詳情確認。',
           _ => '回覆未能更新，請稍後重試。',
         };
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(message),
-            duration: const Duration(milliseconds: 1600),
-          ),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(message),
+          duration: const Duration(milliseconds: 1600),
+        ));
       }
     } finally {
       if (mounted) setState(() => _replyBusy = false);
@@ -2171,66 +2111,62 @@ class _EventListPageState extends State<EventListPage> {
           ),
         )
       : _error != null
-      ? Padding(
-          padding: const EdgeInsets.all(AppSpacing.regular),
-          child: Column(
-            children: [
-              const AppStatusPanel(
-                key: ValueKey('events-error'),
-                icon: Icons.error_outline,
-                title: '無法載入活動',
-                message: '請確認網路連線後再試一次。',
+          ? Padding(
+              padding: const EdgeInsets.all(AppSpacing.regular),
+              child: Column(
+                children: [
+                  const AppStatusPanel(
+                    key: ValueKey('events-error'),
+                    icon: Icons.error_outline,
+                    title: '無法載入活動',
+                    message: '請確認網路連線後再試一次。',
+                  ),
+                  const SizedBox(height: AppSpacing.regular),
+                  FilledButton(
+                    key: const ValueKey('events-retry'),
+                    onPressed: _load,
+                    child: const Text('重試'),
+                  ),
+                ],
               ),
-              const SizedBox(height: AppSpacing.regular),
-              FilledButton(
-                key: const ValueKey('events-retry'),
-                onPressed: _load,
-                child: const Text('重試'),
-              ),
-            ],
-          ),
-        )
-      : _events == null
-      ? const Center(
-          child: CircularProgressIndicator(key: ValueKey('events-loading')),
-        )
-      : _events!.isEmpty
-      ? const Padding(
-          padding: EdgeInsets.all(AppSpacing.regular),
-          child: AppStatusPanel(
-            key: ValueKey('events-empty'),
-            icon: Icons.event_available_outlined,
-            title: '目前沒有活動',
-            message: '受邀且已發布的活動會顯示在這裡。',
-          ),
-        )
-      : widget.embedded
-      ? Column(
-          children: [
-            for (var index = 0; index < _events!.length; index++)
-              _eventTile(context, index),
-          ],
-        )
-      : ListView.builder(
-          padding: const EdgeInsets.all(AppSpacing.regular),
-          itemCount: _events!.length,
-          itemBuilder: _eventTile,
-        );
+            )
+          : _events == null
+              ? const Center(
+                  child: CircularProgressIndicator(
+                    key: ValueKey('events-loading'),
+                  ),
+                )
+              : _events!.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.all(AppSpacing.regular),
+                      child: AppStatusPanel(
+                        key: ValueKey('events-empty'),
+                        icon: Icons.event_available_outlined,
+                        title: '目前沒有活動',
+                        message: '受邀且已發布的活動會顯示在這裡。',
+                      ),
+                    )
+                  : widget.embedded
+                      ? Column(children: [
+                          for (var index = 0; index < _events!.length; index++)
+                            _eventTile(context, index),
+                        ])
+                      : ListView.builder(
+                          padding: const EdgeInsets.all(AppSpacing.regular),
+                          itemCount: _events!.length,
+                          itemBuilder: _eventTile,
+                        );
 
   Widget _eventTile(BuildContext context, int index) {
     final event = _events![index];
     final venues = event.activities
-        .map(
-          (activity) => visibleLinkedGame(
-            activity.linkedGameId,
-            widget.visibleGames,
-          )?.location,
-        )
+        .map((activity) =>
+            visibleLinkedGame(activity.linkedGameId, widget.visibleGames)
+                ?.location)
         .whereType<String>()
         .where((location) => location.trim().isNotEmpty)
         .toSet();
-    final startsDay =
-        index == 0 ||
+    final startsDay = index == 0 ||
         !DateUtils.isSameDay(
           _events![index - 1].startAt.toLocal(),
           event.startAt.toLocal(),
@@ -2246,43 +2182,32 @@ class _EventListPageState extends State<EventListPage> {
           child: ListTile(
             key: ValueKey('event-${event.id}'),
             contentPadding: const EdgeInsets.fromLTRB(
-              AppSpacing.compact,
-              12,
-              AppSpacing.compact,
-              12,
-            ),
+                AppSpacing.compact, 12, AppSpacing.compact, 12),
             leading: widget.embedded
                 ? _GameDateBlock(start: event.startAt.toLocal())
                 : null,
             minLeadingWidth: 52,
-            title: Text(
-              event.title,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+            title: Text(event.title,
+                style: Theme.of(context).textTheme.titleMedium),
             subtitle: Padding(
               padding: const EdgeInsets.only(top: AppSpacing.compact),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    _eventMetadata(context, event, includeDate: false),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
+                  Text(_eventMetadata(context, event, includeDate: false),
+                      style: Theme.of(context).textTheme.bodySmall),
                   if (venues.isNotEmpty) Text('賽事場地：${venues.join('・')}'),
                   const SizedBox(height: AppSpacing.compact),
                   if (event.cancelled)
                     const AppStatusBadge(
-                      label: '已取消',
-                      tone: AppStatusTone.danger,
-                    )
+                        label: '已取消', tone: AppStatusTone.danger)
                   else if (event.attendance != null)
                     _EventReplyBadge(
-                      large: widget.embedded,
-                      onTap: widget.embedded && widget.online && !_replyBusy
-                          ? () => _replyFromCard(event)
-                          : null,
-                      reply: event.attendance!.ownReply,
-                    )
+                        large: widget.embedded,
+                        onTap: widget.embedded && widget.online && !_replyBusy
+                            ? () => _replyFromCard(event)
+                            : null,
+                        reply: event.attendance!.ownReply)
                   else
                     const AppStatusBadge(label: '查看出席狀態'),
                 ],
@@ -2396,13 +2321,11 @@ class _EventDetailPageState extends State<EventDetailPage> {
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('確認出席回覆'),
-          content: Text(
-            [
-              target,
-              if (current != null) '目前回覆：$current',
-              '這次選擇：$reply',
-            ].join('\n'),
-          ),
+          content: Text([
+            target,
+            if (current != null) '目前回覆：$current',
+            '這次選擇：$reply',
+          ].join('\n')),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -2449,11 +2372,8 @@ class _EventDetailPageState extends State<EventDetailPage> {
   Future<void> _replyEvent(EventAttendanceReply reply, bool applyAll) async {
     final event = _event;
     if (event == null ||
-        !await _confirm(
-          event.title,
-          _eventReplyLabel(reply),
-          current: _eventReplyLabel(event.attendance?.ownReply),
-        )) {
+        !await _confirm(event.title, _eventReplyLabel(reply),
+            current: _eventReplyLabel(event.attendance?.ownReply))) {
       return;
     }
     await _save(() async {
@@ -2472,11 +2392,8 @@ class _EventDetailPageState extends State<EventDetailPage> {
   ) async {
     final event = _event;
     if (event == null ||
-        !await _confirm(
-          activity.title,
-          _eventReplyLabel(reply),
-          current: _eventReplyLabel(activity.attendance?.ownReply),
-        )) {
+        !await _confirm(activity.title, _eventReplyLabel(reply),
+            current: _eventReplyLabel(activity.attendance?.ownReply))) {
       return;
     }
     await _save(() async {
@@ -2518,130 +2435,129 @@ class _EventDetailPageState extends State<EventDetailPage> {
               ),
             )
           : event == null
-          ? const Center(
-              child: CircularProgressIndicator(
-                key: ValueKey('event-detail-loading'),
-              ),
-            )
-          : ListView(
-              padding: const EdgeInsets.all(AppSpacing.regular),
-              children: [
-                AppSurfaceCard(
-                  padding: const EdgeInsets.all(AppSpacing.generous),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AppPageTitle(title: event.title),
+              ? const Center(
+                  child: CircularProgressIndicator(
+                    key: ValueKey('event-detail-loading'),
+                  ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.all(AppSpacing.regular),
+                  children: [
+                    AppSurfaceCard(
+                      padding: const EdgeInsets.all(AppSpacing.generous),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            AppPageTitle(title: event.title),
+                            const SizedBox(height: AppSpacing.regular),
+                            Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Icon(Icons.calendar_today_outlined,
+                                      size: 18),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                      child:
+                                          Text(_eventMetadata(context, event))),
+                                ]),
+                            const SizedBox(height: AppSpacing.compact),
+                            AppStatusBadge(
+                                label:
+                                    '受邀身分：${_participationCategoryLabel(event.participationCategory)}'),
+                            GameDayTools(
+                                id: event.id,
+                                title: event.title,
+                                start: event.startAt,
+                                end: event.endAt),
+                          ]),
+                    ),
+                    if (event.cancelled) ...[
                       const SizedBox(height: AppSpacing.regular),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(Icons.calendar_today_outlined, size: 18),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(_eventMetadata(context, event))),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.compact),
-                      AppStatusBadge(
-                        label:
-                            '受邀身分：${_participationCategoryLabel(event.participationCategory)}',
-                      ),
-                      GameDayTools(
-                        id: event.id,
-                        title: event.title,
-                        start: event.startAt,
-                        end: event.endAt,
+                      const AppStatusPanel(
+                        key: ValueKey('event-cancelled'),
+                        icon: Icons.event_busy,
+                        title: '活動已取消',
+                        message: '此活動與行程僅供查看。',
                       ),
                     ],
-                  ),
+                    if (event.attendance != null) ...[
+                      const SizedBox(height: AppSpacing.compact),
+                      AppSurfaceCard(
+                          padding: const EdgeInsets.all(AppSpacing.regular),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const AppPageTitle(title: '整體活動出席'),
+                                const SizedBox(height: AppSpacing.compact),
+                                _EventReplyBadge(
+                                    reply: event.attendance!.ownReply),
+                                const SizedBox(height: AppSpacing.compact),
+                                const Text('回覆整體活動；比賽出席請另行回覆。'),
+                                Wrap(
+                                  spacing: AppSpacing.compact,
+                                  runSpacing: 0,
+                                  children: [
+                                    for (final reply
+                                        in EventAttendanceReply.values)
+                                      FilledButton.tonal(
+                                        style: FilledButton.styleFrom(
+                                            visualDensity:
+                                                VisualDensity.compact),
+                                        key: ValueKey(
+                                            'event-reply-${reply.wire}'),
+                                        onPressed: _saving
+                                            ? null
+                                            : () => _replyEvent(reply, false),
+                                        child: Text(_eventReplyLabel(reply)),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: AppSpacing.compact),
+                                Text('一併更新一般行程',
+                                    style:
+                                        Theme.of(context).textTheme.labelLarge),
+                                Wrap(
+                                    spacing: AppSpacing.compact,
+                                    runSpacing: 0,
+                                    children: [
+                                      for (final reply
+                                          in EventAttendanceReply.values)
+                                        OutlinedButton(
+                                          style: OutlinedButton.styleFrom(
+                                              visualDensity:
+                                                  VisualDensity.compact),
+                                          key: ValueKey(
+                                              'event-reply-${reply.wire}-apply-all'),
+                                          onPressed: _saving
+                                              ? null
+                                              : () => _replyEvent(reply, true),
+                                          child: Text(
+                                              '${_eventReplyLabel(reply)}並套用'),
+                                        ),
+                                    ]),
+                              ])),
+                    ],
+                    if (_mutationMessage != null) ...[
+                      const SizedBox(height: AppSpacing.compact),
+                      Text(
+                        _mutationMessage!,
+                        key: const ValueKey('event-mutation-message'),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.regular),
+                    Text('行程', style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: AppSpacing.compact),
+                    if (event.activities.isEmpty)
+                      const AppStatusPanel(
+                        key: ValueKey('activities-empty'),
+                        icon: Icons.schedule_outlined,
+                        title: '尚無行程',
+                        message: '此活動目前沒有可顯示的行程項目。',
+                      ),
+                    for (final activity in event.activities)
+                      _activityTile(context, activity),
+                  ],
                 ),
-                if (event.cancelled) ...[
-                  const SizedBox(height: AppSpacing.regular),
-                  const AppStatusPanel(
-                    key: ValueKey('event-cancelled'),
-                    icon: Icons.event_busy,
-                    title: '活動已取消',
-                    message: '此活動與行程僅供查看。',
-                  ),
-                ],
-                if (event.attendance != null) ...[
-                  const SizedBox(height: AppSpacing.compact),
-                  AppSurfaceCard(
-                    padding: const EdgeInsets.all(AppSpacing.regular),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const AppPageTitle(title: '整體活動出席'),
-                        const SizedBox(height: AppSpacing.compact),
-                        _EventReplyBadge(reply: event.attendance!.ownReply),
-                        const SizedBox(height: AppSpacing.compact),
-                        const Text('回覆整體活動；比賽出席請另行回覆。'),
-                        Wrap(
-                          spacing: AppSpacing.compact,
-                          runSpacing: 0,
-                          children: [
-                            for (final reply in EventAttendanceReply.values)
-                              FilledButton.tonal(
-                                style: FilledButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                ),
-                                key: ValueKey('event-reply-${reply.wire}'),
-                                onPressed: _saving
-                                    ? null
-                                    : () => _replyEvent(reply, false),
-                                child: Text(_eventReplyLabel(reply)),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.compact),
-                        Text(
-                          '一併更新一般行程',
-                          style: Theme.of(context).textTheme.labelLarge,
-                        ),
-                        Wrap(
-                          spacing: AppSpacing.compact,
-                          runSpacing: 0,
-                          children: [
-                            for (final reply in EventAttendanceReply.values)
-                              OutlinedButton(
-                                style: OutlinedButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                ),
-                                key: ValueKey(
-                                  'event-reply-${reply.wire}-apply-all',
-                                ),
-                                onPressed: _saving
-                                    ? null
-                                    : () => _replyEvent(reply, true),
-                                child: Text('${_eventReplyLabel(reply)}並套用'),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                if (_mutationMessage != null) ...[
-                  const SizedBox(height: AppSpacing.compact),
-                  Text(
-                    _mutationMessage!,
-                    key: const ValueKey('event-mutation-message'),
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.regular),
-                Text('行程', style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: AppSpacing.compact),
-                if (event.activities.isEmpty)
-                  const AppStatusPanel(
-                    key: ValueKey('activities-empty'),
-                    icon: Icons.schedule_outlined,
-                    title: '尚無行程',
-                    message: '此活動目前沒有可顯示的行程項目。',
-                  ),
-                for (final activity in event.activities)
-                  _activityTile(context, activity),
-              ],
-            ),
     );
   }
 
@@ -2654,31 +2570,27 @@ class _EventDetailPageState extends State<EventDetailPage> {
           ListTile(
             key: ValueKey('activity-${activity.id}'),
             leading: const Icon(Icons.schedule_outlined),
-            title: Text(
-              activity.title,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            subtitle: Text(
-              _activityMetadata(context, activity, eventDate: _event?.startAt),
-            ),
+            title: Text(activity.title,
+                style: Theme.of(context).textTheme.titleMedium),
+            subtitle: Text(_activityMetadata(context, activity,
+                eventDate: _event?.startAt)),
             trailing: game == null ? null : const Icon(Icons.sports_basketball),
             onTap: game == null
                 ? null
                 : () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => GameDetailPage(
-                        onOpenReport: widget.onOpenReport,
-                        api: widget.api,
-                        gameId: game.id,
+                      MaterialPageRoute<void>(
+                        builder: (_) => GameDetailPage(
+                          onOpenReport: widget.onOpenReport,
+                          api: widget.api,
+                          gameId: game.id,
+                        ),
                       ),
                     ),
-                  ),
           ),
           if (activity.attendance != null)
             Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.regular,
-              ),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: AppSpacing.regular),
               child: _EventReplyBadge(reply: activity.attendance!.ownReply),
             ),
           if (game != null)
@@ -2699,8 +2611,7 @@ class _EventDetailPageState extends State<EventDetailPage> {
                   for (final reply in EventAttendanceReply.values)
                     OutlinedButton(
                       key: ValueKey(
-                        'activity-${activity.id}-reply-${reply.wire}',
-                      ),
+                          'activity-${activity.id}-reply-${reply.wire}'),
                       onPressed: _saving
                           ? null
                           : () => _replyActivity(activity, reply),
@@ -2722,11 +2633,9 @@ class _EventDetailPageState extends State<EventDetailPage> {
                   for (final reply in AttendanceReply.values)
                     OutlinedButton(
                       key: ValueKey(
-                        'activity-${activity.id}-game-reply-${reply.wire}',
-                      ),
-                      onPressed: _saving
-                          ? null
-                          : () => _replyLinkedGame(game, reply),
+                          'activity-${activity.id}-game-reply-${reply.wire}'),
+                      onPressed:
+                          _saving ? null : () => _replyLinkedGame(game, reply),
                       child: Text(_replyLabel(reply)),
                     ),
                 ],
@@ -2767,11 +2676,11 @@ class _EventReplyBadge extends StatelessWidget {
 }
 
 String _eventReplyLabel(EventAttendanceReply? reply) => switch (reply) {
-  EventAttendanceReply.attending => '參加',
-  EventAttendanceReply.notAttending => '不參加',
-  EventAttendanceReply.maybe => '可能參加',
-  null => '尚未回覆',
-};
+      EventAttendanceReply.attending => '參加',
+      EventAttendanceReply.notAttending => '不參加',
+      EventAttendanceReply.maybe => '可能參加',
+      null => '尚未回覆',
+    };
 
 String _participationCategoryLabel(EventParticipationCategory category) =>
     switch (category) {
@@ -2790,17 +2699,13 @@ Game? visibleLinkedGame(String? linkedGameId, Iterable<Game> visibleGames) {
   return null;
 }
 
-String _eventMetadata(
-  BuildContext context,
-  TeamEvent event, {
-  bool includeDate = true,
-}) {
+String _eventMetadata(BuildContext context, TeamEvent event,
+    {bool includeDate = true}) {
   final localizations = MaterialLocalizations.of(context);
   final localStart = event.startAt.toLocal();
   final localEnd = event.endAt?.toLocal();
-  final start = localizations.formatTimeOfDay(
-    TimeOfDay.fromDateTime(localStart),
-  );
+  final start =
+      localizations.formatTimeOfDay(TimeOfDay.fromDateTime(localStart));
   final end = localEnd == null
       ? ''
       : '–${DateUtils.isSameDay(localStart, localEnd) ? '' : '${localizations.formatFullDate(localEnd)} '}${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(localEnd))}';
@@ -2813,22 +2718,17 @@ class _AgendaDateHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: AppSpacing.compact),
-    child: Semantics(
-      header: true,
-      child: Text(
-        MaterialLocalizations.of(context).formatFullDate(day),
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
-    ),
-  );
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.compact),
+        child: Semantics(
+          header: true,
+          child: Text(MaterialLocalizations.of(context).formatFullDate(day),
+              style: Theme.of(context).textTheme.titleMedium),
+        ),
+      );
 }
 
-String _activityMetadata(
-  BuildContext context,
-  EventActivity activity, {
-  DateTime? eventDate,
-}) {
+String _activityMetadata(BuildContext context, EventActivity activity,
+    {DateTime? eventDate}) {
   final localizations = MaterialLocalizations.of(context);
   final start = activity.startAt.toLocal();
   final end = activity.endAt?.toLocal();
@@ -2837,8 +2737,8 @@ String _activityMetadata(
       : '–${DateUtils.isSameDay(start, end) ? '' : '${localizations.formatFullDate(end)} '}${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(end))}';
   final dateLabel =
       eventDate != null && DateUtils.isSameDay(eventDate.toLocal(), start)
-      ? ''
-      : '${localizations.formatFullDate(start)} ';
+          ? ''
+          : '${localizations.formatFullDate(start)} ';
   return '$dateLabel'
       '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(start))}$endLabel';
 }
@@ -2884,15 +2784,14 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
   @override
   void initState() {
     super.initState();
-    _presentation = _combined
-        ? SchedulePresentation.month
-        : SchedulePresentation.agenda;
+    _presentation =
+        _combined ? SchedulePresentation.month : SchedulePresentation.agenda;
     _selectedDay = widget.games.isEmpty
         ? ScheduleCalendarProjection.dateOnly(DateTime.now())
         : ScheduleCalendarProjection.localGameDay(
-            (List<Game>.of(
-                  widget.games,
-                )..sort((left, right) => left.startAt.compareTo(right.startAt)))
+            (List<Game>.of(widget.games)
+                  ..sort(
+                      (left, right) => left.startAt.compareTo(right.startAt)))
                 .first,
           );
     if (_combined && widget.includeEvents && widget.online) _loadEvents();
@@ -2978,12 +2877,11 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
         return false;
       }
       if (query.isEmpty) return true;
-      return [
-        game.homeTeam,
-        game.awayTeam,
-        game.location,
-      ].whereType<String>().any((value) => value.toLowerCase().contains(query));
-    }).toList()..sort((left, right) => left.startAt.compareTo(right.startAt));
+      return [game.homeTeam, game.awayTeam, game.location]
+          .whereType<String>()
+          .any((value) => value.toLowerCase().contains(query));
+    }).toList()
+      ..sort((left, right) => left.startAt.compareTo(right.startAt));
     return games;
   }
 
@@ -3000,7 +2898,10 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
         padding: const EdgeInsets.all(AppSpacing.regular),
         children: [
           if (_combined)
-            const AppPageTitle(title: '行事曆', subtitle: '選擇日期，查看當天的比賽和活動。'),
+            const AppPageTitle(
+              title: '行事曆',
+              subtitle: '選擇日期，查看當天的比賽和活動。',
+            ),
           if (!widget.online)
             const AppStatusPanel(
               icon: Icons.cloud_off,
@@ -3008,7 +2909,10 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
               message: '目前顯示已載入的賽事，活動需連線查看。',
             ),
           if (!_combined)
-            const AppPageTitle(title: '球隊賽程', subtitle: '查看賽事，安排下一次上場。'),
+            const AppPageTitle(
+              title: '球隊賽程',
+              subtitle: '查看賽事，安排下一次上場。',
+            ),
           if (_loadingEvents) const LinearProgressIndicator(),
           if (_eventsFailed)
             TextButton.icon(
@@ -3018,58 +2922,43 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
             ),
           if (!_combined) const SizedBox(height: AppSpacing.regular),
           if (!_combined)
-            Wrap(
-              spacing: 8,
-              children: [
-                TextButton.icon(
+            Wrap(spacing: 8, children: [
+              TextButton.icon(
                   key: const ValueKey('schedule-jump-today'),
                   icon: const Icon(Icons.today),
                   label: const Text('今天'),
                   onPressed: () => setState(() {
-                    _selectedDay = ScheduleCalendarProjection.dateOnly(
-                      DateTime.now(),
-                    );
-                    _presentation = SchedulePresentation.week;
-                  }),
-                ),
-                TextButton.icon(
+                        _selectedDay =
+                            ScheduleCalendarProjection.dateOnly(DateTime.now());
+                        _presentation = SchedulePresentation.week;
+                      })),
+              TextButton.icon(
                   key: const ValueKey('schedule-jump-next'),
                   icon: const Icon(Icons.skip_next),
                   label: const Text('下一場'),
-                  onPressed:
-                      games
+                  onPressed: games
                           .where((game) => game.startAt.isAfter(DateTime.now()))
                           .isEmpty
                       ? null
                       : () => setState(() {
-                          _selectedDay =
-                              ScheduleCalendarProjection.localGameDay(
-                                games.firstWhere(
-                                  (game) =>
-                                      game.startAt.isAfter(DateTime.now()),
-                                ),
-                              );
-                          _presentation = SchedulePresentation.week;
-                        }),
-                ),
-                TextButton.icon(
+                            _selectedDay =
+                                ScheduleCalendarProjection.localGameDay(
+                                    games.firstWhere((game) =>
+                                        game.startAt.isAfter(DateTime.now())));
+                            _presentation = SchedulePresentation.week;
+                          })),
+              TextButton.icon(
                   key: const ValueKey('schedule-toggle-filters'),
                   icon: Icon(_filtersExpanded ? Icons.expand_less : Icons.tune),
-                  label: Text(
-                    _filtersExpanded
-                        ? '收合篩選'
-                        : '篩選・${_filterLabel(_filter)}・${games.length} 場',
-                  ),
+                  label: Text(_filtersExpanded
+                      ? '收合篩選'
+                      : '篩選・${_filterLabel(_filter)}・${games.length} 場'),
                   onPressed: () =>
-                      setState(() => _filtersExpanded = !_filtersExpanded),
-                ),
-              ],
-            ),
+                      setState(() => _filtersExpanded = !_filtersExpanded)),
+            ]),
           if (!_combined && !_filtersExpanded && _query.trim().isNotEmpty)
-            Text(
-              '搜尋：${_query.trim()}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            Text('搜尋：${_query.trim()}',
+                style: Theme.of(context).textTheme.bodySmall),
           if (!_combined && _filtersExpanded)
             AppSurfaceCard(
               key: const ValueKey('schedule-filter-panel'),
@@ -3096,13 +2985,11 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
                           label: Text(_filterLabel(filter)),
                           selectedColor: Theme.of(context).colorScheme.primary,
                           labelStyle: TextStyle(
-                            color: _filter == filter
-                                ? Theme.of(context).colorScheme.onPrimary
-                                : context.appTokens.text,
-                          ),
-                          checkmarkColor: Theme.of(context)
-                              .colorScheme
-                              .onPrimary,
+                              color: _filter == filter
+                                  ? Theme.of(context).colorScheme.onPrimary
+                                  : context.appTokens.text),
+                          checkmarkColor:
+                              Theme.of(context).colorScheme.onPrimary,
                           selected: _filter == filter,
                           onSelected: (_) => setState(() => _filter = filter),
                         ),
@@ -3140,21 +3027,18 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
               key: const ValueKey('schedule-presentation-switch'),
               segments: [
                 const ButtonSegment(
-                  value: SchedulePresentation.month,
-                  icon: Icon(Icons.calendar_month_outlined),
-                  label: Text('月'),
-                ),
+                    value: SchedulePresentation.month,
+                    icon: Icon(Icons.calendar_month_outlined),
+                    label: Text('月')),
                 const ButtonSegment(
-                  value: SchedulePresentation.week,
-                  icon: Icon(Icons.view_week_outlined),
-                  label: Text('週'),
-                ),
+                    value: SchedulePresentation.week,
+                    icon: Icon(Icons.view_week_outlined),
+                    label: Text('週')),
                 if (!_combined)
                   const ButtonSegment(
-                    value: SchedulePresentation.agenda,
-                    icon: Icon(Icons.view_agenda_outlined),
-                    label: Text('列表'),
-                  ),
+                      value: SchedulePresentation.agenda,
+                      icon: Icon(Icons.view_agenda_outlined),
+                      label: Text('列表')),
               ],
               selected: {_presentation},
               onSelectionChanged: (selection) =>
@@ -3168,14 +3052,13 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
                 alignment: Alignment.center,
                 children: [
                   Align(
-                    alignment: Alignment.centerLeft,
-                    child: IconButton(
-                      key: const ValueKey('schedule-previous-period'),
-                      tooltip: '上一期間',
-                      onPressed: () => setState(() => _movePeriod(-1)),
-                      icon: const Icon(Icons.chevron_left),
-                    ),
-                  ),
+                      alignment: Alignment.centerLeft,
+                      child: IconButton(
+                        key: const ValueKey('schedule-previous-period'),
+                        tooltip: '上一期間',
+                        onPressed: () => setState(() => _movePeriod(-1)),
+                        icon: const Icon(Icons.chevron_left),
+                      )),
                   Text(
                     _periodLabel(localizations),
                     textAlign: TextAlign.center,
@@ -3183,28 +3066,27 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   Align(
-                    alignment: Alignment.centerRight,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        TextButton(
-                          key: const ValueKey('schedule-today'),
-                          onPressed: () => setState(() {
-                            _selectedDay = ScheduleCalendarProjection.dateOnly(
-                              DateTime.now(),
-                            );
-                          }),
-                          child: const Text('今天'),
-                        ),
-                        IconButton(
-                          key: const ValueKey('schedule-next-period'),
-                          tooltip: '下一期間',
-                          onPressed: () => setState(() => _movePeriod(1)),
-                          icon: const Icon(Icons.chevron_right),
-                        ),
-                      ],
-                    ),
-                  ),
+                      alignment: Alignment.centerRight,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TextButton(
+                            key: const ValueKey('schedule-today'),
+                            onPressed: () => setState(() {
+                              _selectedDay =
+                                  ScheduleCalendarProjection.dateOnly(
+                                      DateTime.now());
+                            }),
+                            child: const Text('今天'),
+                          ),
+                          IconButton(
+                            key: const ValueKey('schedule-next-period'),
+                            tooltip: '下一期間',
+                            onPressed: () => setState(() => _movePeriod(1)),
+                            icon: const Icon(Icons.chevron_right),
+                          ),
+                        ],
+                      )),
                 ],
               ),
             ),
@@ -3234,7 +3116,7 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
       if (games.isEmpty) return [_noMatchPanel()];
       return [
         for (final entry in groups.entries)
-          ..._daySection(localizations, entry.key, entry.value),
+          ..._daySection(localizations, entry.key, entry.value)
       ];
     }
     if (_presentation == SchedulePresentation.week) {
@@ -3246,9 +3128,8 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
             groups[day] ?? const [],
             events: _eventsOnDay(day),
             compactEmpty: true,
-            emptyState: allGroups[day]?.isNotEmpty ?? false
-                ? 'no-match'
-                : 'no-games',
+            emptyState:
+                allGroups[day]?.isNotEmpty ?? false ? 'no-match' : 'no-games',
           ),
       ];
     }
@@ -3268,23 +3149,16 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
                       spacing: 14,
                       children: [
                         _calendarMarker(
-                          Icons.sports_baseball,
-                          appStitchRed,
-                          '比賽',
-                        ),
-                        _calendarMarker(
-                          Icons.event_note_outlined,
-                          context.appTokens.success,
-                          '活動',
-                        ),
+                            Icons.sports_baseball, appStitchRed, '比賽'),
+                        _calendarMarker(Icons.event_note_outlined,
+                            context.appTokens.success, '活動'),
                       ],
                     ),
                   ),
                 Padding(
                   key: const ValueKey('schedule-weekday-labels'),
-                  padding: const EdgeInsets.symmetric(
-                    vertical: AppSpacing.compact,
-                  ),
+                  padding:
+                      const EdgeInsets.symmetric(vertical: AppSpacing.compact),
                   child: Row(
                     children: [
                       for (final weekday in const [
@@ -3294,16 +3168,16 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
                         '四',
                         '五',
                         '六',
-                        '日',
+                        '日'
                       ])
                         Expanded(
-                          child: Text(
-                            weekday,
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.labelMedium
-                                ?.copyWith(color: context.appTokens.muted),
-                          ),
-                        ),
+                            child: Text(weekday,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(
+                                        color: context.appTokens.muted))),
                     ],
                   ),
                 ),
@@ -3318,9 +3192,11 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
                     children: [
                       for (final (day, gameCount) in [
                         for (final day in ScheduleCalendarProjection.monthGrid(
-                          _selectedDay,
-                        ))
-                          (day, groups[day]?.length ?? 0),
+                            _selectedDay))
+                          (
+                            day,
+                            groups[day]?.length ?? 0,
+                          ),
                       ])
                         Semantics(
                           selected: day == _selectedDay,
@@ -3338,30 +3214,23 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
                                   : null,
                               side: day == _selectedDay
                                   ? BorderSide(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .primary,
+                                      color:
+                                          Theme.of(context).colorScheme.primary,
                                       width: 2,
                                     )
                                   : null,
                             ),
                             onPressed: () => setState(() => _selectedDay = day),
                             child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  '${day.day}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                if (gameCount > 0)
-                                  Text(
-                                    '$gameCount 場',
-                                    style: const TextStyle(fontSize: 10),
-                                  ),
-                              ],
-                            ),
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text('${day.day}',
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w800)),
+                                  if (gameCount > 0)
+                                    Text('$gameCount 場',
+                                        style: const TextStyle(fontSize: 10)),
+                                ]),
                           ),
                         ),
                     ],
@@ -3375,18 +3244,13 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
         if (groups[_selectedDay]?.isNotEmpty == true ||
             _eventsOnDay(_selectedDay).isNotEmpty)
           ..._daySection(
-            localizations,
-            _selectedDay,
-            groups[_selectedDay] ?? const [],
-            events: _eventsOnDay(_selectedDay),
-          )
+              localizations, _selectedDay, groups[_selectedDay] ?? const [],
+              events: _eventsOnDay(_selectedDay))
         else
           AppStatusPanel(
-            key: ValueKey(
-              _query.trim().isEmpty
-                  ? 'schedule-day-no-games'
-                  : 'schedule-day-no-match',
-            ),
+            key: ValueKey(_query.trim().isEmpty
+                ? 'schedule-day-no-games'
+                : 'schedule-day-no-match'),
             icon: Icons.event_busy,
             title: '這一天沒有符合的比賽或活動',
           )
@@ -3404,36 +3268,25 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
     ];
   }
 
-  Widget _calendarMarker(IconData icon, Color color, String label) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(icon, color: color, size: 13),
-      const SizedBox(width: 3),
-      Text(label, style: TextStyle(color: color, fontSize: 11)),
-    ],
-  );
+  Widget _calendarMarker(IconData icon, Color color, String label) =>
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, color: color, size: 13),
+        const SizedBox(width: 3),
+        Text(label, style: TextStyle(color: color, fontSize: 11)),
+      ]);
 
   Widget _combinedMonthGrid(
-    MaterialLocalizations localizations,
-    Map<DateTime, List<Game>> games,
-  ) {
-    final days = ScheduleCalendarProjection.monthGrid(
-      _selectedDay,
-      compact: true,
-    );
+      MaterialLocalizations localizations, Map<DateTime, List<Game>> games) {
+    final days =
+        ScheduleCalendarProjection.monthGrid(_selectedDay, compact: true);
     final colors = Theme.of(context).colorScheme;
     final tokens = context.appTokens;
     return Column(
       key: const ValueKey('schedule-month-grid'),
       children: [
         for (var start = 0; start < days.length; start += 7)
-          _calendarWeek(
-            days.sublist(start, start + 7),
-            games,
-            localizations,
-            colors,
-            tokens,
-          ),
+          _calendarWeek(days.sublist(start, start + 7), games, localizations,
+              colors, tokens),
       ],
     );
   }
@@ -3476,124 +3329,100 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final cellWidth = constraints.maxWidth / days.length;
-          return Stack(
-            children: [
-              Row(
-                children: [
-                  for (final (index, day) in days.indexed)
-                    Expanded(
-                      child: Semantics(
-                        selected: day == _selectedDay,
-                        label:
-                            '${localizations.formatFullDate(day)}，'
-                            '${games[day]?.length ?? 0} 場比賽，${activities[index].length} 項活動',
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 1),
-                          child: TextButton(
-                            key: ValueKey('schedule-day-${_dayToken(day)}'),
-                            style: TextButton.styleFrom(
-                              minimumSize: const Size(0, 48),
-                              padding: EdgeInsets.only(
-                                bottom: laneEnds.length * 3.0,
-                              ),
-                              backgroundColor: day == _selectedDay
-                                  ? tokens.hero
-                                  : games[day]?.isNotEmpty == true ||
+      child: LayoutBuilder(builder: (context, constraints) {
+        final cellWidth = constraints.maxWidth / days.length;
+        return Stack(
+          children: [
+            Row(
+              children: [
+                for (final (index, day) in days.indexed)
+                  Expanded(
+                    child: Semantics(
+                      selected: day == _selectedDay,
+                      label: '${localizations.formatFullDate(day)}，'
+                          '${games[day]?.length ?? 0} 場比賽，${activities[index].length} 項活動',
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 1),
+                        child: TextButton(
+                          key: ValueKey('schedule-day-${_dayToken(day)}'),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            padding:
+                                EdgeInsets.only(bottom: laneEnds.length * 3.0),
+                            backgroundColor: day == _selectedDay
+                                ? tokens.hero
+                                : games[day]?.isNotEmpty == true ||
                                         activities[index].isNotEmpty
-                                  ? tokens.canvas
-                                  : Colors.transparent,
-                              foregroundColor: day == _selectedDay
-                                  ? Colors.white
-                                  : day.month != _selectedDay.month
-                                  ? tokens.muted.withValues(alpha: 0.55)
-                                  : games[day]?.isNotEmpty == true ||
-                                        activities[index].isNotEmpty
-                                  ? tokens.text
-                                  : tokens.muted,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                side: day == today && day != _selectedDay
-                                    ? BorderSide(color: tokens.hero, width: 1.5)
-                                    : BorderSide.none,
-                              ),
+                                    ? tokens.canvas
+                                    : Colors.transparent,
+                            foregroundColor: day == _selectedDay
+                                ? Colors.white
+                                : day.month != _selectedDay.month
+                                    ? tokens.muted.withValues(alpha: 0.55)
+                                    : games[day]?.isNotEmpty == true ||
+                                            activities[index].isNotEmpty
+                                        ? tokens.text
+                                        : tokens.muted,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: day == today && day != _selectedDay
+                                  ? BorderSide(color: tokens.hero, width: 1.5)
+                                  : BorderSide.none,
                             ),
-                            onPressed: () => setState(() => _selectedDay = day),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  '${day.day}',
-                                  style: appNumericStyle(size: 19),
-                                ),
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Row(
-                                    children: [
-                                      if (games[day] case final scheduled?)
-                                        _calendarMarker(
+                          ),
+                          onPressed: () => setState(() => _selectedDay = day),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text('${day.day}',
+                                  style: appNumericStyle(size: 19)),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  children: [
+                                    if (games[day] case final scheduled?)
+                                      _calendarMarker(
                                           Icons.sports_baseball,
                                           day == _selectedDay
                                               ? Colors.white
                                               : appStitchRed,
-                                          '${scheduled.length}',
-                                        ),
-                                      if (activities[index].length
-                                          case final count when count > 0)
-                                        _calendarMarker(
+                                          '${scheduled.length}'),
+                                    if (activities[index].length
+                                        case final count when count > 0)
+                                      _calendarMarker(
                                           Icons.event_note_outlined,
                                           day == _selectedDay
                                               ? Colors.white
                                               : tokens.success,
-                                          '$count',
-                                        ),
-                                    ],
-                                  ),
+                                          '$count'),
+                                  ],
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
                     ),
-                ],
-              ),
-              for (final line in lines)
-                _calendarEventUnderline(
-                  line.event,
-                  days,
-                  line.first,
-                  line.last,
-                  line.lane,
-                  cellWidth,
-                ),
-            ],
-          );
-        },
-      ),
+                  ),
+              ],
+            ),
+            for (final line in lines)
+              _calendarEventUnderline(line.event, days, line.first, line.last,
+                  line.lane, cellWidth),
+          ],
+        );
+      }),
     );
   }
 
-  Widget _calendarEventUnderline(
-    TeamEvent event,
-    List<DateTime> days,
-    int first,
-    int last,
-    int lane,
-    double cellWidth,
-  ) {
+  Widget _calendarEventUnderline(TeamEvent event, List<DateTime> days,
+      int first, int last, int lane, double cellWidth) {
     final tokens = context.appTokens;
-    final startsHere = DateUtils.isSameDay(
-      event.startAt.toLocal(),
-      days[first],
-    );
+    final startsHere =
+        DateUtils.isSameDay(event.startAt.toLocal(), days[first]);
     final lastDay = days[last];
     final continues = ScheduleCalendarProjection.eventOverlapsDay(
-      event,
-      DateTime(lastDay.year, lastDay.month, lastDay.day + 1),
-    );
+        event, DateTime(lastDay.year, lastDay.month, lastDay.day + 1));
     return PositionedDirectional(
       start: (first + (startsHere ? .25 : 0)) * cellWidth,
       end: (days.length - last - 1 + (continues ? 0 : .25)) * cellWidth,
@@ -3606,31 +3435,20 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
             color: tokens.success,
             borderRadius: const BorderRadius.all(Radius.circular(1)),
           ),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              if (!startsHere)
-                PositionedDirectional(
+          child: Stack(clipBehavior: Clip.none, children: [
+            if (!startsHere)
+              PositionedDirectional(
                   start: 0,
                   top: -3,
-                  child: Icon(
-                    Icons.arrow_right,
-                    size: 8,
-                    color: tokens.success,
-                  ),
-                ),
-              if (continues)
-                PositionedDirectional(
+                  child:
+                      Icon(Icons.arrow_right, size: 8, color: tokens.success)),
+            if (continues)
+              PositionedDirectional(
                   end: 0,
                   top: -3,
-                  child: Icon(
-                    Icons.arrow_right,
-                    size: 8,
-                    color: tokens.success,
-                  ),
-                ),
-            ],
-          ),
+                  child:
+                      Icon(Icons.arrow_right, size: 8, color: tokens.success)),
+          ]),
         ),
       ),
     );
@@ -3643,53 +3461,52 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
     List<TeamEvent> events = const [],
     bool compactEmpty = false,
     String emptyState = 'no-match',
-  }) => [
-    Semantics(
-      header: true,
-      child: Padding(
-        padding: const EdgeInsets.only(
-          top: AppSpacing.regular,
-          bottom: AppSpacing.compact,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                localizations.formatFullDate(day),
-                key: ValueKey('schedule-date-${day.toIso8601String()}'),
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(color: context.appTokens.text),
-              ),
+  }) =>
+      [
+        Semantics(
+          header: true,
+          child: Padding(
+            padding: const EdgeInsets.only(
+                top: AppSpacing.regular, bottom: AppSpacing.compact),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    localizations.formatFullDate(day),
+                    key: ValueKey('schedule-date-${day.toIso8601String()}'),
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(color: context.appTokens.text),
+                  ),
+                ),
+                if (games.isNotEmpty || events.isNotEmpty)
+                  AppStatusBadge(
+                    label: [
+                      if (games.isNotEmpty) '${games.length} 場比賽',
+                      if (events.isNotEmpty) '${events.length} 項活動',
+                    ].join('・'),
+                  ),
+              ],
             ),
-            if (games.isNotEmpty || events.isNotEmpty)
-              AppStatusBadge(
-                label: [
-                  if (games.isNotEmpty) '${games.length} 場比賽',
-                  if (events.isNotEmpty) '${events.length} 項活動',
-                ].join('・'),
-              ),
-          ],
+          ),
         ),
-      ),
-    ),
-    if (games.isEmpty && events.isEmpty && compactEmpty)
-      Padding(
-        key: ValueKey('schedule-week-${_dayToken(day)}-$emptyState'),
-        padding: const EdgeInsets.only(bottom: AppSpacing.compact),
-        child: Text(
-          _combined
-              ? '這一天沒有符合的比賽或活動'
-              : emptyState == 'no-games'
-              ? '沒有賽事'
-              : '沒有符合賽事',
-        ),
-      ),
-    for (final (_, tile) in [
-      for (final game in games) (game.startAt, _gameTile(game)),
-      for (final event in events) (event.startAt, _eventTile(event, day)),
-    ]..sort((a, b) => a.$1.compareTo(b.$1)))
-      tile,
-  ];
+        if (games.isEmpty && events.isEmpty && compactEmpty)
+          Padding(
+            key: ValueKey('schedule-week-${_dayToken(day)}-$emptyState'),
+            padding: const EdgeInsets.only(bottom: AppSpacing.compact),
+            child: Text(_combined
+                ? '這一天沒有符合的比賽或活動'
+                : emptyState == 'no-games'
+                    ? '沒有賽事'
+                    : '沒有符合賽事'),
+          ),
+        for (final (_, tile) in [
+          for (final game in games) (game.startAt, _gameTile(game)),
+          for (final event in events) (event.startAt, _eventTile(event, day)),
+        ]..sort((a, b) => a.$1.compareTo(b.$1)))
+          tile,
+      ];
 
   Widget _eventTile(TeamEvent event, DateTime day) {
     final localizations = MaterialLocalizations.of(context);
@@ -3697,19 +3514,15 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
     final end = event.endAt?.toLocal();
     final startsToday = DateUtils.isSameDay(start, day);
     final time = localizations.formatTimeOfDay(TimeOfDay.fromDateTime(start));
-    final continued =
-        end != null &&
+    final continued = end != null &&
         ScheduleCalendarProjection.eventOverlapsDay(
-          event,
-          DateTime(day.year, day.month, day.day + 1),
-        );
-    final timing = startsToday
-        ? (continued ? '$time 開始・跨日活動' : '$time 開始')
-        : '跨日活動・接續';
+            event, DateTime(day.year, day.month, day.day + 1));
+    final timing =
+        startsToday ? (continued ? '$time 開始・跨日活動' : '$time 開始') : '跨日活動・接續';
     final endLabel = end == null
         ? ''
         : ' ・${localizations.formatShortDate(end)} '
-              '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(end))} 結束';
+            '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(end))} 結束';
     final dateRange = end != null && !DateUtils.isSameDay(start, end)
         ? '${start.month}/${start.day}–${end.month}/${end.day}\n'
         : '';
@@ -3725,75 +3538,64 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
     );
   }
 
-  void _openCalendarEvent(TeamEvent event) => Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => EventDetailPage(
-        api: widget.api,
-        eventId: event.id,
-        principalScope: widget.principalScope!,
-        visibleGames: widget.games,
-        onOpenReport: widget.onOpenReport,
-        onTerminalSession: widget.onTerminalSession,
-      ),
-    ),
-  );
+  void _openCalendarEvent(TeamEvent event) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => EventDetailPage(
+          api: widget.api,
+          eventId: event.id,
+          principalScope: widget.principalScope!,
+          visibleGames: widget.games,
+          onOpenReport: widget.onOpenReport,
+          onTerminalSession: widget.onTerminalSession,
+        ),
+      ));
 
   Widget _gameTile(Game game) => NextAuthorizedGameCard(
-    key: ValueKey('schedule-game-card-${game.id}'),
-    tileKey: ValueKey('schedule-game-${game.id}'),
-    api: widget.api,
-    game: game,
-    online: widget.online,
-    showDate: false,
-    allowOfflineOpen: true,
-    onOpen: () async => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => widget.online
-            ? GameDetailPage(
-                api: widget.api,
-                gameId: game.id,
-                onOpenReport: widget.onOpenReport,
-              )
-            : CachedGameDetailPage(
-                game: game,
-                onOpenReport: widget.onOpenReport,
-              ),
-      ),
-    ),
-  );
+        key: ValueKey('schedule-game-card-${game.id}'),
+        tileKey: ValueKey('schedule-game-${game.id}'),
+        api: widget.api,
+        game: game,
+        online: widget.online,
+        showDate: false,
+        allowOfflineOpen: true,
+        onOpen: () async => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => widget.online
+                ? GameDetailPage(
+                    api: widget.api,
+                    gameId: game.id,
+                    onOpenReport: widget.onOpenReport)
+                : CachedGameDetailPage(
+                    game: game, onOpenReport: widget.onOpenReport),
+          ),
+        ),
+      );
 
   AppStatusPanel _noMatchPanel({Key? key}) => AppStatusPanel(
-    key: key ?? const ValueKey('schedule-no-match'),
-    icon: Icons.manage_search_outlined,
-    title: '找不到符合的賽事',
-    message: '請調整搜尋文字或篩選條件。',
-  );
+        key: key ?? const ValueKey('schedule-no-match'),
+        icon: Icons.manage_search_outlined,
+        title: '找不到符合的賽事',
+        message: '請調整搜尋文字或篩選條件。',
+      );
 
   void _movePeriod(int delta) {
     _selectedDay = switch (_presentation) {
-      SchedulePresentation.month => DateTime(
-        _selectedDay.year,
-        _selectedDay.month + delta,
-        1,
-      ),
+      SchedulePresentation.month =>
+        DateTime(_selectedDay.year, _selectedDay.month + delta, 1),
       SchedulePresentation.week => _selectedDay.add(Duration(days: 7 * delta)),
       SchedulePresentation.agenda => DateTime(
-        _selectedDay.year,
-        _selectedDay.month + delta,
-        _selectedDay.day,
-      ),
+          _selectedDay.year, _selectedDay.month + delta, _selectedDay.day),
     };
   }
 
-  String _periodLabel(
-    MaterialLocalizations localizations,
-  ) => switch (_presentation) {
-    SchedulePresentation.month =>
-      '${_selectedDay.year} 年 ${_selectedDay.month} 月',
-    SchedulePresentation.week =>
-      '${localizations.formatShortDate(ScheduleCalendarProjection.weekStart(_selectedDay))} – ${localizations.formatShortDate(ScheduleCalendarProjection.weekDays(_selectedDay).last)}',
-    SchedulePresentation.agenda => '依日期排列',
-  };
+  String _periodLabel(MaterialLocalizations localizations) =>
+      switch (_presentation) {
+        SchedulePresentation.month =>
+          '${_selectedDay.year} 年 ${_selectedDay.month} 月',
+        SchedulePresentation.week =>
+          '${localizations.formatShortDate(ScheduleCalendarProjection.weekStart(_selectedDay))} – ${localizations.formatShortDate(ScheduleCalendarProjection.weekDays(_selectedDay).last)}',
+        SchedulePresentation.agenda => '依日期排列',
+      };
 
   String _dayToken(DateTime day) =>
       '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
@@ -3811,17 +3613,16 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
 }
 
 class MemberActionHome extends StatefulWidget {
-  const MemberActionHome({
-    super.key,
-    required this.api,
-    required this.principalScope,
-    required this.games,
-    required this.online,
-    required this.onOpenGame,
-    this.showNextGameDay = false,
-    this.controller,
-    this.clock,
-  });
+  const MemberActionHome(
+      {super.key,
+      required this.api,
+      required this.principalScope,
+      required this.games,
+      required this.online,
+      required this.onOpenGame,
+      this.showNextGameDay = false,
+      this.controller,
+      this.clock});
   final BasicApi api;
   final String principalScope;
   final List<Game> games;
@@ -3868,8 +3669,7 @@ class _MemberActionHomeState extends State<MemberActionHome> {
   void initState() {
     super.initState();
     _ownsController = widget.controller == null;
-    _controller =
-        widget.controller ??
+    _controller = widget.controller ??
         MemberActionController(widget.api.attendance, clock: widget.clock);
     _controller.load(
       principalScope: widget.principalScope,
@@ -3898,17 +3698,14 @@ class _MemberActionHomeState extends State<MemberActionHome> {
     super.dispose();
   }
 
-  Widget _countPill(
-    BuildContext context, {
-    required bool countKnown,
-    required int count,
-  }) {
+  Widget _countPill(BuildContext context,
+      {required bool countKnown, required int count}) {
     final tokens = context.appTokens;
     final (label, foreground, background) = !countKnown
         ? ('待確認', tokens.muted, tokens.border)
         : count == 0
-        ? ('都回覆了', tokens.success, tokens.successSoft)
-        : ('$count 場待回覆', tokens.danger, tokens.dangerSoft);
+            ? ('都回覆了', tokens.success, tokens.successSoft)
+            : ('$count 場待回覆', tokens.danger, tokens.dangerSoft);
     return Semantics(
       key: const ValueKey('action-home-count'),
       container: true,
@@ -3920,11 +3717,11 @@ class _MemberActionHomeState extends State<MemberActionHome> {
             color: background,
             borderRadius: BorderRadius.circular(999),
           ),
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelLarge
-                ?.copyWith(color: foreground, fontWeight: FontWeight.w700),
-          ),
+          child: Text(label,
+              style: Theme.of(context)
+                  .textTheme
+                  .labelLarge
+                  ?.copyWith(color: foreground, fontWeight: FontWeight.w700)),
         ),
       ),
     );
@@ -3932,240 +3729,226 @@ class _MemberActionHomeState extends State<MemberActionHome> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _controller,
-    builder: (context, _) {
-      final tokens = context.appTokens;
-      final pending = _controller.pending;
-      final game = _controller.nearestAction;
-      final nextDay = widget.showNextGameDay && widget.games.isNotEmpty
-          ? widget.games.first.startAt.toLocal()
-          : null;
-      final nextGames = nextDay == null
-          ? const <Game>[]
-          : widget.games
-                .where(
-                  (item) =>
-                      DateUtils.isSameDay(item.startAt.toLocal(), nextDay),
-                )
-                .toList();
-      final countKnown =
-          pending.isNotEmpty ||
-          _controller.state == MemberActionState.resolved ||
-          _controller.state == MemberActionState.empty;
-      final status = Wrap(
-        spacing: AppSpacing.compact,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          _countPill(context, countKnown: countKnown, count: pending.length),
-          Text(
-            _controller.message(online: widget.online),
-            key: ValueKey('action-home-${_controller.state.name}'),
-            style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(color: tokens.muted),
-          ),
-          if (_controller.state == MemberActionState.retryableError)
-            FilledButton.icon(
-              key: const ValueKey('action-home-retry'),
-              onPressed: () => _controller.load(
-                principalScope: widget.principalScope,
-                games: widget.games,
-                online: widget.online,
-              ),
-              icon: const Icon(Icons.refresh),
-              label: const Text('重新確認'),
-            ),
-        ],
-      );
-      final hero = nextDay == null
-          ? null
-          : Material(
-              key: const ValueKey('home-next-game-day'),
-              color: tokens.hero,
-              borderRadius: BorderRadius.circular(22),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+        listenable: _controller,
+        builder: (context, _) {
+          final tokens = context.appTokens;
+          final pending = _controller.pending;
+          final game = _controller.nearestAction;
+          final nextDay = widget.showNextGameDay && widget.games.isNotEmpty
+              ? widget.games.first.startAt.toLocal()
+              : null;
+          final nextGames = nextDay == null
+              ? const <Game>[]
+              : widget.games
+                  .where((item) =>
+                      DateUtils.isSameDay(item.startAt.toLocal(), nextDay))
+                  .toList();
+          final countKnown = pending.isNotEmpty ||
+              _controller.state == MemberActionState.resolved ||
+              _controller.state == MemberActionState.empty;
+          final status = Wrap(
+            spacing: AppSpacing.compact,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _countPill(context,
+                  countKnown: countKnown, count: pending.length),
+              Text(_controller.message(online: widget.online),
+                  key: ValueKey('action-home-${_controller.state.name}'),
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyMedium
+                      ?.copyWith(color: tokens.muted)),
+              if (_controller.state == MemberActionState.retryableError)
+                FilledButton.icon(
+                  key: const ValueKey('action-home-retry'),
+                  onPressed: () => _controller.load(
+                    principalScope: widget.principalScope,
+                    games: widget.games,
+                    online: widget.online,
+                  ),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('重新確認'),
+                ),
+            ],
+          );
+          final hero = nextDay == null
+              ? null
+              : Material(
+                  key: const ValueKey('home-next-game-day'),
+                  color: tokens.hero,
+                  borderRadius: BorderRadius.circular(22),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: Semantics(
-                            header: true,
-                            label: nextGames.length > 1
-                                ? '下一個比賽日，${nextGames.length} 場'
-                                : '下一場賽事',
-                            child: ExcludeSemantics(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    nextGames.length > 1 ? '下一個比賽日' : '下一場賽事',
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: Semantics(
+                                header: true,
+                                label: nextGames.length > 1
+                                    ? '下一個比賽日，${nextGames.length} 場'
+                                    : '下一場賽事',
+                                child: ExcludeSemantics(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                          nextGames.length > 1
+                                              ? '下一個比賽日'
+                                              : '下一場賽事',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelMedium
+                                              ?.copyWith(
+                                                  color: tokens.heroMuted)),
+                                      const SizedBox(height: 2),
+                                      Text.rich(
+                                        TextSpan(children: [
+                                          TextSpan(
+                                              text:
+                                                  '${nextDay.month}/${nextDay.day} ',
+                                              style: appNumericStyle(
+                                                  size: 42,
+                                                  color: Colors.white)),
+                                          TextSpan(
+                                              text: _weekdayLabel(nextDay),
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleMedium
+                                                  ?.copyWith(
+                                                      color: tokens.heroMuted)),
+                                        ]),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (nextGames.length > 1)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: tokens.highlight,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text('雙重賽',
                                     style: Theme.of(context)
                                         .textTheme
                                         .labelMedium
-                                        ?.copyWith(color: tokens.heroMuted),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text.rich(
-                                    TextSpan(
-                                      children: [
-                                        TextSpan(
-                                          text:
-                                              '${nextDay.month}/${nextDay.day} ',
-                                          style: appNumericStyle(
-                                            size: 42,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                        TextSpan(
-                                          text: _weekdayLabel(nextDay),
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium
-                                              ?.copyWith(
-                                                color: tokens.heroMuted,
-                                              ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
+                                        ?.copyWith(
+                                            color: appBrandNavy,
+                                            fontWeight: FontWeight.w700)),
                               ),
-                            ),
-                          ),
+                          ],
                         ),
-                        if (nextGames.length > 1)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: tokens.highlight,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              '雙重賽',
-                              style: Theme.of(context).textTheme.labelMedium
-                                  ?.copyWith(
-                                    color: appBrandNavy,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    for (final item in nextGames) ...[
-                      Divider(height: 24, color: tokens.heroBorder),
-                      NextAuthorizedGameCard(
-                        key: ValueKey('home-next-${item.id}'),
-                        api: widget.api,
-                        game: item,
-                        online: widget.online,
-                        hero: true,
-                        sameDay: nextGames,
-                        wrapInCard: false,
-                        replyOverride:
-                            _controller.window.any(
-                              (entry) => entry.id == item.id,
-                            )
-                            ? (
-                                known: _controller._known.containsKey(item.id),
-                                reply: _controller._known[item.id],
-                              )
-                            : null,
-                        actionKey: item.id == game?.id
-                            ? const ValueKey('action-home-open-nearest')
-                            : ValueKey('home-reply-${item.id}'),
-                        onReplySaved: () => _controller.refreshGame(
-                          item,
-                          online: widget.online,
-                        ),
-                        onOpen: () async {
-                          await widget.onOpenGame(item);
-                          if (!mounted) return;
-                          await _controller.refreshGame(
-                            item,
+                        for (final item in nextGames) ...[
+                          Divider(height: 24, color: tokens.heroBorder),
+                          NextAuthorizedGameCard(
+                            key: ValueKey('home-next-${item.id}'),
+                            api: widget.api,
+                            game: item,
                             online: widget.online,
-                          );
-                        },
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            );
-      final others = pending
-          .where((item) => !nextGames.any((next) => next.id == item.id))
-          .toList();
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          status,
-          if (hero != null) ...[
-            const SizedBox(height: AppSpacing.regular),
-            hero,
-          ],
-          if (others.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.generous),
-            Text('其他待回覆', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: AppSpacing.compact),
-            AppSurfaceCard(
-              child: Column(
-                children: [
-                  for (final (index, item) in others.indexed) ...[
-                    if (index > 0) Divider(height: 1, color: tokens.border),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      child: Row(
-                        children: [
-                          _GameDateBlock(start: item.startAt.toLocal()),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${item.homeTeam ?? '主隊'} vs ${item.awayTeam ?? '客隊'}',
-                                  style: Theme.of(context).textTheme.titleSmall,
-                                ),
-                                Text(
-                                  _formatGameDateTime(context, item),
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          FilledButton.tonal(
-                            key: item.id == game?.id
+                            hero: true,
+                            sameDay: nextGames,
+                            wrapInCard: false,
+                            replyOverride: _controller.window
+                                    .any((entry) => entry.id == item.id)
+                                ? (
+                                    known:
+                                        _controller._known.containsKey(item.id),
+                                    reply: _controller._known[item.id]
+                                  )
+                                : null,
+                            actionKey: item.id == game?.id
                                 ? const ValueKey('action-home-open-nearest')
-                                : ValueKey('action-home-reply-${item.id}'),
-                            onPressed: _replyBusy
-                                ? null
-                                : widget.online
-                                ? () => _replyToTask(item)
-                                : () => widget.onOpenGame(item),
-                            child: Text(widget.online ? '回覆' : '查看'),
+                                : ValueKey('home-reply-${item.id}'),
+                            onReplySaved: () => _controller.refreshGame(item,
+                                online: widget.online),
+                            onOpen: () async {
+                              await widget.onOpenGame(item);
+                              if (!mounted) return;
+                              await _controller.refreshGame(item,
+                                  online: widget.online);
+                            },
                           ),
                         ],
-                      ),
+                      ],
                     ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ],
+                  ),
+                );
+          final others = pending
+              .where((item) => !nextGames.any((next) => next.id == item.id))
+              .toList();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              status,
+              if (hero != null) ...[
+                const SizedBox(height: AppSpacing.regular),
+                hero,
+              ],
+              if (others.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.generous),
+                Text('其他待回覆', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: AppSpacing.compact),
+                AppSurfaceCard(
+                  child: Column(
+                    children: [
+                      for (final (index, item) in others.indexed) ...[
+                        if (index > 0) Divider(height: 1, color: tokens.border),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          child: Row(
+                            children: [
+                              _GameDateBlock(start: item.startAt.toLocal()),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                        '${item.homeTeam ?? '主隊'} vs ${item.awayTeam ?? '客隊'}',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleSmall),
+                                    Text(_formatGameDateTime(context, item),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton.tonal(
+                                key: item.id == game?.id
+                                    ? const ValueKey('action-home-open-nearest')
+                                    : ValueKey('action-home-reply-${item.id}'),
+                                onPressed: _replyBusy
+                                    ? null
+                                    : widget.online
+                                        ? () => _replyToTask(item)
+                                        : () => widget.onOpenGame(item),
+                                child: Text(widget.online ? '回覆' : '查看'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
       );
-    },
-  );
 }
 
 enum MemberActionState {
@@ -4174,12 +3957,12 @@ enum MemberActionState {
   resolved,
   partialUnknown,
   empty,
-  retryableError,
+  retryableError
 }
 
 class MemberActionController extends ChangeNotifier {
   MemberActionController(this._read, {DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now;
+      : _clock = clock ?? DateTime.now;
   final Future<AttendanceSnapshot> Function(String) _read;
   final DateTime Function() _clock;
   final Map<String, AttendanceReply?> _known = {};
@@ -4190,12 +3973,10 @@ class MemberActionController extends ChangeNotifier {
   List<Game> window = const [];
   MemberActionState state = MemberActionState.loading;
   List<Game> get pending => window
-      .where(
-        (game) =>
-            _known.containsKey(game.id) &&
-            (_known[game.id] == null ||
-                _known[game.id] == AttendanceReply.undecided),
-      )
+      .where((game) =>
+          _known.containsKey(game.id) &&
+          (_known[game.id] == null ||
+              _known[game.id] == AttendanceReply.undecided))
       .toList();
   List<Game> get unknown =>
       window.where((game) => !_known.containsKey(game.id)).toList();
@@ -4236,16 +4017,14 @@ class MemberActionController extends ChangeNotifier {
     state = MemberActionState.loading;
     notifyListeners();
     var failed = false;
-    final missing = window
-        .where((game) => !_known.containsKey(game.id))
-        .toList();
+    final missing =
+        window.where((game) => !_known.containsKey(game.id)).toList();
     for (var start = 0; start < missing.length; start += 3) {
       try {
         await Future.wait(
-          missing
-              .skip(start)
-              .take(3)
-              .map((game) => _readOnce(game, generation)),
+          missing.skip(start).take(3).map(
+                (game) => _readOnce(game, generation),
+              ),
         );
       } on Object {
         failed = true;
@@ -4294,42 +4073,40 @@ class MemberActionController extends ChangeNotifier {
     state = unknown.isNotEmpty
         ? MemberActionState.partialUnknown
         : pending.isNotEmpty
-        ? MemberActionState.actionable
-        : MemberActionState.resolved;
+            ? MemberActionState.actionable
+            : MemberActionState.resolved;
     notifyListeners();
   }
 
   String message({required bool online}) => switch (state) {
-    MemberActionState.loading => '正在確認出席回覆，請稍候…',
-    MemberActionState.actionable => '還有出席回覆等你確認，先從下一場開始。',
-    MemberActionState.resolved => '近期賽事都已回覆，謝謝你！',
-    MemberActionState.partialUnknown =>
-      online
-          ? '另有 ${unknown.length} 場尚待確認，這裡只計算已確認的待回覆賽事。'
-          : '目前離線，還有 ${unknown.length} 場回覆尚待確認；連線後再查看。',
-    MemberActionState.empty => '目前沒有近期賽事，有新賽程時再來看看。',
-    MemberActionState.retryableError => '部分出席回覆暫時無法確認，請重新確認或稍後再試。',
-  };
+        MemberActionState.loading => '正在確認出席回覆，請稍候…',
+        MemberActionState.actionable => '還有出席回覆等你確認，先從下一場開始。',
+        MemberActionState.resolved => '近期賽事都已回覆，謝謝你！',
+        MemberActionState.partialUnknown => online
+            ? '另有 ${unknown.length} 場尚待確認，這裡只計算已確認的待回覆賽事。'
+            : '目前離線，還有 ${unknown.length} 場回覆尚待確認；連線後再查看。',
+        MemberActionState.empty => '目前沒有近期賽事，有新賽程時再來看看。',
+        MemberActionState.retryableError => '部分出席回覆暫時無法確認，請重新確認或稍後再試。',
+      };
 }
 
 class NextAuthorizedGameCard extends StatefulWidget {
-  const NextAuthorizedGameCard({
-    super.key,
-    required this.api,
-    required this.game,
-    required this.online,
-    required this.onOpen,
-    this.showDate = true,
-    this.taskDateFirst = false,
-    this.wrapInCard = true,
-    this.allowOfflineOpen = false,
-    this.tileKey,
-    this.actionKey,
-    this.onReplySaved,
-    this.replyOverride,
-    this.hero = false,
-    this.sameDay = const [],
-  });
+  const NextAuthorizedGameCard(
+      {super.key,
+      required this.api,
+      required this.game,
+      required this.online,
+      required this.onOpen,
+      this.showDate = true,
+      this.taskDateFirst = false,
+      this.wrapInCard = true,
+      this.allowOfflineOpen = false,
+      this.tileKey,
+      this.actionKey,
+      this.onReplySaved,
+      this.replyOverride,
+      this.hero = false,
+      this.sameDay = const []});
   final BasicApi api;
   final Game game;
   final bool online;
@@ -4432,28 +4209,22 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
   }
 
   Widget _replyAction({required bool unanswered}) {
-    final label = Text(
-      _replyBusy
-          ? '處理中'
-          : unanswered
-          ? '回覆出席'
-          : '變更回覆',
-    );
+    final label = Text(_replyBusy
+        ? '處理中'
+        : unanswered
+            ? '回覆出席'
+            : '變更回覆');
     final onPressed = _replyBusy ? null : _replyFromHome;
     return unanswered
         ? FilledButton(
-            key: widget.actionKey,
-            onPressed: onPressed,
-            child: label,
-          )
+            key: widget.actionKey, onPressed: onPressed, child: label)
         : TextButton(key: widget.actionKey, onPressed: onPressed, child: label);
   }
 
   /// Resolves the current reply from the override or the attendance read.
   Widget _withReply(
-    Widget Function(bool known, AttendanceReply? reply, String? pending)
-    builder,
-  ) {
+      Widget Function(bool known, AttendanceReply? reply, String? pending)
+          builder) {
     if (!widget.online) return builder(false, null, '離線・非最新');
     if (widget.replyOverride case final status?) {
       return status.known
@@ -4475,9 +4246,8 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
     final start = widget.game.startAt.toLocal();
     final location = widget.game.location?.trim();
     final time = MaterialLocalizations.of(context).formatTimeOfDay(
-      TimeOfDay.fromDateTime(start),
-      alwaysUse24HourFormat: true,
-    );
+        TimeOfDay.fromDateTime(start),
+        alwaysUse24HourFormat: true);
     return _withReply((known, reply, pending) {
       final badge = pending != null
           ? AppStatusBadge(label: pending)
@@ -4497,10 +4267,8 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    time,
-                    style: appNumericStyle(size: 30, color: Colors.white),
-                  ),
+                  Text(time,
+                      style: appNumericStyle(size: 30, color: Colors.white)),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -4508,11 +4276,12 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
                       children: [
                         Text(
                           '${widget.game.homeTeam ?? '主隊'} vs ${widget.game.awayTeam ?? '客隊'}',
-                          style: Theme.of(context).textTheme.titleSmall
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleSmall
                               ?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                              ),
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -4523,7 +4292,9 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
                             if (widget.game.durationMinutes != null)
                               '${widget.game.durationMinutes} 分鐘',
                           ].join('・'),
-                          style: Theme.of(context).textTheme.bodySmall
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
                               ?.copyWith(color: tokens.heroMuted),
                         ),
                       ],
@@ -4574,18 +4345,15 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
-                    '${widget.game.startAt.toLocal().month}月',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onPrimary,
-                    ),
-                  ),
-                  Text(
-                    '${widget.game.startAt.toLocal().day}',
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onPrimary,
-                    ),
-                  ),
+                  Text('${widget.game.startAt.toLocal().month}月',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onPrimary)),
+                  Text('${widget.game.startAt.toLocal().day}',
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineSmall
+                          ?.copyWith(
+                              color: Theme.of(context).colorScheme.onPrimary)),
                 ],
               ),
             )
@@ -4596,13 +4364,10 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   MaterialLocalizations.of(context).formatTimeOfDay(
-                    TimeOfDay.fromDateTime(widget.game.startAt.toLocal()),
-                    alwaysUse24HourFormat: true,
-                  ),
+                      TimeOfDay.fromDateTime(widget.game.startAt.toLocal()),
+                      alwaysUse24HourFormat: true),
                   style: appNumericStyle(
-                    size: 24,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
+                      size: 24, color: Theme.of(context).colorScheme.primary),
                 ),
               ),
             ),
@@ -4643,17 +4408,15 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
               widget.taskDateFirst
                   ? '${widget.game.homeTeam ?? '主隊'} vs ${widget.game.awayTeam ?? '客隊'}'
                   : widget.showDate
-                  ? _formatGameMetadata(
-                      MaterialLocalizations.of(context),
-                      widget.game,
-                    )
-                  : [
-                      widget.game.location?.trim().isNotEmpty == true
-                          ? widget.game.location!.trim()
-                          : '場地未定',
-                      if (widget.game.durationMinutes != null)
-                        '${widget.game.durationMinutes} 分鐘',
-                    ].join('・'),
+                      ? _formatGameMetadata(
+                          MaterialLocalizations.of(context), widget.game)
+                      : [
+                          widget.game.location?.trim().isNotEmpty == true
+                              ? widget.game.location!.trim()
+                              : '場地未定',
+                          if (widget.game.durationMinutes != null)
+                            '${widget.game.durationMinutes} 分鐘',
+                        ].join('・'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -4662,14 +4425,13 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
       trailing: widget.actionKey == null || !widget.online
           ? const Icon(Icons.chevron_right)
           : switch (widget.replyOverride) {
-              final status? => _replyAction(
-                unanswered: !status.known || status.reply == null,
-              ),
+              final status? =>
+                _replyAction(unanswered: !status.known || status.reply == null),
               null => FutureBuilder<AttendanceSnapshot>(
-                future: _attendance,
-                builder: (_, snapshot) =>
-                    _replyAction(unanswered: snapshot.data?.ownReply == null),
-              ),
+                  future: _attendance,
+                  builder: (_, snapshot) =>
+                      _replyAction(unanswered: snapshot.data?.ownReply == null),
+                ),
             },
       onTap: widget.online || widget.allowOfflineOpen ? _open : null,
     );
@@ -4703,10 +4465,8 @@ Future<void> _showHomeReply({
               children: [
                 Semantics(
                   header: true,
-                  child: Text(
-                    '確認出席回覆',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
+                  child: Text('確認出席回覆',
+                      style: Theme.of(context).textTheme.titleLarge),
                 ),
                 const SizedBox(height: 14),
                 _GameReplyHeading(game: game),
@@ -4733,25 +4493,21 @@ Future<void> _showHomeReply({
                   children: [
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: () => Navigator.pop(sheetContext),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(52),
-                        ),
-                        child: const Text('取消'),
-                      ),
+                          onPressed: () => Navigator.pop(sheetContext),
+                          style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(52)),
+                          child: const Text('取消')),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: FilledButton(
-                        key: const ValueKey('home-reply-confirm'),
-                        onPressed: selected == null
-                            ? null
-                            : () => Navigator.pop(sheetContext, selected),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(52),
-                        ),
-                        child: const Text('確認回覆'),
-                      ),
+                          key: const ValueKey('home-reply-confirm'),
+                          onPressed: selected == null
+                              ? null
+                              : () => Navigator.pop(sheetContext, selected),
+                          style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(52)),
+                          child: const Text('確認回覆')),
                     ),
                   ],
                 ),
@@ -4768,7 +4524,8 @@ Future<void> _showHomeReply({
     if (!context.mounted || !canSubmit()) return;
     final message = switch (error) {
       MutationPendingException() ||
-      MutationUncertainException() => '回覆結果待確認。請開啟這場賽事確認或重試。',
+      MutationUncertainException() =>
+        '回覆結果待確認。請開啟這場賽事確認或重試。',
       _ => '回覆未能更新，請稍後重試。',
     };
     ScaffoldMessenger.of(context)
@@ -4795,19 +4552,15 @@ class _GameDateBlock extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              '${start.month}/${start.day}',
-              style: appNumericStyle(
-                size: 24,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-            ),
+            Text('${start.month}/${start.day}',
+                style: appNumericStyle(
+                    size: 24, color: Theme.of(context).colorScheme.primary)),
             const SizedBox(height: 2),
-            Text(
-              _weekdayLabel(start),
-              style: Theme.of(context).textTheme.labelSmall
-                  ?.copyWith(color: tokens.muted),
-            ),
+            Text(_weekdayLabel(start),
+                style: Theme.of(context)
+                    .textTheme
+                    .labelSmall
+                    ?.copyWith(color: tokens.muted)),
           ],
         ),
       ),
@@ -4841,15 +4594,11 @@ class _GameReplyHeading extends StatelessWidget {
         children: [
           Text('$date $time', style: textTheme.titleMedium),
           const SizedBox(height: 2),
-          Text(
-            location == null || location.isEmpty ? '場地未定' : location,
-            style: textTheme.bodyMedium?.copyWith(color: tokens.muted),
-          ),
+          Text(location == null || location.isEmpty ? '場地未定' : location,
+              style: textTheme.bodyMedium?.copyWith(color: tokens.muted)),
           const SizedBox(height: 6),
-          Text(
-            '${game.homeTeam ?? '主隊'} vs ${game.awayTeam ?? '客隊'}',
-            style: textTheme.bodySmall,
-          ),
+          Text('${game.homeTeam ?? '主隊'} vs ${game.awayTeam ?? '客隊'}',
+              style: textTheme.bodySmall),
         ],
       ),
     );
@@ -4907,9 +4656,9 @@ class _OfficerNotificationPublishingPageState
   Map<String, dynamic> _draft() {
     final audienceValue = switch (audience) {
       PublishingAudience.individual => {
-        'type': 'individual',
-        'person_id': _personId.text.trim(),
-      },
+          'type': 'individual',
+          'person_id': _personId.text.trim(),
+        },
       PublishingAudience.game => {'type': 'game', 'game_id': gameId},
       PublishingAudience.team => {'type': 'team'},
     };
@@ -4983,112 +4732,110 @@ class _OfficerNotificationPublishingPageState
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('發布隊務通知')),
-    body: ListView(
-      padding: const EdgeInsets.all(AppSpacing.regular),
-      children: [
-        DropdownButtonFormField<PublishingAudience>(
-          key: const ValueKey('publishing-audience'),
-          initialValue: audience,
-          decoration: const InputDecoration(labelText: '收件範圍'),
-          items: const [
-            DropdownMenuItem(
-              value: PublishingAudience.individual,
-              child: Text('個人'),
+        appBar: AppBar(title: const Text('發布隊務通知')),
+        body: ListView(
+          padding: const EdgeInsets.all(AppSpacing.regular),
+          children: [
+            DropdownButtonFormField<PublishingAudience>(
+              key: const ValueKey('publishing-audience'),
+              initialValue: audience,
+              decoration: const InputDecoration(labelText: '收件範圍'),
+              items: const [
+                DropdownMenuItem(
+                  value: PublishingAudience.individual,
+                  child: Text('個人'),
+                ),
+                DropdownMenuItem(
+                  value: PublishingAudience.game,
+                  child: Text('賽事成員'),
+                ),
+                DropdownMenuItem(
+                    value: PublishingAudience.team, child: Text('全隊')),
+              ],
+              onChanged: busy
+                  ? null
+                  : (value) => setState(() {
+                        audience = value ?? PublishingAudience.team;
+                        preview = null;
+                      }),
             ),
-            DropdownMenuItem(
-              value: PublishingAudience.game,
-              child: Text('賽事成員'),
+            if (audience == PublishingAudience.individual)
+              TextField(
+                key: const ValueKey('publishing-person-id'),
+                controller: _personId,
+                decoration: const InputDecoration(labelText: 'Person ID'),
+              ),
+            if (audience == PublishingAudience.game)
+              DropdownButtonFormField<String>(
+                key: const ValueKey('publishing-game-id'),
+                initialValue: gameId,
+                decoration: const InputDecoration(labelText: '賽事'),
+                items: [
+                  for (final game in widget.games)
+                    DropdownMenuItem(value: game.id, child: Text(game.id)),
+                ],
+                onChanged: busy
+                    ? null
+                    : (value) => setState(() {
+                          gameId = value;
+                          preview = null;
+                        }),
+              ),
+            TextField(
+              key: const ValueKey('publishing-title'),
+              controller: _title,
+              maxLength: 120,
+              decoration: const InputDecoration(labelText: '標題'),
             ),
-            DropdownMenuItem(value: PublishingAudience.team, child: Text('全隊')),
-          ],
-          onChanged: busy
-              ? null
-              : (value) => setState(() {
-                  audience = value ?? PublishingAudience.team;
-                  preview = null;
-                }),
-        ),
-        if (audience == PublishingAudience.individual)
-          TextField(
-            key: const ValueKey('publishing-person-id'),
-            controller: _personId,
-            decoration: const InputDecoration(labelText: 'Person ID'),
-          ),
-        if (audience == PublishingAudience.game)
-          DropdownButtonFormField<String>(
-            key: const ValueKey('publishing-game-id'),
-            initialValue: gameId,
-            decoration: const InputDecoration(labelText: '賽事'),
-            items: [
-              for (final game in widget.games)
-                DropdownMenuItem(value: game.id, child: Text(game.id)),
+            TextField(
+              key: const ValueKey('publishing-body'),
+              controller: _body,
+              maxLength: 500,
+              maxLines: 5,
+              decoration: const InputDecoration(labelText: '純文字內容'),
+            ),
+            FilledButton(
+              key: const ValueKey('publishing-preview'),
+              onPressed: busy ? null : _preview,
+              child: const Text('預覽收件人'),
+            ),
+            if (preview != null) ...[
+              Semantics(
+                key: const ValueKey('publishing-preview-result'),
+                liveRegion: true,
+                label: '預覽收件人 ${preview!['recipient_count']} 人',
+                child: Text('預覽收件人：${preview!['recipient_count']} 人'),
+              ),
+              TextField(
+                key: const ValueKey('publishing-confirmation'),
+                controller: _confirmation,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: '請輸入 ${preview!['confirmation_text']}',
+                ),
+              ),
+              FilledButton.tonal(
+                key: const ValueKey('publishing-confirm'),
+                onPressed:
+                    !busy && _confirmation.text == preview!['confirmation_text']
+                        ? _confirm
+                        : null,
+                child: const Text('確認發布'),
+              ),
             ],
-            onChanged: busy
-                ? null
-                : (value) => setState(() {
-                    gameId = value;
-                    preview = null;
-                  }),
-          ),
-        TextField(
-          key: const ValueKey('publishing-title'),
-          controller: _title,
-          maxLength: 120,
-          decoration: const InputDecoration(labelText: '標題'),
+            if (outcome != null)
+              Semantics(
+                key: const ValueKey('publishing-outcome'),
+                liveRegion: true,
+                child: Text(outcome!),
+              ),
+          ],
         ),
-        TextField(
-          key: const ValueKey('publishing-body'),
-          controller: _body,
-          maxLength: 500,
-          maxLines: 5,
-          decoration: const InputDecoration(labelText: '純文字內容'),
-        ),
-        FilledButton(
-          key: const ValueKey('publishing-preview'),
-          onPressed: busy ? null : _preview,
-          child: const Text('預覽收件人'),
-        ),
-        if (preview != null) ...[
-          Semantics(
-            key: const ValueKey('publishing-preview-result'),
-            liveRegion: true,
-            label: '預覽收件人 ${preview!['recipient_count']} 人',
-            child: Text('預覽收件人：${preview!['recipient_count']} 人'),
-          ),
-          TextField(
-            key: const ValueKey('publishing-confirmation'),
-            controller: _confirmation,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: '請輸入 ${preview!['confirmation_text']}',
-            ),
-          ),
-          FilledButton.tonal(
-            key: const ValueKey('publishing-confirm'),
-            onPressed:
-                !busy && _confirmation.text == preview!['confirmation_text']
-                ? _confirm
-                : null,
-            child: const Text('確認發布'),
-          ),
-        ],
-        if (outcome != null)
-          Semantics(
-            key: const ValueKey('publishing-outcome'),
-            liveRegion: true,
-            child: Text(outcome!),
-          ),
-      ],
-    ),
-  );
+      );
 }
 
-String _formatGameMetadata(
-  MaterialLocalizations localizations,
-  Game game, {
-  bool includeDate = true,
-}) {
+String _formatGameMetadata(MaterialLocalizations localizations, Game game,
+    {bool includeDate = true}) {
   final localStart = game.startAt.toLocal();
   final date = localizations.formatFullDate(localStart);
   final time = localizations.formatTimeOfDay(
@@ -5160,16 +4907,12 @@ class _AccountDataStatusPageState extends State<AccountDataStatusPage> {
           const AppPageTitle(title: '帳號與資料狀態', subtitle: '查看目前帳號、使用身分與資料同步情況。'),
           const SizedBox(height: 16),
           AppSurfaceCard(
-            child: ListTile(
-              leading: const Icon(Icons.badge_outlined),
-              title: const Text('使用身分'),
-              subtitle: Text(
-                DebugPrincipalProjection.localizedRole(
-                  widget.person.accessLevel,
-                ),
-              ),
-            ),
-          ),
+              child: ListTile(
+            leading: const Icon(Icons.badge_outlined),
+            title: const Text('使用身分'),
+            subtitle: Text(DebugPrincipalProjection.localizedRole(
+                widget.person.accessLevel)),
+          )),
           Semantics(
             key: const ValueKey('account-display-name'),
             label: '目前帳號：${widget.person.displayName}',
@@ -5244,21 +4987,23 @@ class DebugPrincipalProjection extends StatelessWidget {
   static bool shouldRender({
     required bool debugBuild,
     required bool diagnosticEnabled,
-  }) => debugBuild && diagnosticEnabled;
+  }) =>
+      debugBuild && diagnosticEnabled;
 
   static String localizedRole(AccessLevel accessLevel) => switch (accessLevel) {
-    AccessLevel.basic => '一般使用者',
-    AccessLevel.officer => '幹部',
-    AccessLevel.admin => '系統管理者',
-  };
+        AccessLevel.basic => '一般使用者',
+        AccessLevel.officer => '幹部',
+        AccessLevel.admin => '系統管理者',
+      };
 
   static (String, String) localizedProvenance(
     PrincipalProvenance? provenance,
-  ) => switch (provenance) {
-    PrincipalProvenance.freshServer => ('fresh_server', '伺服器最新驗證'),
-    PrincipalProvenance.offlineCache => ('offline_cache', '離線快取，非權威'),
-    null => ('unknown', '來源未確認，非權威'),
-  };
+  ) =>
+      switch (provenance) {
+        PrincipalProvenance.freshServer => ('fresh_server', '伺服器最新驗證'),
+        PrincipalProvenance.offlineCache => ('offline_cache', '離線快取，非權威'),
+        null => ('unknown', '來源未確認，非權威'),
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -5304,7 +5049,8 @@ class DebugCacheSessionProjection extends StatelessWidget {
   static bool shouldRender({
     required bool debugBuild,
     required bool diagnosticEnabled,
-  }) => debugBuild && diagnosticEnabled;
+  }) =>
+      debugBuild && diagnosticEnabled;
 
   static String _presence(bool present) => present ? 'present' : 'absent';
 
@@ -5318,8 +5064,7 @@ class DebugCacheSessionProjection extends StatelessWidget {
     }
     return Semantics(
       key: const ValueKey('debug-cache-session-projection'),
-      label:
-          '偵錯本機狀態：session ${_presence(aggregate.sessionPresent)}；'
+      label: '偵錯本機狀態：session ${_presence(aggregate.sessionPresent)}；'
           'basic_cache ${_presence(aggregate.basicCachePresent)}；'
           'officer_report_cache '
           '${_presence(aggregate.officerReportCachePresent)}；'
@@ -5356,7 +5101,8 @@ class DebugCacheSessionComposition extends StatelessWidget {
     required bool debugBuild,
     required bool diagnosticEnabled,
     required bool aggregatePresent,
-  }) => debugBuild && diagnosticEnabled && aggregatePresent;
+  }) =>
+      debugBuild && diagnosticEnabled && aggregatePresent;
 
   @override
   Widget build(BuildContext context) {
@@ -5391,14 +5137,18 @@ enum CanonicalOwnReplyObservation {
 
   static CanonicalOwnReplyObservation fromReply(
     AttendanceReply? reply,
-  ) => switch (reply) {
-    null => CanonicalOwnReplyObservation.none,
-    AttendanceReply.undecided => CanonicalOwnReplyObservation.undecided,
-    AttendanceReply.attending => CanonicalOwnReplyObservation.attending,
-    AttendanceReply.notAttending => CanonicalOwnReplyObservation.notAttending,
-    AttendanceReply.arrivingLate => CanonicalOwnReplyObservation.arrivingLate,
-    AttendanceReply.leavingEarly => CanonicalOwnReplyObservation.leavingEarly,
-  };
+  ) =>
+      switch (reply) {
+        null => CanonicalOwnReplyObservation.none,
+        AttendanceReply.undecided => CanonicalOwnReplyObservation.undecided,
+        AttendanceReply.attending => CanonicalOwnReplyObservation.attending,
+        AttendanceReply.notAttending =>
+          CanonicalOwnReplyObservation.notAttending,
+        AttendanceReply.arrivingLate =>
+          CanonicalOwnReplyObservation.arrivingLate,
+        AttendanceReply.leavingEarly =>
+          CanonicalOwnReplyObservation.leavingEarly,
+      };
 }
 
 class _GameLineupActions extends StatelessWidget {
@@ -5408,27 +5158,23 @@ class _GameLineupActions extends StatelessWidget {
   final GameOfficerTools tools;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: OutlinedButton.icon(
+  Widget build(BuildContext context) => Row(children: [
+        Expanded(
+            child: OutlinedButton.icon(
           key: const ValueKey('game-officer-coarse'),
           onPressed: () => tools.openLineup(game, LineupPlanningMode.coarse),
           icon: const Icon(Icons.groups_outlined),
           label: const Text('粗排'),
-        ),
-      ),
-      const SizedBox(width: 8),
-      Expanded(
-        child: OutlinedButton.icon(
+        )),
+        const SizedBox(width: 8),
+        Expanded(
+            child: OutlinedButton.icon(
           key: const ValueKey('game-officer-fine'),
           onPressed: () => tools.openLineup(game, LineupPlanningMode.fine),
           icon: const Icon(Icons.sports_baseball_outlined),
           label: const Text('細排'),
-        ),
-      ),
-    ],
-  );
+        )),
+      ]);
 }
 
 class GameDetailPage extends StatefulWidget {
@@ -5448,49 +5194,47 @@ class GameDetailPage extends StatefulWidget {
 }
 
 class CachedGameDetailPage extends StatelessWidget {
-  const CachedGameDetailPage({
-    super.key,
-    required this.game,
-    this.onOpenReport,
-  });
+  const CachedGameDetailPage(
+      {super.key, required this.game, this.onOpenReport});
 
   final Game game;
   final GameOfficerTools? onOpenReport;
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('賽事')),
-    body: ListView(
-      padding: const EdgeInsets.all(AppSpacing.regular),
-      children: [
-        const AppStatusPanel(
-          icon: Icons.cloud_off,
-          title: '目前離線',
-          message: '目前離線，顯示上次的賽事。',
-        ),
-        const SizedBox(height: AppSpacing.regular),
-        AppSurfaceCard(
+        appBar: AppBar(title: const Text('賽事')),
+        body: ListView(
           padding: const EdgeInsets.all(AppSpacing.regular),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${game.homeTeam ?? '主隊'} vs ${game.awayTeam ?? '客隊'}',
-                style: Theme.of(context).textTheme.titleLarge,
+          children: [
+            const AppStatusPanel(
+              icon: Icons.cloud_off,
+              title: '目前離線',
+              message: '目前離線，顯示上次的賽事。',
+            ),
+            const SizedBox(height: AppSpacing.regular),
+            AppSurfaceCard(
+              padding: const EdgeInsets.all(AppSpacing.regular),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${game.homeTeam ?? '主隊'} vs ${game.awayTeam ?? '客隊'}',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: AppSpacing.compact),
+                  Text(
+                    _formatGameMetadata(
+                        MaterialLocalizations.of(context), game),
+                    key: const ValueKey('cached-game-detail-metadata'),
+                  ),
+                  if (onOpenReport case final tools?)
+                    _GameLineupActions(game: game, tools: tools),
+                ],
               ),
-              const SizedBox(height: AppSpacing.compact),
-              Text(
-                _formatGameMetadata(MaterialLocalizations.of(context), game),
-                key: const ValueKey('cached-game-detail-metadata'),
-              ),
-              if (onOpenReport case final tools?)
-                _GameLineupActions(game: game, tools: tools),
-            ],
-          ),
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      );
 }
 
 class _GameDetailPageState extends State<GameDetailPage> {
@@ -5507,19 +5251,13 @@ class _GameDetailPageState extends State<GameDetailPage> {
   Future<void> _goToSection(GlobalKey key) async {
     if (!_scroll.hasClients) return;
     if (key.currentContext == null) {
-      await _scroll.animateTo(
-        _scroll.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-      );
+      await _scroll.animateTo(_scroll.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
     }
     if (!mounted) return;
     if (key.currentContext case final target? when target.mounted) {
-      await Scrollable.ensureVisible(
-        target,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOut,
-      );
+      await Scrollable.ensureVisible(target,
+          duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
     }
   }
 
@@ -5574,41 +5312,33 @@ class _GameDetailPageState extends State<GameDetailPage> {
             children: [
               Semantics(
                 header: true,
-                child: Text(
-                  '確認出席回覆',
-                  style: Theme.of(sheetContext).textTheme.titleLarge,
-                ),
+                child: Text('確認出席回覆',
+                    style: Theme.of(sheetContext).textTheme.titleLarge),
               ),
               const SizedBox(height: 14),
               if (currentGame != null) ...[
                 _GameReplyHeading(game: currentGame),
                 const SizedBox(height: 14),
               ],
-              Text(
-                '這次選擇：${_replyLabel(reply)}',
-                style: Theme.of(sheetContext).textTheme.titleMedium,
-              ),
+              Text('這次選擇：${_replyLabel(reply)}',
+                  style: Theme.of(sheetContext).textTheme.titleMedium),
               const SizedBox(height: 16),
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => Navigator.pop(sheetContext, false),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                      ),
-                      child: const Text('取消'),
-                    ),
+                        onPressed: () => Navigator.pop(sheetContext, false),
+                        style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52)),
+                        child: const Text('取消')),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: FilledButton(
-                      onPressed: () => Navigator.pop(sheetContext, true),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                      ),
-                      child: const Text('確認回覆'),
-                    ),
+                        onPressed: () => Navigator.pop(sheetContext, true),
+                        style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52)),
+                        child: const Text('確認回覆')),
                   ),
                 ],
               ),
@@ -5665,62 +5395,61 @@ class _GameDetailPageState extends State<GameDetailPage> {
     setState(() {
       authoritativeOwnReply = null;
       authoritativeOwnReplySource = null;
-      state =
-          error is SessionExpiredException ||
+      state = error is SessionExpiredException ||
               error is ApiError &&
                   (error.code == ApiErrorCode.sessionExpired ||
                       error.code == ApiErrorCode.unauthenticated)
           ? DetailViewState.sessionExpired
           : error is ContractException
-          ? DetailViewState.contractError
-          : mutation
-          ? DetailViewState.mutationError
-          : DetailViewState.error;
+              ? DetailViewState.contractError
+              : mutation
+                  ? DetailViewState.mutationError
+                  : DetailViewState.error;
     });
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('賽事與出席')),
-    body: switch (state) {
-      DetailViewState.loading => const Center(
-        child: SizedBox(
-          width: 320,
-          child: AppStatusPanel(
-            icon: Icons.sports_basketball_outlined,
-            title: '正在載入賽事與出席',
-            loading: true,
-          ),
-        ),
-      ),
-      DetailViewState.error => const AuthStatePanel(
-        state: AuthViewState.recoverableError,
-      ),
-      DetailViewState.mutationError => Semantics(
-        key: const ValueKey('mutation-error'),
-        label: '出席回覆失敗，未變更目前結果',
-        liveRegion: true,
-        child: const Center(
-          child: SizedBox(
-            width: 320,
-            child: AppStatusPanel(
-              icon: Icons.error_outline,
-              title: '出席回覆失敗',
-              message: '請確認狀態後重試。',
-              liveRegion: true,
+        appBar: AppBar(title: const Text('賽事與出席')),
+        body: switch (state) {
+          DetailViewState.loading => const Center(
+              child: SizedBox(
+                width: 320,
+                child: AppStatusPanel(
+                  icon: Icons.sports_basketball_outlined,
+                  title: '正在載入賽事與出席',
+                  loading: true,
+                ),
+              ),
             ),
-          ),
-        ),
-      ),
-      DetailViewState.contractError => const AuthStatePanel(
-        state: AuthViewState.contractError,
-      ),
-      DetailViewState.sessionExpired => const AuthStatePanel(
-        state: AuthViewState.sessionExpired,
-      ),
-      _ => _content(),
-    },
-  );
+          DetailViewState.error => const AuthStatePanel(
+              state: AuthViewState.recoverableError,
+            ),
+          DetailViewState.mutationError => Semantics(
+              key: const ValueKey('mutation-error'),
+              label: '出席回覆失敗，未變更目前結果',
+              liveRegion: true,
+              child: const Center(
+                child: SizedBox(
+                  width: 320,
+                  child: AppStatusPanel(
+                    icon: Icons.error_outline,
+                    title: '出席回覆失敗',
+                    message: '請確認狀態後重試。',
+                    liveRegion: true,
+                  ),
+                ),
+              ),
+            ),
+          DetailViewState.contractError => const AuthStatePanel(
+              state: AuthViewState.contractError,
+            ),
+          DetailViewState.sessionExpired => const AuthStatePanel(
+              state: AuthViewState.sessionExpired,
+            ),
+          _ => _content(),
+        },
+      );
 
   Widget _content() {
     final localizations = MaterialLocalizations.of(context);
@@ -5741,21 +5470,20 @@ class _GameDetailPageState extends State<GameDetailPage> {
     final observation = DebugAuthoritativeOwnReplyProjection.canonicalReply(
       reply: authoritativeOwnReply,
       detailReady: ready,
-      freshServerGet:
-          authoritativeOwnReplySource ==
+      freshServerGet: authoritativeOwnReplySource ==
           AuthoritativeOwnReplySource.freshServerGet,
-      mutationReadback:
-          authoritativeOwnReplySource ==
+      mutationReadback: authoritativeOwnReplySource ==
           AuthoritativeOwnReplySource.mutationReadback,
     );
     final tools = widget.onOpenReport;
     final tokens = context.appTokens;
     final start = game!.startAt.toLocal();
     final matchup = '${game!.homeTeam ?? '主隊'} vs ${game!.awayTeam ?? '客隊'}';
-    final heroMeta = Theme.of(context).textTheme.bodyMedium
+    final heroMeta = Theme.of(context)
+        .textTheme
+        .bodyMedium
         ?.copyWith(color: tokens.heroMuted);
-    final showDebug =
-        observation != null &&
+    final showDebug = observation != null &&
         DebugAuthoritativeOwnReplyProjection.shouldRender(
           debugBuild: kDebugMode,
           diagnosticEnabled: widget.diagnosticEnabled,
@@ -5773,33 +5501,29 @@ class _GameDetailPageState extends State<GameDetailPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  '${start.month}/${start.day} ${_weekdayLabel(start)}',
-                  style: Theme.of(context).textTheme.labelLarge
-                      ?.copyWith(color: tokens.heroMuted),
-                ),
+                Text('${start.month}/${start.day} ${_weekdayLabel(start)}',
+                    style: Theme.of(context)
+                        .textTheme
+                        .labelLarge
+                        ?.copyWith(color: tokens.heroMuted)),
                 const SizedBox(height: 2),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      localizations.formatTimeOfDay(
-                        TimeOfDay.fromDateTime(start),
-                        alwaysUse24HourFormat: true,
-                      ),
-                      style: appNumericStyle(size: 52, color: Colors.white),
-                    ),
+                        localizations.formatTimeOfDay(
+                            TimeOfDay.fromDateTime(start),
+                            alwaysUse24HourFormat: true),
+                        style: appNumericStyle(size: 52, color: Colors.white)),
                     if (game!.durationMinutes != null) ...[
                       const SizedBox(width: 10),
                       Flexible(
                         child: Padding(
                           padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(
-                            '${game!.durationMinutes} 分鐘',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: heroMeta,
-                          ),
+                          child: Text('${game!.durationMinutes} 分鐘',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: heroMeta),
                         ),
                       ),
                     ],
@@ -5808,45 +5532,33 @@ class _GameDetailPageState extends State<GameDetailPage> {
                 const SizedBox(height: 8),
                 Semantics(
                   header: true,
-                  child: Text(
-                    matchup,
-                    style: Theme.of(context).textTheme.titleLarge
-                        ?.copyWith(color: Colors.white),
-                  ),
+                  child: Text(matchup,
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleLarge
+                          ?.copyWith(color: Colors.white)),
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.calendar_today_outlined,
-                      size: 16,
-                      color: tokens.heroMuted,
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(Icons.calendar_today_outlined,
+                      size: 16, color: tokens.heroMuted),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${localizations.formatFullDate(start)} ${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(start))}',
+                      key: const ValueKey('game-detail-metadata'),
+                      style: heroMeta,
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '${localizations.formatFullDate(start)} ${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(start))}',
-                        key: const ValueKey('game-detail-metadata'),
-                        style: heroMeta,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ]),
                 if (game!.location != null && game!.location!.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.place_outlined,
-                        size: 16,
-                        color: tokens.heroMuted,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text(game!.location!, style: heroMeta)),
-                    ],
-                  ),
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Icon(Icons.place_outlined,
+                        size: 16, color: tokens.heroMuted),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(game!.location!, style: heroMeta)),
+                  ]),
                 ],
               ],
             ),
@@ -5863,10 +5575,8 @@ class _GameDetailPageState extends State<GameDetailPage> {
                   Expanded(
                     child: Semantics(
                       header: true,
-                      child: Text(
-                        '我的回覆',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
+                      child: Text('我的回覆',
+                          style: Theme.of(context).textTheme.titleMedium),
                     ),
                   ),
                   AppStatusBadge(
@@ -5889,11 +5599,11 @@ class _GameDetailPageState extends State<GameDetailPage> {
                 ),
                 const SizedBox(height: AppSpacing.compact),
               ] else if (state == DetailViewState.mutating) ...[
-                Text(
-                  '送出中',
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: tokens.muted),
-                ),
+                Text('送出中',
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: tokens.muted)),
                 const SizedBox(height: AppSpacing.compact),
               ],
               _attendanceReplyOptions(
@@ -5910,39 +5620,32 @@ class _GameDetailPageState extends State<GameDetailPage> {
         const SizedBox(height: AppSpacing.compact),
         AppSurfaceCard(
           padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.compact,
-            vertical: 4,
-          ),
+              horizontal: AppSpacing.compact, vertical: 4),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (tools != null) ...[
                 _GameLineupActions(game: game!, tools: tools),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    TextButton(
-                      onPressed: () => _goToSection(_repliesKey),
-                      child: const Text('已回覆'),
-                    ),
-                    TextButton(
-                      onPressed: () => _goToSection(_trackingKey),
-                      child: const Text('追蹤待回覆'),
-                    ),
-                  ],
-                ),
+                Wrap(spacing: 8, children: [
+                  TextButton(
+                    onPressed: () => _goToSection(_repliesKey),
+                    child: const Text('已回覆'),
+                  ),
+                  TextButton(
+                    onPressed: () => _goToSection(_trackingKey),
+                    child: const Text('追蹤待回覆'),
+                  ),
+                ]),
               ],
               GameDayTools(
-                id: game!.id,
-                title: matchup,
-                start: game!.startAt,
-                end: game!.durationMinutes == null
-                    ? null
-                    : game!.startAt.add(
-                        Duration(minutes: game!.durationMinutes!),
-                      ),
-                location: game!.location,
-              ),
+                  id: game!.id,
+                  title: matchup,
+                  start: game!.startAt,
+                  end: game!.durationMinutes == null
+                      ? null
+                      : game!.startAt
+                          .add(Duration(minutes: game!.durationMinutes!)),
+                  location: game!.location),
               if (showDebug)
                 DebugAuthoritativeOwnReplyProjection(
                   observation: observation.$1,
@@ -5993,10 +5696,11 @@ class DebugAuthoritativeOwnReplyProjection extends StatelessWidget {
   static bool shouldRender({
     required bool debugBuild,
     required bool diagnosticEnabled,
-  }) => debugBuild && diagnosticEnabled;
+  }) =>
+      debugBuild && diagnosticEnabled;
 
   static (CanonicalOwnReplyObservation, AuthoritativeOwnReplySource)?
-  canonicalReply({
+      canonicalReply({
     required AttendanceReply? reply,
     required bool detailReady,
     required bool freshServerGet,
@@ -6013,19 +5717,19 @@ class DebugAuthoritativeOwnReplyProjection extends StatelessWidget {
   }
 
   String get _sourceToken => switch (source) {
-    AuthoritativeOwnReplySource.freshServerGet => 'fresh_server_get',
-    AuthoritativeOwnReplySource.mutationReadback => 'mutation_readback',
-  };
+        AuthoritativeOwnReplySource.freshServerGet => 'fresh_server_get',
+        AuthoritativeOwnReplySource.mutationReadback => 'mutation_readback',
+      };
 
   @override
   Widget build(BuildContext context) => Semantics(
-    key: const ValueKey('debug-authoritative-own-reply-projection'),
-    label: '偵錯權威出席回覆：${observation.token}；來源：$_sourceToken',
-    child: Padding(
-      padding: const EdgeInsets.all(8),
-      child: Text('${observation.token}；$_sourceToken'),
-    ),
-  );
+        key: const ValueKey('debug-authoritative-own-reply-projection'),
+        label: '偵錯權威出席回覆：${observation.token}；來源：$_sourceToken',
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Text('${observation.token}；$_sourceToken'),
+        ),
+      );
 }
 
 Widget _attendanceReplyOptions({
@@ -6035,85 +5739,77 @@ Widget _attendanceReplyOptions({
   required AttendanceReply? selected,
   required ValueChanged<AttendanceReply> onReply,
   bool Function(AttendanceReply)? isEnabled,
-}) => Builder(
-  builder: (context) {
-    final tokens = context.appTokens;
-    final scheme = Theme.of(context).colorScheme;
-    final idleText = onHero ? Colors.white : tokens.text;
-    final selectedFill = onHero ? tokens.canvas : scheme.primary;
-    final selectedText = onHero ? appBrandNavy : scheme.onPrimary;
-    Widget row(List<AttendanceReply> replies, {required bool primary}) => Row(
-      children: [
-        for (final (index, reply) in replies.indexed) ...[
-          if (index > 0) const SizedBox(width: 6),
-          Expanded(
-            child: ChoiceChip(
-              key: ValueKey('$keyPrefix-${reply.wire}'),
-              label: SizedBox(
-                width: double.infinity,
-                child: Text(_replyLabel(reply), textAlign: TextAlign.center),
-              ),
-              labelStyle: TextStyle(
-                fontSize: primary ? (dialog ? 18 : 17) : 14,
-                fontWeight: primary ? FontWeight.w700 : FontWeight.w600,
-                color: selected == reply ? selectedText : idleText,
-              ),
-              labelPadding: const EdgeInsets.symmetric(horizontal: 2),
-              padding: EdgeInsets.symmetric(vertical: primary ? 11 : 7),
-              showCheckmark: false,
-              color: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.selected)
-                    ? selectedFill
-                    : states.contains(WidgetState.disabled)
-                    ? (onHero
-                          ? Color.alphaBlend(
-                              Colors.white.withValues(alpha: 0.03),
-                              tokens.hero,
-                            )
-                          : tokens.canvas)
-                    : (onHero
-                          ? Color.alphaBlend(
-                              Colors.white.withValues(alpha: 0.08),
-                              tokens.hero,
-                            )
-                          : tokens.surface),
-              ),
-              side: BorderSide(
-                color: selected == reply
-                    ? selectedFill
-                    : onHero
-                    ? tokens.heroBorder
-                    : tokens.border,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(primary ? 14 : 12),
-              ),
-              selected: selected == reply,
-              onSelected: isEnabled?.call(reply) == false
-                  ? null
-                  : (_) => onReply(reply),
-            ),
-          ),
-        ],
-      ],
-    );
+}) =>
+    Builder(builder: (context) {
+      final tokens = context.appTokens;
+      final scheme = Theme.of(context).colorScheme;
+      final idleText = onHero ? Colors.white : tokens.text;
+      final selectedFill = onHero ? tokens.canvas : scheme.primary;
+      final selectedText = onHero ? appBrandNavy : scheme.onPrimary;
+      Widget row(List<AttendanceReply> replies, {required bool primary}) => Row(
+            children: [
+              for (final (index, reply) in replies.indexed) ...[
+                if (index > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: ChoiceChip(
+                    key: ValueKey('$keyPrefix-${reply.wire}'),
+                    label: SizedBox(
+                      width: double.infinity,
+                      child:
+                          Text(_replyLabel(reply), textAlign: TextAlign.center),
+                    ),
+                    labelStyle: TextStyle(
+                      fontSize: primary ? (dialog ? 18 : 17) : 14,
+                      fontWeight: primary ? FontWeight.w700 : FontWeight.w600,
+                      color: selected == reply ? selectedText : idleText,
+                    ),
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+                    padding: EdgeInsets.symmetric(vertical: primary ? 11 : 7),
+                    showCheckmark: false,
+                    color: WidgetStateProperty.resolveWith((states) =>
+                        states.contains(WidgetState.selected)
+                            ? selectedFill
+                            : states.contains(WidgetState.disabled)
+                                ? (onHero
+                                    ? Color.alphaBlend(
+                                        Colors.white.withValues(alpha: 0.03),
+                                        tokens.hero)
+                                    : tokens.canvas)
+                                : (onHero
+                                    ? Color.alphaBlend(
+                                        Colors.white.withValues(alpha: 0.08),
+                                        tokens.hero)
+                                    : tokens.surface)),
+                    side: BorderSide(
+                      color: selected == reply
+                          ? selectedFill
+                          : onHero
+                              ? tokens.heroBorder
+                              : tokens.border,
+                    ),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(primary ? 14 : 12)),
+                    selected: selected == reply,
+                    onSelected: isEnabled?.call(reply) == false
+                        ? null
+                        : (_) => onReply(reply),
+                  ),
+                ),
+              ],
+            ],
+          );
 
-    return Column(
-      children: [
-        row(const [
-          AttendanceReply.attending,
-          AttendanceReply.notAttending,
-        ], primary: true),
+      return Column(children: [
+        row(const [AttendanceReply.attending, AttendanceReply.notAttending],
+            primary: true),
         const SizedBox(height: 6),
         row(const [
           AttendanceReply.arrivingLate,
           AttendanceReply.leavingEarly,
           AttendanceReply.undecided,
         ], primary: false),
-      ],
-    );
-  },
-);
+      ]);
+    });
 
 String _replyLabel(AttendanceReply? reply) {
   final label = switch (reply) {
@@ -6145,8 +5841,7 @@ class _AccountProfileHeader extends StatelessWidget {
     final synced = lastSyncedAt.toLocal();
     final name = person.displayName.trim();
     final initial = name.isEmpty ? '?' : name.characters.first;
-    final syncLabel =
-        '${synced.month}/${synced.day} '
+    final syncLabel = '${synced.month}/${synced.day} '
         '${synced.hour.toString().padLeft(2, '0')}:'
         '${synced.minute.toString().padLeft(2, '0')}';
     return Padding(
@@ -6168,13 +5863,9 @@ class _AccountProfileHeader extends StatelessWidget {
                   shape: BoxShape.circle,
                 ),
                 child: ExcludeSemantics(
-                  child: Text(
-                    initial,
-                    style: textTheme.titleLarge?.copyWith(
-                      color: appBrandNavy,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
+                  child: Text(initial,
+                      style: textTheme.titleLarge?.copyWith(
+                          color: appBrandNavy, fontWeight: FontWeight.w800)),
                 ),
               ),
               const SizedBox(width: 16),
@@ -6182,14 +5873,11 @@ class _AccountProfileHeader extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleLarge?.copyWith(
-                        color: Colors.white,
-                      ),
-                    ),
+                    Text(name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleLarge
+                            ?.copyWith(color: Colors.white)),
                     const SizedBox(height: 6),
                     Wrap(
                       spacing: 8,
@@ -6198,28 +5886,20 @@ class _AccountProfileHeader extends StatelessWidget {
                       children: [
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 3,
-                          ),
+                              horizontal: 10, vertical: 3),
                           decoration: BoxDecoration(
                             border: Border.all(color: tokens.heroBorder),
                             borderRadius: BorderRadius.circular(999),
                           ),
                           child: Text(
-                            DebugPrincipalProjection.localizedRole(
-                              person.accessLevel,
-                            ),
-                            style: textTheme.labelMedium?.copyWith(
-                              color: Colors.white,
-                            ),
-                          ),
+                              DebugPrincipalProjection.localizedRole(
+                                  person.accessLevel),
+                              style: textTheme.labelMedium
+                                  ?.copyWith(color: Colors.white)),
                         ),
-                        Text(
-                          online ? '$syncLabel 同步' : '離線・$syncLabel 的資料',
-                          style: textTheme.labelMedium?.copyWith(
-                            color: tokens.heroMuted,
-                          ),
-                        ),
+                        Text(online ? '$syncLabel 同步' : '離線・$syncLabel 的資料',
+                            style: textTheme.labelMedium
+                                ?.copyWith(color: tokens.heroMuted)),
                       ],
                     ),
                   ],
@@ -6250,11 +5930,11 @@ class _AccountMenuGroup extends StatelessWidget {
           if (label != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-              child: Text(
-                label!,
-                style: Theme.of(context).textTheme.labelLarge
-                    ?.copyWith(color: tokens.muted),
-              ),
+              child: Text(label!,
+                  style: Theme.of(context)
+                      .textTheme
+                      .labelLarge
+                      ?.copyWith(color: tokens.muted)),
             ),
           Material(
             color: tokens.surface,
@@ -6308,22 +5988,19 @@ class _AccountMenuTile extends StatelessWidget {
           color: danger ? tokens.dangerSoft : tokens.canvas,
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(
-          icon,
-          size: 21,
-          color: danger ? tokens.danger : tokens.hero,
-        ),
+        child:
+            Icon(icon, size: 21, color: danger ? tokens.danger : tokens.hero),
       ),
-      title: Text(
-        title,
-        style: Theme.of(context).textTheme.titleSmall
-            ?.copyWith(color: foreground, fontWeight: FontWeight.w700),
-      ),
-      subtitle: Text(
-        subtitle,
-        style: Theme.of(context).textTheme.bodySmall
-            ?.copyWith(color: tokens.muted),
-      ),
+      title: Text(title,
+          style: Theme.of(context)
+              .textTheme
+              .titleSmall
+              ?.copyWith(color: foreground, fontWeight: FontWeight.w700)),
+      subtitle: Text(subtitle,
+          style: Theme.of(context)
+              .textTheme
+              .bodySmall
+              ?.copyWith(color: tokens.muted)),
       trailing: danger ? null : Icon(Icons.chevron_right, color: tokens.muted),
       onTap: onTap,
     );

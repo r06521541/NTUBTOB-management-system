@@ -30,13 +30,8 @@ class PushConfig {
     required String projectId,
     required String iosBundleId,
   }) {
-    if ([
-      apiKey,
-      appId,
-      messagingSenderId,
-      projectId,
-      iosBundleId,
-    ].any((value) => value.isEmpty)) {
+    if ([apiKey, appId, messagingSenderId, projectId, iosBundleId]
+        .any((value) => value.isEmpty)) {
       return null;
     }
     return PushConfig(
@@ -49,14 +44,13 @@ class PushConfig {
   }
 
   static PushConfig? fromEnvironment() => parse(
-    apiKey: const String.fromEnvironment('FIREBASE_API_KEY'),
-    appId: const String.fromEnvironment('FIREBASE_APP_ID'),
-    messagingSenderId: const String.fromEnvironment(
-      'FIREBASE_MESSAGING_SENDER_ID',
-    ),
-    projectId: const String.fromEnvironment('FIREBASE_PROJECT_ID'),
-    iosBundleId: const String.fromEnvironment('FIREBASE_IOS_BUNDLE_ID'),
-  );
+        apiKey: const String.fromEnvironment('FIREBASE_API_KEY'),
+        appId: const String.fromEnvironment('FIREBASE_APP_ID'),
+        messagingSenderId:
+            const String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID'),
+        projectId: const String.fromEnvironment('FIREBASE_PROJECT_ID'),
+        iosBundleId: const String.fromEnvironment('FIREBASE_IOS_BUNDLE_ID'),
+      );
 }
 
 /// Platform push provider boundary; tests use a fake.
@@ -79,17 +73,17 @@ class FirebasePushMessaging implements PushMessagingPort {
   Future<FirebaseMessaging>? _ready;
 
   Future<FirebaseMessaging> _messaging() => _ready ??= () async {
-    await Firebase.initializeApp(
-      options: FirebaseOptions(
-        apiKey: config.apiKey,
-        appId: config.appId,
-        messagingSenderId: config.messagingSenderId,
-        projectId: config.projectId,
-        iosBundleId: config.iosBundleId,
-      ),
-    );
-    return FirebaseMessaging.instance;
-  }();
+        await Firebase.initializeApp(
+          options: FirebaseOptions(
+            apiKey: config.apiKey,
+            appId: config.appId,
+            messagingSenderId: config.messagingSenderId,
+            projectId: config.projectId,
+            iosBundleId: config.iosBundleId,
+          ),
+        );
+        return FirebaseMessaging.instance;
+      }();
 
   static bool _granted(AuthorizationStatus status) =>
       status == AuthorizationStatus.authorized ||
@@ -144,7 +138,7 @@ class PushOptIn {
 
 class PushRegistration implements NotificationPermissionPort {
   PushRegistration(this.messaging, {this.platform = 'ios', PushOptIn? optIn})
-    : optIn = optIn ?? PushOptIn.memory();
+      : optIn = optIn ?? PushOptIn.memory();
 
   final PushMessagingPort messaging;
   final String platform;
