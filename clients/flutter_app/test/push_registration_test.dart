@@ -21,24 +21,35 @@ class _Messaging implements PushMessagingPort {
   bool granted = false;
   bool grantOnRequest = true;
   int prompts = 0;
+  int firebaseCalls = 0;
   String? current = _token;
   final refreshes = StreamController<String>.broadcast();
 
   @override
-  Future<bool> authorized() async => granted;
+  Future<bool> authorized() async {
+    firebaseCalls++;
+    return granted;
+  }
 
   @override
   Future<bool> requestAuthorization() async {
+    firebaseCalls++;
     prompts++;
     granted = grantOnRequest;
     return granted;
   }
 
   @override
-  Future<String?> token() async => current;
+  Future<String?> token() async {
+    firebaseCalls++;
+    return current;
+  }
 
   @override
-  Stream<String> get tokenRefresh => refreshes.stream;
+  Stream<String> get tokenRefresh {
+    firebaseCalls++;
+    return refreshes.stream;
+  }
 }
 
 Future<(SessionController, List<Map<String, dynamic>>)> _session0(
@@ -102,6 +113,56 @@ void main() {
     expect(bodies, isEmpty);
   });
 
+  test('Firebase is not touched until the user grants notifications', () async {
+    final (session, bodies) = await _session0();
+    // Even if iOS already reports permission, no opt-in means no Firebase.
+    final messaging = _Messaging()..granted = true;
+    final push = PushRegistration(messaging);
+    addTearDown(push.dispose);
+    await push.attach(session);
+    await push.sync();
+    expect(messaging.firebaseCalls, 0);
+    expect(bodies, isEmpty);
+  });
+
+  test('a denied request does not opt the installation in', () async {
+    final (session, bodies) = await _session0();
+    final messaging = _Messaging()..grantOnRequest = false;
+    final optIn = PushOptIn.memory();
+    final push = PushRegistration(messaging, optIn: optIn);
+    addTearDown(push.dispose);
+    await push.attach(session);
+    expect(await push.requestPermission(), isFalse);
+    expect(await optIn.enabled(), isFalse);
+    expect(bodies, isEmpty);
+  });
+
+  test('a granted request opts in and the next launch re-registers', () async {
+    final (session, bodies) = await _session0();
+    final optIn = PushOptIn.memory();
+    final first = PushRegistration(_Messaging(), optIn: optIn);
+    await first.attach(session);
+    expect(await first.requestPermission(), isTrue);
+    expect(await optIn.enabled(), isTrue);
+    await first.dispose();
+    final relaunched = _Messaging()..granted = true;
+    final second = PushRegistration(relaunched, optIn: optIn);
+    addTearDown(second.dispose);
+    await second.attach(session);
+    expect(bodies, hasLength(2));
+  });
+
+  test('opted-in installation stops registering when iOS permission is off',
+      () async {
+    final (session, bodies) = await _session0();
+    final messaging = _Messaging();
+    final push =
+        PushRegistration(messaging, optIn: PushOptIn.memory(initial: true));
+    addTearDown(push.dispose);
+    await push.attach(session);
+    expect(bodies, isEmpty);
+  });
+
   test('explicit permission tap registers the FCM token once', () async {
     final (session, bodies) = await _session0();
     final messaging = _Messaging();
@@ -136,7 +197,8 @@ void main() {
       () async {
     final (session, bodies) = await _session0();
     final messaging = _Messaging()..granted = true;
-    final push = PushRegistration(messaging);
+    final push =
+        PushRegistration(messaging, optIn: PushOptIn.memory(initial: true));
     addTearDown(push.dispose);
     await push.attach(session);
     expect(bodies, hasLength(1));
@@ -150,7 +212,8 @@ void main() {
   test('failed registration is retried on the next sync', () async {
     final (session, bodies) = await _session0(status: 503);
     final messaging = _Messaging()..granted = true;
-    final push = PushRegistration(messaging);
+    final push =
+        PushRegistration(messaging, optIn: PushOptIn.memory(initial: true));
     addTearDown(push.dispose);
     await push.attach(session);
     await push.sync();
@@ -160,7 +223,8 @@ void main() {
   test('detached registration stops registering', () async {
     final (session, bodies) = await _session0();
     final messaging = _Messaging()..granted = true;
-    final push = PushRegistration(messaging);
+    final push =
+        PushRegistration(messaging, optIn: PushOptIn.memory(initial: true));
     addTearDown(push.dispose);
     push.detach();
     await push.sync();
