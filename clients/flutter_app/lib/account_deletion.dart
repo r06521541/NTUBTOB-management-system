@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import 'app_theme.dart';
 import 'integration.dart';
 
 class AccountDeletionReceipt {
@@ -300,45 +301,141 @@ class _AccountDeletionPageState extends State<AccountDeletionPage> {
     }
   }
 
+  String get _statusLabel => switch (_view) {
+        AccountDeletionView.loading => '正在查詢申請狀態',
+        AccountDeletionView.ready =>
+          _reconciledEmpty ? '目前查不到申請紀錄。如果剛剛送出過，請稍後再查一次。' : '目前沒有刪除申請',
+        AccountDeletionView.submitting => '正在記錄申請，請稍候',
+        AccountDeletionView.requested => '申請已受理；管理員會在 30 天內完成刪除',
+        AccountDeletionView.uncertain => '還不確定有沒有送出，請按「重新查詢狀態」確認。',
+        AccountDeletionView.unavailable => '目前無法查詢申請狀態，請稍後再查詢。',
+        AccountDeletionView.offline => '目前離線，無法送出或查詢申請。',
+        AccountDeletionView.sessionChanged => '登入狀態已變更，請返回帳號頁重新開啟。',
+      };
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('帳號刪除申請')),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
-          const Text('送出申請後，管理員會在 30 天內完成刪除：移除登入身分、App 登入狀態、裝置推播資料與 Apple 授權。'
-              '球隊名冊與出席紀錄由球隊保留。'),
-          const SizedBox(height: 24),
-          Semantics(
-              liveRegion: true,
-              child: Text(switch (_view) {
-                AccountDeletionView.loading => '正在查詢申請狀態',
-                AccountDeletionView.ready =>
-                  _reconciledEmpty ? '目前查不到申請紀錄。如果剛剛送出過，請稍後再查一次。' : '目前沒有刪除申請',
-                AccountDeletionView.submitting => '正在記錄申請，請稍候',
-                AccountDeletionView.requested => '申請已受理；管理員會在 30 天內完成刪除',
-                AccountDeletionView.uncertain => '還不確定有沒有送出，請按「重新查詢狀態」確認。',
-                AccountDeletionView.unavailable => '目前無法查詢申請狀態，請稍後再查詢。',
-                AccountDeletionView.offline => '目前離線，無法送出或查詢申請。',
-                AccountDeletionView.sessionChanged => '登入狀態已變更，請返回帳號頁重新開啟。',
-              })),
-          if (_receipt != null) ...[
-            const SizedBox(height: 12),
-            Text('申請時間：${_receipt!.requestedAt.toUtc().toIso8601String()}'),
-          ],
-          const SizedBox(height: 20),
-          if (_view == AccountDeletionView.ready)
-            FilledButton(
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final (statusIcon, statusColor, statusBackground) = switch (_view) {
+      AccountDeletionView.loading || AccountDeletionView.submitting => (
+          Icons.hourglass_top,
+          tokens.muted,
+          tokens.surface
+        ),
+      AccountDeletionView.ready => (
+          Icons.check_circle_outline,
+          tokens.success,
+          tokens.successSoft
+        ),
+      AccountDeletionView.requested => (
+          Icons.mark_email_read_outlined,
+          tokens.warning,
+          tokens.warningSoft
+        ),
+      AccountDeletionView.uncertain ||
+      AccountDeletionView.unavailable ||
+      AccountDeletionView.offline ||
+      AccountDeletionView.sessionChanged =>
+        (Icons.error_outline, tokens.danger, tokens.dangerSoft),
+    };
+    Widget bullet(IconData icon, Color color, String text) => Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 8),
+            Expanded(child: Text(text, style: textTheme.bodyMedium)),
+          ]),
+        );
+    return Scaffold(
+      backgroundColor: tokens.canvas,
+      appBar: AppBar(
+        title: const Text('帳號刪除申請'),
+        backgroundColor: tokens.canvas,
+      ),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Semantics(
+          liveRegion: true,
+          child: Container(
+            key: const ValueKey('account-deletion-status'),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: statusBackground,
+              border: Border.all(color: statusColor.withValues(alpha: .35)),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _view == AccountDeletionView.loading ||
+                      _view == AccountDeletionView.submitting
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : Icon(statusIcon, color: statusColor),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_statusLabel,
+                        style: textTheme.titleSmall?.copyWith(
+                            color: tokens.text, fontWeight: FontWeight.w700)),
+                    if (_receipt != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                          '申請時間：${_receipt!.requestedAt.toUtc().toIso8601String()}',
+                          style: textTheme.bodySmall
+                              ?.copyWith(color: tokens.muted)),
+                    ],
+                  ],
+                ),
+              ),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 16),
+        AppSurfaceCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('送出申請後，管理員會在 30 天內完成刪除。', style: textTheme.titleSmall),
+              const SizedBox(height: 4),
+              bullet(Icons.remove_circle_outline, tokens.danger,
+                  '會刪除：登入身分、App 登入狀態、裝置推播資料、Apple 授權'),
+              bullet(Icons.inventory_2_outlined, tokens.muted, '球隊保留：名冊與出席紀錄'),
+              bullet(Icons.lock_outline, tokens.muted, '刪除完成後，此帳號將無法再登入'),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        if (_view == AccountDeletionView.ready)
+          SizedBox(
+            height: 52,
+            child: FilledButton(
               key: const ValueKey('request-account-deletion'),
+              style: FilledButton.styleFrom(
+                backgroundColor: tokens.danger,
+                foregroundColor: Colors.white,
+              ),
               onPressed: widget.client.online ? _confirm : null,
               child: const Text('提出刪除申請'),
             ),
-          if (_view != AccountDeletionView.loading &&
-              _view != AccountDeletionView.submitting &&
-              _view != AccountDeletionView.sessionChanged)
-            TextButton(
+          ),
+        if (_view != AccountDeletionView.loading &&
+            _view != AccountDeletionView.submitting &&
+            _view != AccountDeletionView.sessionChanged) ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 48,
+            child: OutlinedButton(
               key: const ValueKey('read-account-deletion-status'),
               onPressed: _load,
               child: const Text('重新查詢狀態'),
             ),
-        ]),
-      );
+          ),
+        ],
+      ]),
+    );
+  }
 }

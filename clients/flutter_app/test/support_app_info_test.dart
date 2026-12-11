@@ -85,7 +85,8 @@ void main() {
     expect(find.textContaining('既有球隊聯絡管道'), findsOneWidget);
     expect(find.text('資料使用與隱私'), findsOneWidget);
     expect(find.text('通知說明'), findsOneWidget);
-    expect(find.textContaining('目前版本不提供裝置推播'), findsOneWidget);
+    expect(find.textContaining('支援推播的版本'), findsOneWidget);
+    expect(find.textContaining('不提供裝置推播'), findsNothing);
     expect(find.textContaining('不會上傳當機報告'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('app-build-metadata')),

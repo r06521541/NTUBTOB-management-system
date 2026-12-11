@@ -47,76 +47,168 @@ class SupportAppInfoPage extends StatelessWidget {
   final AccountDeletionPort? deletionClient;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('支援與 App 資訊')),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            const AppPageTitle(
-              title: '需要協助嗎？',
-              subtitle: '了解資料來源、通知限制與目前安裝版本。',
-            ),
-            const SizedBox(height: 24),
-            if (deletionClient != null)
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    return Scaffold(
+      backgroundColor: tokens.canvas,
+      appBar: AppBar(
+        title: const Text('支援與 App 資訊'),
+        backgroundColor: tokens.canvas,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const AppPageTitle(
+            title: '需要協助嗎？',
+            subtitle: '了解資料來源、通知方式與目前安裝版本。',
+          ),
+          const SizedBox(height: 20),
+          if (deletionClient != null) ...[
+            _SupportGroup(children: [
               ListTile(
                 key: const ValueKey('account-deletion-status-entry'),
-                leading: const Icon(Icons.person_remove_outlined),
-                title: const Text('刪除申請與狀態'),
-                subtitle: const Text('在 App 內申請，30 天內完成'),
+                contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+                leading: _SupportIcon(
+                    icon: Icons.person_remove_outlined, danger: true),
+                title: Text('刪除申請與狀態',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: tokens.danger, fontWeight: FontWeight.w700)),
+                subtitle: Text('在 App 內申請，30 天內完成',
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: tokens.muted)),
+                trailing: Icon(Icons.chevron_right, color: tokens.muted),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => AccountDeletionPage(client: deletionClient!),
                 )),
               ),
-            const _InfoSection(
-              key: ValueKey('account-deletion-request'),
-              title: '帳號與刪除申請',
-              body:
-                  '登入後可在本頁「刪除申請與狀態」申請刪除帳號，管理員會在 30 天內刪除登入身分與 App 資料；球隊名冊與出席紀錄由球隊保留。如需更正資料，請透過既有球隊聯絡管道聯絡管理員；請不要傳送密碼、登入權杖或其他機密資料。登出 App 不會刪除帳號或伺服器資料。',
-            ),
-            const _InfoSection(
-              title: '資料使用與隱私',
-              body:
-                  '本 App 會使用帳號識別、賽程、出席回覆與通知內容，提供球隊管理與資訊查閱。App 不會在此頁顯示密碼、權杖或其他機密資料，亦不以廣告為目的使用資料，或將資料出售給第三方。',
-            ),
-            const _InfoSection(
-              title: '通知說明',
-              body:
-                  '目前版本不提供裝置推播；App 內的通知中心依帳號權限顯示可讀通知。開啟系統通知權限不代表已啟用推播，本頁不會要求或判斷裝置通知權限。目前版本也不會上傳當機報告。',
-            ),
-            const Divider(),
+            ]),
+            const SizedBox(height: 16),
+          ],
+          const _InfoSection(
+            key: ValueKey('account-deletion-request'),
+            icon: Icons.manage_accounts_outlined,
+            title: '帳號與刪除申請',
+            body:
+                '登入後可在本頁「刪除申請與狀態」申請刪除帳號，管理員會在 30 天內刪除登入身分與 App 資料；球隊名冊與出席紀錄由球隊保留。如需更正資料，請透過既有球隊聯絡管道聯絡管理員；請不要傳送密碼、登入權杖或其他機密資料。登出 App 不會刪除帳號或伺服器資料。',
+          ),
+          const _InfoSection(
+            icon: Icons.privacy_tip_outlined,
+            title: '資料使用與隱私',
+            body:
+                '本 App 會使用帳號識別、賽程、出席回覆與通知內容，提供球隊管理與資訊查閱。App 不會在此頁顯示密碼、權杖或其他機密資料，亦不以廣告為目的使用資料，或將資料出售給第三方。',
+          ),
+          const _InfoSection(
+            icon: Icons.notifications_none,
+            title: '通知說明',
+            body:
+                'App 內的「通知」會依帳號權限保留完整的隊務消息。支援推播的版本，在你到「App 偏好設定」允許系統通知權限後，也會把隊務消息推播到這支手機；是否已啟用推播，以該頁顯示為準。本頁不會要求或判斷裝置通知權限，目前版本也不會上傳當機報告。',
+          ),
+          const SizedBox(height: 8),
+          _SupportGroup(children: [
             ListTile(
               key: const ValueKey('app-version-metadata'),
-              leading: const Icon(Icons.info_outline),
+              leading: const _SupportIcon(icon: Icons.info_outline),
               title: const Text('App 版本'),
-              subtitle: Text(metadata.versionLabel),
+              trailing: Text(metadata.versionLabel,
+                  style: appNumericStyle(size: 18, color: tokens.text)),
             ),
             ListTile(
               key: const ValueKey('app-build-metadata'),
-              leading: const Icon(Icons.build_outlined),
+              leading: const _SupportIcon(icon: Icons.build_outlined),
               title: const Text('Build'),
-              subtitle: Text(metadata.buildLabel),
+              trailing: Text(metadata.buildLabel,
+                  style: appNumericStyle(size: 18, color: tokens.text)),
             ),
-          ],
-        ),
-      );
+          ]),
+        ],
+      ),
+    );
+  }
+}
+
+class _SupportGroup extends StatelessWidget {
+  const _SupportGroup({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    return Material(
+      color: tokens.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: tokens.border),
+      ),
+      child: Column(children: [
+        for (var index = 0; index < children.length; index++) ...[
+          if (index > 0) Divider(height: 1, indent: 68, color: tokens.border),
+          children[index],
+        ],
+      ]),
+    );
+  }
+}
+
+class _SupportIcon extends StatelessWidget {
+  const _SupportIcon({required this.icon, this.danger = false});
+
+  final IconData icon;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: danger ? tokens.dangerSoft : tokens.canvas,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Icon(icon, size: 21, color: danger ? tokens.danger : tokens.hero),
+    );
+  }
 }
 
 class _InfoSection extends StatelessWidget {
-  const _InfoSection({super.key, required this.title, required this.body});
+  const _InfoSection({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.body,
+  });
 
+  final IconData icon;
   final String title;
   final String body;
 
   @override
-  Widget build(BuildContext context) => AppSurfaceCard(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Text(body),
-          ],
-        ),
-      );
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(icon, size: 20, color: tokens.hero),
+            const SizedBox(width: 8),
+            Expanded(
+                child: Text(title,
+                    style: Theme.of(context).textTheme.titleMedium)),
+          ]),
+          const SizedBox(height: 8),
+          Text(body,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(color: tokens.muted, height: 1.6)),
+        ],
+      ),
+    );
+  }
 }

@@ -1353,6 +1353,8 @@ void main() {
         return;
       }
       await tester.scrollUntilVisible(entry, 200);
+      await tester.ensureVisible(entry);
+      await tester.pumpAndSettle();
       await tester.tap(entry);
       await tester.pump();
       expect(logoutCalls, 1);
