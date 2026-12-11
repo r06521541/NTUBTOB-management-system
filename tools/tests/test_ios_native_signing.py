@@ -230,6 +230,88 @@ class BaselineTests(unittest.TestCase):
         self.assertTrue(result["cleanup_verified"])
         self.assertFalse(result["signature_verified"])
 
+    def _configured_at_archive(self):
+        seen = {}
+        original = self.commands.__call__
+        ios = self.repo / "clients/flutter_app/ios"
+
+        def capture(stage, args, cwd, timeout=60):
+            if stage == "archive":
+                seen["entitlements"] = plistlib.loads(
+                    (ios / "Runner/Runner.entitlements").read_bytes()
+                )
+                config = (ios / "Flutter/StoreReleaseConfig.xcconfig").read_text()
+                line = next(
+                    item for item in config.splitlines() if item.startswith("DART_")
+                )
+                seen["defines"] = dict(
+                    base64.b64decode(item).decode().split("=", 1)
+                    for item in line.split("=", 1)[1].split(",")
+                )
+            return original(stage, args, cwd, timeout)
+
+        output = io.StringIO()
+        with redirect_stdout(output):
+            result = native.Baseline(
+                self.repo, self.home, self.temp_root, metadata(), capture
+            ).run(self.material)
+        return result, seen, output.getvalue()
+
+    def test_without_firebase_input_build_has_no_push(self):
+        result, seen, _ = self._configured_at_archive()
+        self.assertEqual(result["classification"], "SIGNED_BASELINE_VERIFIED")
+        self.assertEqual(
+            seen["entitlements"], {"com.apple.developer.applesignin": ["Default"]}
+        )
+        self.assertFalse(any(key.startswith("FIREBASE_") for key in seen["defines"]))
+
+    def test_firebase_input_enables_push_entitlement_and_defines(self):
+        api_key = "fictional-firebase-api-key-0123456789"
+        self.material[native.INPUT_NAMES[3]] = base64.b64encode(
+            plistlib.dumps(
+                {
+                    "API_KEY": api_key,
+                    "GOOGLE_APP_ID": "1:123456789:ios:abcdef0123456789",
+                    "GCM_SENDER_ID": "123456789",
+                    "PROJECT_ID": "fictional-project",
+                    "BUNDLE_ID": native.BUNDLE,
+                    "CLIENT_ID": "ignored.apps.googleusercontent.com",
+                }
+            )
+        ).decode()
+        result, seen, output = self._configured_at_archive()
+        self.assertEqual(result["classification"], "SIGNED_BASELINE_VERIFIED")
+        self.assertEqual(seen["entitlements"]["aps-environment"], "production")
+        self.assertEqual(
+            seen["entitlements"]["com.apple.developer.applesignin"], ["Default"]
+        )
+        self.assertEqual(
+            {k: v for k, v in seen["defines"].items() if k.startswith("FIREBASE_")},
+            {
+                "FIREBASE_API_KEY": api_key,
+                "FIREBASE_APP_ID": "1:123456789:ios:abcdef0123456789",
+                "FIREBASE_MESSAGING_SENDER_ID": "123456789",
+                "FIREBASE_PROJECT_ID": "fictional-project",
+                "FIREBASE_IOS_BUNDLE_ID": native.BUNDLE,
+            },
+        )
+        self.assertNotIn(api_key, output)
+
+    def test_firebase_input_for_another_bundle_stops_before_keychain(self):
+        for value in (
+            base64.b64encode(
+                plistlib.dumps({"BUNDLE_ID": "fictional.other", "API_KEY": "x"})
+            ).decode(),
+            "not base64!",
+        ):
+            self.commands.calls.clear()
+            self.material[native.INPUT_NAMES[3]] = value
+            result = self.execute()
+            self.assertEqual(result["failure"]["stage"], "firebase_input")
+            self.assertNotIn(
+                "keychain_create", [stage for stage, _ in self.commands.calls]
+            )
+
     def test_preexisting_config_is_not_overwritten_or_deleted(self):
         path = self.repo / "clients/flutter_app/ios/Flutter/StoreReleaseConfig.xcconfig"
         path.write_text("existing-user-file", encoding="utf-8")
