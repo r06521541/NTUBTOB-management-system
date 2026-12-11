@@ -548,16 +548,6 @@ class _ProductionDemoNotificationClient
         'notification_id': 'notification_901',
       },
     }),
-    MobileNotification.fromJson({
-      'id': 'notification_902',
-      'type': 'game_change',
-      'title': '虛構場地異動',
-      'body': '這是展示用的已讀通知。',
-      'created_at': '2026-10-26T00:30:00Z',
-      'visible_until': '2027-01-24T00:30:00Z',
-      'read_at': '2026-10-26T01:00:00Z',
-      'destination': {'type': 'game', 'game_id': 'game_901'},
-    }),
     for (final (id, title, body) in [
       ('notification_903', '虛構十一月活動邀請', '11/21 有球隊交流活動，請到活動頁回覆。'),
       ('notification_904', '虛構十二月賽程公告', '12/5 安排兩場交流賽，可到賽程頁查看。'),
@@ -572,6 +562,16 @@ class _ProductionDemoNotificationClient
         'read_at': null,
         'destination': {'type': 'notification', 'notification_id': id},
       }),
+    MobileNotification.fromJson({
+      'id': 'notification_902',
+      'type': 'game_change',
+      'title': '虛構場地異動',
+      'body': '這是展示用的已讀通知。',
+      'created_at': '2026-10-26T00:30:00Z',
+      'visible_until': '2027-01-24T00:30:00Z',
+      'read_at': '2026-10-26T01:00:00Z',
+      'destination': {'type': 'game', 'game_id': 'game_901'},
+    }),
   ];
 
   @override
@@ -590,8 +590,12 @@ class _ProductionDemoNotificationClient
         unreadOnly ? values.where((item) => !item.isRead).toList() : values;
     final index = cursor == null ? 0 : int.parse(cursor);
     if (index >= filtered.length) return const NotificationPage([], null);
+    // Fictional pages hold three items so the demo still exercises paging.
+    const pageSize = 3;
+    final end =
+        index + pageSize < filtered.length ? index + pageSize : filtered.length;
     return NotificationPage(
-        [filtered[index]], index + 1 < filtered.length ? '${index + 1}' : null);
+        filtered.sublist(index, end), end < filtered.length ? '$end' : null);
   }
 
   @override

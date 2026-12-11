@@ -538,6 +538,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('未讀 3 則'), findsOneWidget);
+    // Every unread item the badge counts is on the first page.
+    for (final title in ['虛構賽事提醒', '虛構十一月活動邀請', '虛構十二月賽程公告']) {
+      expect(find.text(title), findsOneWidget);
+    }
     await tester.tap(find.text('虛構賽事提醒'));
     await tester.pumpAndSettle();
     expect(find.byType(NotificationDetailPage), findsOneWidget);
