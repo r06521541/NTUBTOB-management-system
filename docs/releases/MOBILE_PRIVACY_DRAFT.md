@@ -27,7 +27,7 @@ Repository 公開此文件也不代表政策發布；不得直接貼成 App Priv
 | `flutter_secure_storage` 10.3.1；Darwin 0.3.2 | App session、安裝識別、快取與偏好儲存；iOS `first_unlock_this_device`；Android 隔離 namespace 且不作 backup migration | 裝置 Keychain／儲存生命週期與第三方實作；不可承諾解除安裝即清除全部資料 |
 | `http` 1.6.0 | App 到 Mobile API 的 HTTPS transport；請求包含登入憑證或 App bearer 與功能資料 | runtime／代理層日誌及保留設定；使用 HTTPS 不表示端到端加密或伺服器無法讀取 |
 | 原生 Apple bridge | `AuthenticationServices`／`CryptoKit`，沒有另加 Apple Flutter 登入套件；requested scopes 為空 | provider/runtime 是否啟用、真機登入與撤銷流程；不是已完成 Apple lifecycle |
-| `firebase_core` 4.15.0、`firebase_messaging` 16.7.0（2026-12，PR #288） | 只在 iOS 且建置時注入 Firebase 設定才啟用；登入後即初始化 Firebase 並查詢通知授權狀態，使用者允許通知後才取得 FCM registration token 交 Mobile API；未加入 Analytics、Crashlytics 等其他 Firebase 產品 | 原生 Firebase iOS SDK 解析版本與 manifest；SDK 初始化時（允許通知前）是否建立 Firebase installation ID、傳送 IP 等裝置資料：VENDOR／UNKNOWN；Android 未啟用 |
+| `firebase_core` 4.15.0、`firebase_messaging` 16.7.0（2026-12，PR #288） | 只在 iOS 且建置時注入 Firebase 設定才啟用；使用者在偏好設定允許通知前不初始化 Firebase（PR #292），允許後才取得 FCM registration token 交 Mobile API；未加入 Analytics、Crashlytics 等其他 Firebase 產品 | 原生 Firebase iOS SDK 解析版本與 manifest；允許通知後 SDK 是否另建立 Firebase installation ID、傳送 IP 等裝置資料：VENDOR／UNKNOWN；Android 未啟用 |
 | 轉遞套件 | lockfile 另含 `jni` 1.0.3、`jni_flutter` 1.0.2、`path_provider` 2.1.6／foundation 2.6.0 等 | local Android registrant 含 JNI；local iOS registrant 列 LINE／secure storage／Google。套件存在不能推定所有平台均打包或傳送資料 |
 
 登入 source：[integration.dart](../../clients/flutter_app/lib/integration.dart) 的 `NativeLineLogin`／`NativeGoogleLogin`／
