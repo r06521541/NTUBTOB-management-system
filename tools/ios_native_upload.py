@@ -37,6 +37,9 @@ KNOWN_APPLE_SIDEFILES = {
         }
     ),
 }
+# Unknown names shaped like Apple reverse-DNS identifiers are public tool names,
+# so they may be printed to extend KNOWN_APPLE_SIDEFILES; they still STOP.
+APPLE_LIKE_NAME = re.compile(r"com\.apple\.[A-Za-z0-9][A-Za-z0-9.-]{0,95}")
 MAX_METADATA = 2000
 OPTIONS = {
     "upload_app": "--upload-app",
@@ -449,9 +452,17 @@ def sidefile_delta(before, after):
                 if comparable
                 else None
             ),
-            # Public fixed constants only; unknown names are counted, never named.
+            # Fixed constants are named; other unknown names are only counted,
+            # except Apple-shaped ones listed in unknown_apple_like.
             "known_apple_changed": (sorted(touched & known) if comparable else None),
             "unknown_changed": len(touched - known) if comparable else None,
+            "unknown_apple_like": (
+                sorted(
+                    name for name in touched - known if APPLE_LIKE_NAME.fullmatch(name)
+                )
+                if comparable
+                else None
+            ),
             "state_changed": (left["state"] != right["state"]) if comparable else None,
         }
     statuses = {item["status"] for item in roots.values()}
