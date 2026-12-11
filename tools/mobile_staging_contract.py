@@ -29,6 +29,8 @@ SECRET_NAMES = tuple(
     for name in RUNTIME_NAMES
     if name not in {"MOBILE_API_AUDIENCE", "MOBILE_API_GOOGLE_AUDIENCES"}
 )
+# Optional runtime Secrets: present only once the matching feature is enabled.
+OPTIONAL_SECRET_NAMES = ("MOBILE_PUSH_TOKEN_KEY",)
 SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 SECRET_REF_PATTERN = re.compile(r"^[a-z][a-z0-9_-]{2,126}:[1-9][0-9]*$")
@@ -124,7 +126,8 @@ def validate_database_identity(
 
 
 def validate_secret_refs(values: dict[str, str]) -> dict[str, str]:
-    if set(values) != set(SECRET_NAMES):
+    names = set(values)
+    if not set(SECRET_NAMES) <= names <= set(SECRET_NAMES) | set(OPTIONAL_SECRET_NAMES):
         raise StagingContractError("Runtime Secret reference names are not exact")
     for name, value in values.items():
         if not SECRET_REF_PATTERN.fullmatch(value or ""):
