@@ -102,15 +102,12 @@ class FirebasePushMessaging implements PushMessagingPort {
   }
 
   // The backend drain sends through FCM HTTP v1 `message.token`, which takes
-  // a registration token.  The newer register()/onRegistered pair yields an
-  // installation ID for a different direct-send model, so keep these.
+  // a registration token.
   @override
-  // ignore: deprecated_member_use
   Future<String?> token() async => (await _messaging()).getToken();
 
   @override
   Stream<String> get tokenRefresh async* {
-    // ignore: deprecated_member_use
     yield* (await _messaging()).onTokenRefresh;
   }
 }
