@@ -1417,30 +1417,27 @@ class _BasicGamesViewState extends State<BasicGamesView> {
           provenance: widget.principalProvenance,
         ),
     ];
-    final syncWidgets = <Widget>[
-      Align(
-        alignment: Alignment.centerRight,
-        child: Semantics(
-          key: const ValueKey('games-last-sync'),
-          label:
-              '最後成功同步：${localizations.formatFullDate(widget.lastSyncedAt.toLocal())} ${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(widget.lastSyncedAt.toLocal()))}',
-          child: IconButton(
-            key: const ValueKey('games-refresh'),
-            tooltip: '重新整理賽事',
-            onPressed:
-                widget.online && widget.onRefresh != null && !_refreshInProgress
-                    ? _refresh
-                    : null,
-            icon: _refreshInProgress
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.refresh),
-          ),
-        ),
+    final refreshButton = Semantics(
+      key: const ValueKey('games-last-sync'),
+      label:
+          '最後成功同步：${localizations.formatFullDate(widget.lastSyncedAt.toLocal())} ${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(widget.lastSyncedAt.toLocal()))}',
+      child: IconButton(
+        key: const ValueKey('games-refresh'),
+        tooltip: '重新整理賽事',
+        onPressed:
+            widget.online && widget.onRefresh != null && !_refreshInProgress
+                ? _refresh
+                : null,
+        icon: _refreshInProgress
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.refresh),
       ),
+    );
+    final syncWidgets = <Widget>[
       if (_refreshInProgress || _refreshResult != null)
         Semantics(
           key: const ValueKey('games-refresh-result'),
@@ -1475,6 +1472,7 @@ class _BasicGamesViewState extends State<BasicGamesView> {
         ),
     ];
     final content = Material(
+      color: context.appTokens.canvas,
       child: ListView(
         controller: _scrollController,
         padding: const EdgeInsets.all(AppSpacing.regular),
@@ -1489,7 +1487,14 @@ class _BasicGamesViewState extends State<BasicGamesView> {
                 message: '顯示的是上次的資料；連上網路後才能重新整理或回覆。',
               ),
             ),
-          AppPageTitle(title: '嗨，${widget.person.displayName}'),
+          Row(
+            children: [
+              Expanded(
+                child: AppPageTitle(title: '嗨，${widget.person.displayName}'),
+              ),
+              refreshButton,
+            ],
+          ),
           const SizedBox(height: AppSpacing.regular),
           if (widget.person.canReadAttendanceReport)
             AppSurfaceCard(
@@ -1512,16 +1517,6 @@ class _BasicGamesViewState extends State<BasicGamesView> {
                 ),
               ),
             ),
-          if (orderedGames.isEmpty)
-            Semantics(
-              key: const ValueKey('games-empty'),
-              label: '目前沒有可顯示的賽事',
-              child: const AppStatusPanel(
-                icon: Icons.event_busy,
-                title: '目前沒有賽事',
-                message: '有新賽事時會顯示在這裡。',
-              ),
-            ),
           MemberActionHome(
             key: _memberActionKey,
             api: widget.api,
@@ -1542,6 +1537,17 @@ class _BasicGamesViewState extends State<BasicGamesView> {
               ),
             ),
           ),
+          if (orderedGames.isEmpty) const SizedBox(height: AppSpacing.regular),
+          if (orderedGames.isEmpty)
+            Semantics(
+              key: const ValueKey('games-empty'),
+              label: '目前沒有可顯示的賽事',
+              child: const AppStatusPanel(
+                icon: Icons.event_busy,
+                title: '目前沒有賽事',
+                message: '有新賽事時會顯示在這裡。',
+              ),
+            ),
           if (widget.online && widget.person.canPublishNotifications)
             AppSurfaceCard(
               child: ListTile(
@@ -1699,7 +1705,15 @@ class _BasicGamesViewState extends State<BasicGamesView> {
             ],
           ),
         ),
-        if (activeTab == _HomeTab.home) ...syncWidgets,
+        if (activeTab == _HomeTab.home && syncWidgets.isNotEmpty)
+          ColoredBox(
+            color: context.appTokens.canvas,
+            child: Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: AppSpacing.regular),
+              child: Column(children: syncWidgets),
+            ),
+          ),
         NavigationBar(
           selectedIndex: tabs.indexOf(activeTab),
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
@@ -2147,11 +2161,19 @@ class _EventListPageState extends State<EventListPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (startsDay) _AgendaDateHeading(day: event.startAt.toLocal()),
+        if (startsDay && !widget.embedded)
+          _AgendaDateHeading(day: event.startAt.toLocal())
+        else if (startsDay)
+          const SizedBox(height: AppSpacing.compact),
         AppSurfaceCard(
           child: ListTile(
             key: ValueKey('event-${event.id}'),
-            contentPadding: const EdgeInsets.all(AppSpacing.regular),
+            contentPadding: const EdgeInsets.fromLTRB(
+                AppSpacing.compact, 12, AppSpacing.compact, 12),
+            leading: widget.embedded
+                ? _GameDateBlock(start: event.startAt.toLocal())
+                : null,
+            minLeadingWidth: 52,
             title: Text(event.title,
                 style: Theme.of(context).textTheme.titleMedium),
             subtitle: Padding(
@@ -2627,7 +2649,7 @@ class _EventReplyBadge extends StatelessWidget {
         EventAttendanceReply.attending => AppStatusTone.success,
         EventAttendanceReply.notAttending => AppStatusTone.danger,
         EventAttendanceReply.maybe => AppStatusTone.warning,
-        null => AppStatusTone.neutral,
+        null => AppStatusTone.danger,
       },
     );
     return onTap == null
@@ -3113,8 +3135,8 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
                     child: Wrap(
                       spacing: 14,
                       children: [
-                        _calendarMarker(Icons.sports_baseball,
-                            Theme.of(context).colorScheme.primary, '比賽'),
+                        _calendarMarker(
+                            Icons.sports_baseball, appStitchRed, '比賽'),
                         _calendarMarker(Icons.event_note_outlined,
                             context.appTokens.success, '活動'),
                       ],
@@ -3264,6 +3286,7 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
     AppVisualTokens tokens,
   ) {
     final activities = days.map(_eventsOnDay).toList();
+    final today = ScheduleCalendarProjection.dateOnly(DateTime.now());
     final spans = <TeamEvent, List<int>>{};
     for (final (index, events) in activities.indexed) {
       for (final event in events) {
@@ -3314,27 +3337,32 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
                             padding:
                                 EdgeInsets.only(bottom: laneEnds.length * 3.0),
                             backgroundColor: day == _selectedDay
-                                ? colors.primaryContainer
+                                ? tokens.hero
                                 : games[day]?.isNotEmpty == true ||
                                         activities[index].isNotEmpty
-                                    ? tokens.surface
-                                    : tokens.canvas,
+                                    ? tokens.canvas
+                                    : Colors.transparent,
                             foregroundColor: day == _selectedDay
-                                ? colors.onPrimaryContainer
-                                : games[day]?.isNotEmpty == true ||
-                                        activities[index].isNotEmpty
-                                    ? tokens.text
-                                    : tokens.muted,
+                                ? Colors.white
+                                : day.month != _selectedDay.month
+                                    ? tokens.muted.withValues(alpha: 0.55)
+                                    : games[day]?.isNotEmpty == true ||
+                                            activities[index].isNotEmpty
+                                        ? tokens.text
+                                        : tokens.muted,
                             shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8)),
+                              borderRadius: BorderRadius.circular(12),
+                              side: day == today && day != _selectedDay
+                                  ? BorderSide(color: tokens.hero, width: 1.5)
+                                  : BorderSide.none,
+                            ),
                           ),
                           onPressed: () => setState(() => _selectedDay = day),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text('${day.day}',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w700)),
+                                  style: appNumericStyle(size: 19)),
                               FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: Row(
@@ -3342,12 +3370,18 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
                                     if (games[day] case final scheduled?)
                                       _calendarMarker(
                                           Icons.sports_baseball,
-                                          colors.primary,
+                                          day == _selectedDay
+                                              ? Colors.white
+                                              : appStitchRed,
                                           '${scheduled.length}'),
                                     if (activities[index].length
                                         case final count when count > 0)
-                                      _calendarMarker(Icons.event_note_outlined,
-                                          tokens.success, '$count'),
+                                      _calendarMarker(
+                                          Icons.event_note_outlined,
+                                          day == _selectedDay
+                                              ? Colors.white
+                                              : tokens.success,
+                                          '$count'),
                                   ],
                                 ),
                               ),
@@ -4106,14 +4140,14 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
     }
   }
 
-  Widget _replyBadge(AttendanceReply? reply, {bool hero = false}) {
+  Widget _replyBadge(AttendanceReply? reply) {
     final badge = AppStatusBadge(
       label: _replyLabel(reply),
       large: true,
       tone: switch (reply) {
         AttendanceReply.attending => AppStatusTone.success,
         AttendanceReply.notAttending => AppStatusTone.danger,
-        null => hero ? AppStatusTone.danger : AppStatusTone.neutral,
+        null => AppStatusTone.danger,
         _ => AppStatusTone.warning,
       },
     );
@@ -4206,7 +4240,7 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
           ? AppStatusBadge(label: pending)
           : KeyedSubtree(
               key: widget.actionKey ?? ValueKey('home-reply-${widget.game.id}'),
-              child: _replyBadge(reply, hero: true),
+              child: _replyBadge(reply),
             );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4283,7 +4317,9 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
     if (widget.hero) return _buildHero(context);
     final tile = ListTile(
       key: widget.tileKey ?? ValueKey('game-${widget.game.id}'),
-      contentPadding: const EdgeInsets.all(AppSpacing.regular),
+      contentPadding: widget.showDate
+          ? const EdgeInsets.all(AppSpacing.regular)
+          : const EdgeInsets.fromLTRB(16, 10, 12, 10),
       leading: widget.showDate
           ? Container(
               key: const ValueKey('next-game-date'),
@@ -4308,7 +4344,20 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
                 ],
               ),
             )
-          : null,
+          : SizedBox(
+              width: 56,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  MaterialLocalizations.of(context).formatTimeOfDay(
+                      TimeOfDay.fromDateTime(widget.game.startAt.toLocal()),
+                      alwaysUse24HourFormat: true),
+                  style: appNumericStyle(
+                      size: 24, color: Theme.of(context).colorScheme.primary),
+                ),
+              ),
+            ),
       title: Text(
         widget.taskDateFirst
             ? _formatGameDateTime(context, widget.game)
@@ -4345,9 +4394,16 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
             Text(
               widget.taskDateFirst
                   ? '${widget.game.homeTeam ?? '主隊'} vs ${widget.game.awayTeam ?? '客隊'}'
-                  : _formatGameMetadata(
-                      MaterialLocalizations.of(context), widget.game,
-                      includeDate: widget.showDate),
+                  : widget.showDate
+                      ? _formatGameMetadata(
+                          MaterialLocalizations.of(context), widget.game)
+                      : [
+                          widget.game.location?.trim().isNotEmpty == true
+                              ? widget.game.location!.trim()
+                              : '場地未定',
+                          if (widget.game.durationMinutes != null)
+                            '${widget.game.durationMinutes} 分鐘',
+                        ].join('・'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -4478,19 +4534,22 @@ class _GameDateBlock extends StatelessWidget {
     final tokens = context.appTokens;
     return SizedBox(
       width: 52,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('${start.month}/${start.day}',
-              style: appNumericStyle(
-                  size: 24, color: Theme.of(context).colorScheme.primary)),
-          const SizedBox(height: 2),
-          Text(_weekdayLabel(start),
-              style: Theme.of(context)
-                  .textTheme
-                  .labelSmall
-                  ?.copyWith(color: tokens.muted)),
-        ],
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('${start.month}/${start.day}',
+                style: appNumericStyle(
+                    size: 24, color: Theme.of(context).colorScheme.primary)),
+            const SizedBox(height: 2),
+            Text(_weekdayLabel(start),
+                style: Theme.of(context)
+                    .textTheme
+                    .labelSmall
+                    ?.copyWith(color: tokens.muted)),
+          ],
+        ),
       ),
     );
   }
