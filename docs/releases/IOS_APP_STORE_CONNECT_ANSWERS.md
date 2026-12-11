@@ -61,8 +61,8 @@ App Store Connect當下對各資料類別的精確映射。三者未完成前不
    保留／履行／provider撤銷、pending或restricted帳號管道與runtime驗收尚待決策。
 3. **年齡分級**：必須依App Store Connect當下questionnaire回答。Repository只證明本candidate沒有廣告、賭博、IAP、
    聊天或一般使用者公開內容；不可直接宣稱最終rating。
-4. **出口合規**：App使用HTTPS、Keychain／secure storage與nonce hashing。是否可宣告exempt及是否寫入
-   `ITSAppUsesNonExemptEncryption`仍須依exact archive依賴與Owner法律責任確認，本task不修改`Info.plist`。
+4. **出口合規**：App使用HTTPS、Keychain／secure storage與nonce hashing。2026-12 Owner決定宣告只使用可豁免加密，
+   `Info.plist`寫入`ITSAppUsesNonExemptEncryption`=`false`，上傳後App Store Connect不再逐build詢問；新增加密用途時須重新評估。
 5. **Apple登入runtime與公開版**：TASK-198已有native簽署、Apple處理及本人TestFlight證據，不重建既有資源；但staging Apple
    後端設定與真機登入未完成，也未驗證公開版provider lifecycle。候選sidefile audit限制仍見原run紀錄，不改成PASS。
 6. **公開發行選項**：content rights、distribution regions、EU DSA status與商店screenshots仍需Owner依實際權利與發行
