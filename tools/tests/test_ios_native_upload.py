@@ -365,6 +365,26 @@ class UploadTests(unittest.TestCase):
                 self.assertNotIn("fictional-private", json.dumps(result))
                 self.assertNotIn("fictional-preexisting", json.dumps(result))
 
+    def test_observed_apple_upload_caches_are_known(self):
+        def extra(caches, logs):
+            for name in (
+                "com.apple.cds",
+                "com.apple.cds.vbtx",
+                "com.apple.itunes.altool",
+                "com.apple.itunes.altoolShim",
+                "com.apple.itunes.swinfo",
+            ):
+                (caches / name).mkdir()
+
+        self.known_tool_home()
+        result = self.execute(self.known_tool_run(extra))
+        self.assertEqual(
+            result["classification"], "CLI_COMPLETED_WITH_SIDEFILE_WARNING"
+        )
+        caches = result["sidefile_audit"]["roots"]["caches"]
+        self.assertEqual(caches["unknown_changed"], 0)
+        self.assertEqual(caches["unknown_apple_like"], [])
+
     def test_unknown_apple_like_cache_names_are_listed_but_still_stop(self):
         def extra(caches, logs):
             (caches / "com.apple.fictional.cache").mkdir()
