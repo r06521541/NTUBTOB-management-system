@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ntubtob_portal/app_theme.dart';
 import 'package:ntubtob_portal/integration.dart';
 import 'package:ntubtob_portal/officer_prereview.dart';
 
@@ -1862,5 +1863,45 @@ void main() {
         contains(entry.value),
       );
     }
+  });
+
+  testWidgets('replies card shows a proportional ratio bar per reply group',
+      (tester) async {
+    ({
+      String id,
+      String name,
+      AttendanceReply? reply,
+      VoidCallback? onTap
+    }) person(String id, AttendanceReply reply) =>
+        (id: id, name: id, reply: reply, onTap: null);
+    await tester.pumpWidget(MaterialApp(
+      theme: appTheme(Brightness.light),
+      home: Scaffold(
+        body: AttendanceRepliesCard(people: [
+          person('a', AttendanceReply.attending),
+          person('b', AttendanceReply.attending),
+          person('c', AttendanceReply.attending),
+          person('d', AttendanceReply.notAttending),
+        ]),
+      ),
+    ));
+    final bar = find.byKey(const ValueKey('attendance-reply-ratio'));
+    expect(tester.getSize(bar).height, 8);
+    final segments = tester
+        .widgetList<Expanded>(
+            find.descendant(of: bar, matching: find.byType(Expanded)))
+        .map((segment) => segment.flex)
+        .toList();
+    expect(segments, [3, 1]);
+    expect(
+        tester
+            .getSize(find
+                .descendant(of: bar, matching: find.byType(DecoratedBox))
+                .first)
+            .height,
+        8);
+    expect(find.text('能到⭕ · 3 人'), findsOneWidget);
+    expect(find.text('不到❌ · 1 人'), findsOneWidget);
+    expect(find.text('4 人'), findsOneWidget);
   });
 }

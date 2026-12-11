@@ -1474,10 +1474,7 @@ class _BasicGamesViewState extends State<BasicGamesView> {
                 message: '顯示的是上次的資料；連上網路後才能重新整理或回覆。',
               ),
             ),
-          const AppPageTitle(
-            title: '球隊首頁',
-            subtitle: '查看近期賽事和待回覆的出席邀請。',
-          ),
+          AppPageTitle(title: '嗨，${widget.person.displayName}'),
           const SizedBox(height: AppSpacing.regular),
           if (widget.person.canReadAttendanceReport)
             AppSurfaceCard(
@@ -3639,10 +3636,40 @@ class _MemberActionHomeState extends State<MemberActionHome> {
     super.dispose();
   }
 
+  Widget _countPill(BuildContext context,
+      {required bool countKnown, required int count}) {
+    final tokens = context.appTokens;
+    final (label, foreground, background) = !countKnown
+        ? ('待確認', tokens.muted, tokens.border)
+        : count == 0
+            ? ('都回覆了', tokens.success, tokens.successSoft)
+            : ('$count 場待回覆', tokens.danger, tokens.dangerSoft);
+    return Semantics(
+      key: const ValueKey('action-home-count'),
+      container: true,
+      label: countKnown ? '已確認 $count 場待回覆' : '待回覆數量尚未確認',
+      child: ExcludeSemantics(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(label,
+              style: Theme.of(context)
+                  .textTheme
+                  .labelLarge
+                  ?.copyWith(color: foreground, fontWeight: FontWeight.w700)),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: _controller,
         builder: (context, _) {
+          final tokens = context.appTokens;
           final pending = _controller.pending;
           final game = _controller.nearestAction;
           final nextDay = widget.showNextGameDay && widget.games.isNotEmpty
@@ -3654,181 +3681,207 @@ class _MemberActionHomeState extends State<MemberActionHome> {
                   .where((item) =>
                       DateUtils.isSameDay(item.startAt.toLocal(), nextDay))
                   .toList();
-          final merged =
-              game != null && nextGames.any((item) => item.id == game.id);
           final countKnown = pending.isNotEmpty ||
               _controller.state == MemberActionState.resolved ||
               _controller.state == MemberActionState.empty;
-          final nextSection = nextDay == null
-              ? null
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                        nextGames.length > 1
-                            ? '下一個比賽日・${nextGames.length} 場'
-                            : '下一場賽事',
-                        style: Theme.of(context).textTheme.titleLarge),
-                    if (!merged) _AgendaDateHeading(day: nextDay),
-                    for (final item in nextGames)
-                      NextAuthorizedGameCard(
-                        key: ValueKey('home-next-${item.id}'),
-                        api: widget.api,
-                        game: item,
-                        online: widget.online,
-                        showDate: false,
-                        taskDateFirst: merged,
-                        wrapInCard: !merged && nextGames.length == 1,
-                        replyOverride: _controller.window
-                                .any((entry) => entry.id == item.id)
-                            ? (
-                                known: _controller._known.containsKey(item.id),
-                                reply: _controller._known[item.id]
-                              )
-                            : null,
-                        actionKey: item.id == game?.id
-                            ? const ValueKey('action-home-open-nearest')
-                            : ValueKey('home-reply-${item.id}'),
-                        onReplySaved: () => _controller.refreshGame(item,
-                            online: widget.online),
-                        onOpen: () async {
-                          await widget.onOpenGame(item);
-                          if (!mounted) return;
-                          await _controller.refreshGame(item,
-                              online: widget.online);
-                        },
-                      ),
-                  ],
-                );
-          final tasks = AppSurfaceCard(
-            padding: const EdgeInsets.all(AppSpacing.regular),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('MY TASKS',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelSmall
-                                  ?.copyWith(
-                                      color: context.appTokens.accent,
-                                      letterSpacing: 1.2)),
-                          const SizedBox(height: 4),
-                          Text('我的待回覆',
-                              style: Theme.of(context).textTheme.titleLarge),
-                          const SizedBox(height: 4),
-                          Text('近期最多 5 場賽事',
-                              style: Theme.of(context).textTheme.bodySmall),
-                        ],
-                      ),
-                    ),
-                    Semantics(
-                      key: const ValueKey('action-home-count'),
-                      container: true,
-                      label: countKnown
-                          ? '已確認 ${pending.length} 場待回覆'
-                          : '待回覆數量尚未確認',
-                      child: ExcludeSemantics(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.primary,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Column(
-                            children: [
-                              Text(countKnown ? '${pending.length}' : '—',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .headlineSmall
-                                      ?.copyWith(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onPrimary)),
-                              Text(countKnown ? '場待回覆' : '待確認',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelSmall
-                                      ?.copyWith(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onPrimary)),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+          final status = Wrap(
+            spacing: AppSpacing.compact,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _countPill(context,
+                  countKnown: countKnown, count: pending.length),
+              Text(_controller.message(online: widget.online),
+                  key: ValueKey('action-home-${_controller.state.name}'),
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyMedium
+                      ?.copyWith(color: tokens.muted)),
+              if (_controller.state == MemberActionState.retryableError)
+                FilledButton.icon(
+                  key: const ValueKey('action-home-retry'),
+                  onPressed: () => _controller.load(
+                    principalScope: widget.principalScope,
+                    games: widget.games,
+                    online: widget.online,
+                  ),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('重新確認'),
                 ),
-                const SizedBox(height: AppSpacing.compact),
-                Text(_controller.message(online: widget.online),
-                    key: ValueKey('action-home-${_controller.state.name}'),
-                    style: Theme.of(context).textTheme.bodyMedium),
-                if (merged) ...[
-                  const Divider(height: 24),
-                  nextSection!,
-                ],
-                for (final item in pending.where((item) =>
-                    !merged ||
-                    !nextGames.any((next) => next.id == item.id))) ...[
-                  const Divider(height: 24),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(_formatGameDateTime(context, item)),
-                    subtitle: Text(
-                        '${item.homeTeam ?? '主隊'} vs ${item.awayTeam ?? '客隊'}'),
-                    trailing: FilledButton(
-                      key: item.id == game?.id
-                          ? const ValueKey('action-home-open-nearest')
-                          : ValueKey('action-home-reply-${item.id}'),
-                      onPressed: _replyBusy
-                          ? null
-                          : widget.online
-                              ? () => _replyToTask(item)
-                              : () => widget.onOpenGame(item),
-                      child: Text(widget.online ? '回覆出席' : '查看回覆'),
+            ],
+          );
+          final hero = nextDay == null
+              ? null
+              : Material(
+                  key: const ValueKey('home-next-game-day'),
+                  color: tokens.hero,
+                  borderRadius: BorderRadius.circular(22),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: Semantics(
+                                header: true,
+                                label: nextGames.length > 1
+                                    ? '下一個比賽日，${nextGames.length} 場'
+                                    : '下一場賽事',
+                                child: ExcludeSemantics(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                          nextGames.length > 1
+                                              ? '下一個比賽日'
+                                              : '下一場賽事',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelMedium
+                                              ?.copyWith(
+                                                  color: tokens.heroMuted)),
+                                      const SizedBox(height: 2),
+                                      Text.rich(
+                                        TextSpan(children: [
+                                          TextSpan(
+                                              text:
+                                                  '${nextDay.month}/${nextDay.day} ',
+                                              style: appNumericStyle(
+                                                  size: 42,
+                                                  color: Colors.white)),
+                                          TextSpan(
+                                              text: _weekdayLabel(nextDay),
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleMedium
+                                                  ?.copyWith(
+                                                      color: tokens.heroMuted)),
+                                        ]),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (nextGames.length > 1)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: tokens.highlight,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text('雙重賽',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.copyWith(
+                                            color: appBrandNavy,
+                                            fontWeight: FontWeight.w700)),
+                              ),
+                          ],
+                        ),
+                        for (final item in nextGames) ...[
+                          Divider(height: 24, color: tokens.heroBorder),
+                          NextAuthorizedGameCard(
+                            key: ValueKey('home-next-${item.id}'),
+                            api: widget.api,
+                            game: item,
+                            online: widget.online,
+                            hero: true,
+                            sameDay: nextGames,
+                            wrapInCard: false,
+                            replyOverride: _controller.window
+                                    .any((entry) => entry.id == item.id)
+                                ? (
+                                    known:
+                                        _controller._known.containsKey(item.id),
+                                    reply: _controller._known[item.id]
+                                  )
+                                : null,
+                            actionKey: item.id == game?.id
+                                ? const ValueKey('action-home-open-nearest')
+                                : ValueKey('home-reply-${item.id}'),
+                            onReplySaved: () => _controller.refreshGame(item,
+                                online: widget.online),
+                            onOpen: () async {
+                              await widget.onOpenGame(item);
+                              if (!mounted) return;
+                              await _controller.refreshGame(item,
+                                  online: widget.online);
+                            },
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                ],
-                const SizedBox(height: AppSpacing.compact),
-                Wrap(
-                  spacing: AppSpacing.compact,
-                  runSpacing: 4,
-                  children: [
-                    if (_controller.state == MemberActionState.retryableError)
-                      FilledButton.icon(
-                        key: const ValueKey('action-home-retry'),
-                        onPressed: () => _controller.load(
-                          principalScope: widget.principalScope,
-                          games: widget.games,
-                          online: widget.online,
-                        ),
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('重新確認'),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          );
+                );
+          final others = pending
+              .where((item) => !nextGames.any((next) => next.id == item.id))
+              .toList();
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              tasks,
-              if (nextSection != null && !merged) ...[
+              status,
+              if (hero != null) ...[
                 const SizedBox(height: AppSpacing.regular),
-                if (nextGames.length > 1)
-                  AppSurfaceCard(
-                      padding: const EdgeInsets.all(AppSpacing.compact),
-                      child: nextSection)
-                else
-                  nextSection,
+                hero,
+              ],
+              if (others.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.generous),
+                Text('其他待回覆', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: AppSpacing.compact),
+                AppSurfaceCard(
+                  child: Column(
+                    children: [
+                      for (final (index, item) in others.indexed) ...[
+                        if (index > 0) Divider(height: 1, color: tokens.border),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          child: Row(
+                            children: [
+                              _GameDateBlock(start: item.startAt.toLocal()),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                        '${item.homeTeam ?? '主隊'} vs ${item.awayTeam ?? '客隊'}',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleSmall),
+                                    Text(_formatGameDateTime(context, item),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton.tonal(
+                                key: item.id == game?.id
+                                    ? const ValueKey('action-home-open-nearest')
+                                    : ValueKey('action-home-reply-${item.id}'),
+                                onPressed: _replyBusy
+                                    ? null
+                                    : widget.online
+                                        ? () => _replyToTask(item)
+                                        : () => widget.onOpenGame(item),
+                                child: Text(widget.online ? '回覆' : '查看'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ],
             ],
           );
@@ -3989,7 +4042,9 @@ class NextAuthorizedGameCard extends StatefulWidget {
       this.tileKey,
       this.actionKey,
       this.onReplySaved,
-      this.replyOverride});
+      this.replyOverride,
+      this.hero = false,
+      this.sameDay = const []});
   final BasicApi api;
   final Game game;
   final bool online;
@@ -4000,6 +4055,12 @@ class NextAuthorizedGameCard extends StatefulWidget {
   final Key? tileKey, actionKey;
   final Future<void> Function()? onReplySaved;
   final ({bool known, AttendanceReply? reply})? replyOverride;
+
+  /// Renders on the navy next-game-day card with inline reply options.
+  final bool hero;
+
+  /// Other games on the same day, named in the reply confirmation.
+  final List<Game> sameDay;
   @override
   State<NextAuthorizedGameCard> createState() => _NextAuthorizedGameCardState();
 }
@@ -4030,14 +4091,14 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
     }
   }
 
-  Widget _replyBadge(AttendanceReply? reply) {
+  Widget _replyBadge(AttendanceReply? reply, {bool hero = false}) {
     final badge = AppStatusBadge(
       label: _replyLabel(reply),
       large: true,
       tone: switch (reply) {
         AttendanceReply.attending => AppStatusTone.success,
         AttendanceReply.notAttending => AppStatusTone.danger,
-        null => AppStatusTone.neutral,
+        null => hero ? AppStatusTone.danger : AppStatusTone.neutral,
         _ => AppStatusTone.warning,
       },
     );
@@ -4056,7 +4117,7 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
     }
   }
 
-  Future<void> _replyFromHome() async {
+  Future<void> _replyFromHome([AttendanceReply? initial]) async {
     if (_replyBusy || !widget.online) return;
     final game = widget.game;
     final api = widget.api;
@@ -4066,6 +4127,8 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
         context: context,
         game: game,
         api: api,
+        initial: initial,
+        sameDay: widget.sameDay,
         canSubmit: () =>
             mounted &&
             widget.online &&
@@ -4096,8 +4159,113 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
         : TextButton(key: widget.actionKey, onPressed: onPressed, child: label);
   }
 
+  /// Resolves the current reply from the override or the attendance read.
+  Widget _withReply(
+      Widget Function(bool known, AttendanceReply? reply, String? pending)
+          builder) {
+    if (!widget.online) return builder(false, null, '離線・非最新');
+    if (widget.replyOverride case final status?) {
+      return status.known
+          ? builder(true, status.reply, null)
+          : builder(false, null, '暫時未確認');
+    }
+    return FutureBuilder<AttendanceSnapshot>(
+      future: _attendance,
+      builder: (_, snapshot) {
+        if (snapshot.hasError) return builder(false, null, '暫時無法確認');
+        if (!snapshot.hasData) return builder(false, null, '正在確認出席');
+        return builder(true, snapshot.data!.ownReply, null);
+      },
+    );
+  }
+
+  Widget _buildHero(BuildContext context) {
+    final tokens = context.appTokens;
+    final start = widget.game.startAt.toLocal();
+    final location = widget.game.location?.trim();
+    final time = MaterialLocalizations.of(context).formatTimeOfDay(
+        TimeOfDay.fromDateTime(start),
+        alwaysUse24HourFormat: true);
+    return _withReply((known, reply, pending) {
+      final badge = pending != null
+          ? AppStatusBadge(label: pending)
+          : KeyedSubtree(
+              key: widget.actionKey ?? ValueKey('home-reply-${widget.game.id}'),
+              child: _replyBadge(reply, hero: true),
+            );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            key: widget.tileKey ?? ValueKey('game-${widget.game.id}'),
+            borderRadius: BorderRadius.circular(12),
+            onTap: widget.online || widget.allowOfflineOpen ? _open : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(time,
+                      style: appNumericStyle(size: 30, color: Colors.white)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${widget.game.homeTeam ?? '主隊'} vs ${widget.game.awayTeam ?? '客隊'}',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleSmall
+                              ?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          [
+                            location == null || location.isEmpty
+                                ? '場地未定'
+                                : location,
+                            if (widget.game.durationMinutes != null)
+                              '${widget.game.durationMinutes} 分鐘',
+                          ].join('・'),
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(color: tokens.heroMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.topRight,
+                      child: badge,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _attendanceReplyOptions(
+            keyPrefix: 'home-option-${widget.game.id}',
+            onHero: true,
+            selected: reply,
+            isEnabled: (_) => widget.online && known && !_replyBusy,
+            onReply: (option) => _replyFromHome(option),
+          ),
+        ],
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.hero) return _buildHero(context);
     final tile = ListTile(
       key: widget.tileKey ?? ValueKey('game-${widget.game.id}'),
       contentPadding: const EdgeInsets.all(AppSpacing.regular),
@@ -4193,41 +4361,75 @@ Future<void> _showHomeReply({
   required BasicApi api,
   required bool Function() canSubmit,
   required Future<void> Function() onSaved,
+  AttendanceReply? initial,
+  List<Game> sameDay = const [],
 }) async {
-  AttendanceReply? selected;
+  AttendanceReply? selected = initial;
+  final others = sameDay.where((other) => other.id != game.id).toList();
   try {
-    final reply = await showDialog<AttendanceReply>(
+    final reply = await showModalBottomSheet<AttendanceReply>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
-          title: const Text('回覆出席'),
-          scrollable: true,
-          content: SizedBox(
-              width: 320,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _GameReplyHeading(game: game),
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, update) => SafeArea(
+          child: SingleChildScrollView(
+            key: const ValueKey('home-reply-sheet'),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text('確認出席回覆',
+                      style: Theme.of(context).textTheme.titleLarge),
+                ),
+                const SizedBox(height: 14),
+                _GameReplyHeading(game: game),
+                const SizedBox(height: 14),
+                _attendanceReplyOptions(
+                  keyPrefix: 'home-reply-option',
+                  dialog: true,
+                  selected: selected,
+                  onReply: (option) => update(() => selected = option),
+                ),
+                for (final other in others) ...[
                   const SizedBox(height: 12),
-                  _attendanceReplyOptions(
-                    keyPrefix: 'home-reply-option',
-                    dialog: true,
-                    selected: selected,
-                    onReply: (option) => update(() => selected = option),
+                  AppNoticePanel(
+                    key: ValueKey('home-reply-same-day-${other.id}'),
+                    title: '同一天還有比賽',
+                    message:
+                        '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(other.startAt.toLocal()))}'
+                        ' ${other.homeTeam ?? '主隊'} vs ${other.awayTeam ?? '客隊'}'
+                        '需要另外回覆。',
                   ),
                 ],
-              )),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('取消')),
-            FilledButton(
-                onPressed: selected == null
-                    ? null
-                    : () => Navigator.pop(dialogContext, selected),
-                child: const Text('確認回覆')),
-          ],
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                          onPressed: () => Navigator.pop(sheetContext),
+                          style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(52)),
+                          child: const Text('取消')),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                          key: const ValueKey('home-reply-confirm'),
+                          onPressed: selected == null
+                              ? null
+                              : () => Navigator.pop(sheetContext, selected),
+                          style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(52)),
+                          child: const Text('確認回覆')),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -4247,6 +4449,38 @@ Future<void> _showHomeReply({
   }
 }
 
+const _weekdayLabels = ['一', '二', '三', '四', '五', '六', '日'];
+
+String _weekdayLabel(DateTime local) => '週${_weekdayLabels[local.weekday - 1]}';
+
+/// Compact month/day block with condensed numerals.
+class _GameDateBlock extends StatelessWidget {
+  const _GameDateBlock({required this.start});
+  final DateTime start;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    return SizedBox(
+      width: 52,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('${start.month}/${start.day}',
+              style: appNumericStyle(
+                  size: 24, color: Theme.of(context).colorScheme.primary)),
+          const SizedBox(height: 2),
+          Text(_weekdayLabel(start),
+              style: Theme.of(context)
+                  .textTheme
+                  .labelSmall
+                  ?.copyWith(color: tokens.muted)),
+        ],
+      ),
+    );
+  }
+}
+
 class _GameReplyHeading extends StatelessWidget {
   const _GameReplyHeading({required this.game});
 
@@ -4260,17 +4494,26 @@ class _GameReplyHeading extends StatelessWidget {
     final time = localizations.formatTimeOfDay(TimeOfDay.fromDateTime(start));
     final location = game.location?.trim();
     final textTheme = Theme.of(context).textTheme;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('$date $time', style: textTheme.titleMedium),
-        Text(location == null || location.isEmpty ? '場地未定' : location,
-            style: textTheme.titleMedium),
-        const SizedBox(height: 4),
-        Text('${game.homeTeam ?? '主隊'} vs ${game.awayTeam ?? '客隊'}',
-            style: textTheme.bodySmall),
-      ],
+    final tokens = context.appTokens;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: tokens.canvas,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('$date $time', style: textTheme.titleMedium),
+          const SizedBox(height: 2),
+          Text(location == null || location.isEmpty ? '場地未定' : location,
+              style: textTheme.bodyMedium?.copyWith(color: tokens.muted)),
+          const SizedBox(height: 6),
+          Text('${game.homeTeam ?? '主隊'} vs ${game.awayTeam ?? '客隊'}',
+              style: textTheme.bodySmall),
+        ],
+      ),
     );
   }
 }
@@ -4969,30 +5212,52 @@ class _GameDetailPageState extends State<GameDetailPage> {
       return;
     }
     if (state == DetailViewState.uncertain && selected != reply) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showModalBottomSheet<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('確認出席回覆'),
-        scrollable: true,
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (currentGame != null) ...[
-              _GameReplyHeading(game: currentGame),
-              const SizedBox(height: 12),
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          key: const ValueKey('game-reply-sheet'),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                header: true,
+                child: Text('確認出席回覆',
+                    style: Theme.of(sheetContext).textTheme.titleLarge),
+              ),
+              const SizedBox(height: 14),
+              if (currentGame != null) ...[
+                _GameReplyHeading(game: currentGame),
+                const SizedBox(height: 14),
+              ],
+              Text('這次選擇：${_replyLabel(reply)}',
+                  style: Theme.of(sheetContext).textTheme.titleMedium),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                        onPressed: () => Navigator.pop(sheetContext, false),
+                        style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52)),
+                        child: const Text('取消')),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                        onPressed: () => Navigator.pop(sheetContext, true),
+                        style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52)),
+                        child: const Text('確認回覆')),
+                  ),
+                ],
+              ),
             ],
-            Text('這次選擇：${_replyLabel(reply)}'),
-          ],
+          ),
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('取消')),
-          FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('確認回覆')),
-        ],
       ),
     );
     if (!mounted || confirmed != true) return;
@@ -5124,47 +5389,154 @@ class _GameDetailPageState extends State<GameDetailPage> {
           AuthoritativeOwnReplySource.mutationReadback,
     );
     final tools = widget.onOpenReport;
+    final tokens = context.appTokens;
+    final start = game!.startAt.toLocal();
+    final matchup = '${game!.homeTeam ?? '主隊'} vs ${game!.awayTeam ?? '客隊'}';
+    final heroMeta = Theme.of(context)
+        .textTheme
+        .bodyMedium
+        ?.copyWith(color: tokens.heroMuted);
+    final showDebug = observation != null &&
+        DebugAuthoritativeOwnReplyProjection.shouldRender(
+          debugBuild: kDebugMode,
+          diagnosticEnabled: widget.diagnosticEnabled,
+        );
     return ListView(
       controller: _scroll,
       padding: const EdgeInsets.all(AppSpacing.regular),
       children: [
+        Material(
+          key: const ValueKey('game-detail-header'),
+          color: tokens.hero,
+          borderRadius: BorderRadius.circular(22),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${start.month}/${start.day} ${_weekdayLabel(start)}',
+                    style: Theme.of(context)
+                        .textTheme
+                        .labelLarge
+                        ?.copyWith(color: tokens.heroMuted)),
+                const SizedBox(height: 2),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                        localizations.formatTimeOfDay(
+                            TimeOfDay.fromDateTime(start),
+                            alwaysUse24HourFormat: true),
+                        style: appNumericStyle(size: 52, color: Colors.white)),
+                    if (game!.durationMinutes != null) ...[
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text('${game!.durationMinutes} 分鐘',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: heroMeta),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Semantics(
+                  header: true,
+                  child: Text(matchup,
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleLarge
+                          ?.copyWith(color: Colors.white)),
+                ),
+                const SizedBox(height: 10),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(Icons.calendar_today_outlined,
+                      size: 16, color: tokens.heroMuted),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${localizations.formatFullDate(start)} ${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(start))}',
+                      key: const ValueKey('game-detail-metadata'),
+                      style: heroMeta,
+                    ),
+                  ),
+                ]),
+                if (game!.location != null && game!.location!.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Icon(Icons.place_outlined,
+                        size: 16, color: tokens.heroMuted),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(game!.location!, style: heroMeta)),
+                  ]),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.compact),
         AppSurfaceCard(
-          padding: const EdgeInsets.all(AppSpacing.generous),
+          padding: const EdgeInsets.all(AppSpacing.regular),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text('我的回覆',
+                          style: Theme.of(context).textTheme.titleMedium),
+                    ),
+                  ),
+                  AppStatusBadge(
+                    key: const ValueKey('game-own-reply-status'),
+                    label: statusLabel,
+                    tone: statusTone,
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.compact),
+              if (state == DetailViewState.uncertain) ...[
+                Semantics(
+                  key: const ValueKey('mutation-uncertain'),
+                  label: '還不確定有沒有送出，請稍後用同樣的選項再試一次',
+                  liveRegion: true,
+                  child: const AppNoticePanel(
+                    title: '回覆結果待確認',
+                    message: '上次的回覆可能已經送出，請稍後用同樣的選項再試一次。',
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.compact),
+              ] else if (state == DetailViewState.mutating) ...[
+                Text('送出中',
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: tokens.muted)),
+                const SizedBox(height: AppSpacing.compact),
+              ],
+              _attendanceReplyOptions(
+                keyPrefix: 'reply',
+                selected: selected,
+                isEnabled: (reply) =>
+                    state != DetailViewState.mutating &&
+                    (state != DetailViewState.uncertain || selected == reply),
+                onReply: _confirmReply,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.compact),
+        AppSurfaceCard(
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.compact, vertical: 4),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              AppPageTitle(
-                title: '${game!.homeTeam ?? '主隊'} vs ${game!.awayTeam ?? '客隊'}',
-              ),
-              const SizedBox(height: AppSpacing.regular),
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Icon(Icons.calendar_today_outlined, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                    child: Text(
-                  '${localizations.formatFullDate(game!.startAt.toLocal())} ${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(game!.startAt.toLocal()))}',
-                  key: const ValueKey('game-detail-metadata'),
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyMedium
-                      ?.copyWith(color: context.appTokens.muted),
-                )),
-              ]),
-              const SizedBox(height: AppSpacing.compact),
-              Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (game!.location != null && game!.location!.isNotEmpty)
-                      Row(mainAxisSize: MainAxisSize.min, children: [
-                        const Icon(Icons.place_outlined, size: 18),
-                        const SizedBox(width: 8),
-                        Flexible(child: Text(game!.location!)),
-                      ]),
-                    if (game!.durationMinutes != null)
-                      AppStatusBadge(label: '${game!.durationMinutes} 分鐘'),
-                  ]),
               if (tools != null) ...[
                 _GameLineupActions(game: game!, tools: tools),
                 Wrap(spacing: 8, children: [
@@ -5180,71 +5552,18 @@ class _GameDetailPageState extends State<GameDetailPage> {
               ],
               GameDayTools(
                   id: game!.id,
-                  title:
-                      '${game!.homeTeam ?? '主隊'} vs ${game!.awayTeam ?? '客隊'}',
+                  title: matchup,
                   start: game!.startAt,
                   end: game!.durationMinutes == null
                       ? null
                       : game!.startAt
                           .add(Duration(minutes: game!.durationMinutes!)),
                   location: game!.location),
-              if (observation != null &&
-                  DebugAuthoritativeOwnReplyProjection.shouldRender(
-                    debugBuild: kDebugMode,
-                    diagnosticEnabled: widget.diagnosticEnabled,
-                  ))
+              if (showDebug)
                 DebugAuthoritativeOwnReplyProjection(
                   observation: observation.$1,
                   source: observation.$2,
                 ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.compact),
-        AppSurfaceCard(
-          padding: const EdgeInsets.all(AppSpacing.regular),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const AppPageTitle(title: '我的出席回覆'),
-              const SizedBox(height: AppSpacing.compact),
-              Wrap(
-                spacing: AppSpacing.compact,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (ready && authoritativeOwnReply != null)
-                    const Text('目前回覆'),
-                  AppStatusBadge(
-                    key: const ValueKey('game-own-reply-status'),
-                    label: statusLabel,
-                    tone: statusTone,
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.compact),
-              if (state == DetailViewState.uncertain)
-                Semantics(
-                  key: const ValueKey('mutation-uncertain'),
-                  label: '還不確定有沒有送出，請稍後用同樣的選項再試一次',
-                  liveRegion: true,
-                  child: const AppNoticePanel(
-                    title: '回覆結果待確認',
-                    message: '上次的回覆可能已經送出，請稍後用同樣的選項再試一次。',
-                  ),
-                )
-              else if (state == DetailViewState.mutating)
-                const Text('送出中')
-              else
-                const Text('點選出席狀態即可確認回覆。'),
-              const SizedBox(height: AppSpacing.compact),
-              _attendanceReplyOptions(
-                keyPrefix: 'reply',
-                selected: selected,
-                isEnabled: (reply) =>
-                    state != DetailViewState.mutating &&
-                    (state != DetailViewState.uncertain || selected == reply),
-                onReply: _confirmReply,
-              ),
             ],
           ),
         ),
@@ -5329,49 +5648,81 @@ class DebugAuthoritativeOwnReplyProjection extends StatelessWidget {
 Widget _attendanceReplyOptions({
   required String keyPrefix,
   bool dialog = false,
+  bool onHero = false,
   required AttendanceReply? selected,
   required ValueChanged<AttendanceReply> onReply,
   bool Function(AttendanceReply)? isEnabled,
-}) {
-  Widget row(List<AttendanceReply> replies, {required bool primary}) => Row(
-        children: [
-          for (final (index, reply) in replies.indexed) ...[
-            if (index > 0) const SizedBox(width: 6),
-            Expanded(
-              child: ChoiceChip(
-                key: ValueKey('$keyPrefix-${reply.wire}'),
-                label: SizedBox(
-                  width: double.infinity,
-                  child: Text(_replyLabel(reply), textAlign: TextAlign.center),
+}) =>
+    Builder(builder: (context) {
+      final tokens = context.appTokens;
+      final scheme = Theme.of(context).colorScheme;
+      final idleText = onHero ? Colors.white : tokens.text;
+      final selectedFill = onHero ? tokens.canvas : scheme.primary;
+      final selectedText = onHero ? appBrandNavy : scheme.onPrimary;
+      Widget row(List<AttendanceReply> replies, {required bool primary}) => Row(
+            children: [
+              for (final (index, reply) in replies.indexed) ...[
+                if (index > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: ChoiceChip(
+                    key: ValueKey('$keyPrefix-${reply.wire}'),
+                    label: SizedBox(
+                      width: double.infinity,
+                      child:
+                          Text(_replyLabel(reply), textAlign: TextAlign.center),
+                    ),
+                    labelStyle: TextStyle(
+                      fontSize: primary ? (dialog ? 18 : 17) : 14,
+                      fontWeight: primary ? FontWeight.w700 : FontWeight.w600,
+                      color: selected == reply ? selectedText : idleText,
+                    ),
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+                    padding: EdgeInsets.symmetric(vertical: primary ? 11 : 7),
+                    showCheckmark: false,
+                    color: WidgetStateProperty.resolveWith((states) =>
+                        states.contains(WidgetState.selected)
+                            ? selectedFill
+                            : states.contains(WidgetState.disabled)
+                                ? (onHero
+                                    ? Color.alphaBlend(
+                                        Colors.white.withValues(alpha: 0.03),
+                                        tokens.hero)
+                                    : tokens.canvas)
+                                : (onHero
+                                    ? Color.alphaBlend(
+                                        Colors.white.withValues(alpha: 0.08),
+                                        tokens.hero)
+                                    : tokens.surface)),
+                    side: BorderSide(
+                      color: selected == reply
+                          ? selectedFill
+                          : onHero
+                              ? tokens.heroBorder
+                              : tokens.border,
+                    ),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(primary ? 14 : 12)),
+                    selected: selected == reply,
+                    onSelected: isEnabled?.call(reply) == false
+                        ? null
+                        : (_) => onReply(reply),
+                  ),
                 ),
-                labelStyle: TextStyle(
-                  fontSize: primary ? (dialog ? 19 : 18) : 14,
-                  fontWeight: FontWeight.w700,
-                ),
-                labelPadding: const EdgeInsets.symmetric(horizontal: 2),
-                padding: EdgeInsets.symmetric(
-                    vertical: primary ? (dialog ? 11 : 9) : 6),
-                showCheckmark: false,
-                selected: selected == reply,
-                onSelected: isEnabled?.call(reply) == false
-                    ? null
-                    : (_) => onReply(reply),
-              ),
-            ),
-          ],
-        ],
-      );
+              ],
+            ],
+          );
 
-  return Column(children: [
-    row(const [AttendanceReply.attending, AttendanceReply.notAttending],
-        primary: true),
-    row(const [
-      AttendanceReply.arrivingLate,
-      AttendanceReply.leavingEarly,
-      AttendanceReply.undecided,
-    ], primary: false),
-  ]);
-}
+      return Column(children: [
+        row(const [AttendanceReply.attending, AttendanceReply.notAttending],
+            primary: true),
+        const SizedBox(height: 6),
+        row(const [
+          AttendanceReply.arrivingLate,
+          AttendanceReply.leavingEarly,
+          AttendanceReply.undecided,
+        ], primary: false),
+      ]);
+    });
 
 String _replyLabel(AttendanceReply? reply) {
   final label = switch (reply) {

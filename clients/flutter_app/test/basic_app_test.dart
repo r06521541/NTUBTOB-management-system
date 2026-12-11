@@ -1989,7 +1989,13 @@ void main() {
       find.byKey(const ValueKey('game-g')),
       100,
     );
-    expect(tester.widget<ListTile>(find.byKey(const ValueKey('game-g'))).onTap,
+    expect(tester.widget<InkWell>(find.byKey(const ValueKey('game-g'))).onTap,
+        isNull);
+    expect(
+        tester
+            .widget<ChoiceChip>(
+                find.byKey(const ValueKey('home-option-g-attending')))
+            .onSelected,
         isNull);
     expect(find.text('賽事與出席'), findsNothing);
     expect(transport.calls, isEmpty);
@@ -2020,10 +2026,10 @@ void main() {
 
     expect(games.map((game) => game.id), ['late', 'early', 'same-time']);
     final renderedIds = tester
-        .widgetList<ListTile>(find.byType(ListTile))
-        .map((tile) => (tile.key as ValueKey<String>?)?.value)
-        .whereType<String>()
-        .where((key) => key.startsWith('game-'))
+        .widgetList(find.byWidgetPredicate((widget) =>
+            widget.key is ValueKey<String> &&
+            (widget.key! as ValueKey<String>).value.startsWith('game-')))
+        .map((widget) => (widget.key! as ValueKey<String>).value)
         .toList();
     expect(renderedIds, ['game-early', 'game-same-time', 'game-late']);
 
@@ -2443,7 +2449,8 @@ void main() {
         .widget<Text>(find.byKey(const ValueKey('game-detail-metadata')))
         .data;
 
-    expect(detailMetadata, endsWith(listMetadata!.split('・').first));
+    expect(listMetadata, '球場・60 分鐘');
+    expect(detailMetadata, contains('2026'));
     expect(find.textContaining('球場'), findsWidgets);
     expect(find.text('60 分鐘'), findsOneWidget);
     expect(detailMetadata, isNot(contains('2026-08-18T12:00:00.000Z')));
@@ -3394,14 +3401,14 @@ void main() {
         find.byKey(const ValueKey('action-home-actionable')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('action-home-open-nearest')));
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-reply-sheet')), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(reads.where((id) => id == 'action-0'), hasLength(1));
     expect(reads.where((id) => id == 'action-1'), hasLength(1));
     expect(
         find.byKey(const ValueKey('action-home-actionable')), findsOneWidget);
-    expect(find.text('我的待回覆'), findsOneWidget);
+    expect(find.text('其他待回覆'), findsOneWidget);
     expect(find.text('全部賽程'), findsNothing);
   });
 

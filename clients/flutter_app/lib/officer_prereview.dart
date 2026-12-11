@@ -1861,16 +1861,78 @@ class AttendanceRepliesCard extends StatelessWidget {
           ? Chip(key: key, label: label)
           : ActionChip(key: key, label: label, onPressed: person.onTap));
     }
+    final tokens = context.appTokens;
+    Color toneOf(AttendanceReply? reply) => switch (reply) {
+          AttendanceReply.attending => tokens.success,
+          AttendanceReply.notAttending => tokens.danger,
+          AttendanceReply.arrivingLate ||
+          AttendanceReply.leavingEarly =>
+            tokens.warning,
+          _ => tokens.muted,
+        };
+    final order = [...AttendanceReply.values, null];
+    final present = [
+      for (final reply in order)
+        if (groups.containsKey(reply)) reply
+    ];
     return AppSurfaceCard(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('已回覆', style: Theme.of(context).textTheme.titleLarge),
+        Row(children: [
+          Expanded(
+            child: Text('已回覆', style: Theme.of(context).textTheme.titleMedium),
+          ),
+          if (people.isNotEmpty)
+            Text('${people.length} 人',
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(color: tokens.muted)),
+        ]),
         if (people.isEmpty) const Text('目前還沒有人回覆。'),
-        for (final reply in [...AttendanceReply.values, null])
+        if (people.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          ExcludeSemantics(
+            child: SizedBox(
+              key: const ValueKey('attendance-reply-ratio'),
+              height: 8,
+              width: double.infinity,
+              child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (index, reply) in present.indexed)
+                      Expanded(
+                        flex: groups[reply]!.length,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: toneOf(reply),
+                            borderRadius: BorderRadius.horizontal(
+                              left: Radius.circular(index == 0 ? 4 : 0),
+                              right: Radius.circular(
+                                  index == present.length - 1 ? 4 : 0),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ]),
+            ),
+          ),
+        ],
+        for (final reply in order)
           if (groups[reply] case final chips?) ...[
-            const SizedBox(height: 8),
-            Text('${_participantReplyLabel(reply)} · ${chips.length} 人',
-                style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 12),
+            Row(children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration:
+                    BoxDecoration(color: toneOf(reply), shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 6),
+              Text('${_participantReplyLabel(reply)} · ${chips.length} 人',
+                  style: Theme.of(context).textTheme.titleSmall),
+            ]),
+            const SizedBox(height: 4),
             Wrap(spacing: 8, runSpacing: 4, children: chips),
           ],
       ]),
