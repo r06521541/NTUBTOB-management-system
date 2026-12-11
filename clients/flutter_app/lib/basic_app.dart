@@ -955,7 +955,8 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
   }
 
   void _openSettings() {
-    Navigator.of(context).push(MaterialPageRoute<void>(
+    // This state builds the MaterialApp, so its own context has no Navigator.
+    _navigatorKey.currentState?.push(MaterialPageRoute<void>(
       builder: (_) => LocalPreferencesPage(
         preferences: _preferences!,
         crashQueue: _crashQueue,
