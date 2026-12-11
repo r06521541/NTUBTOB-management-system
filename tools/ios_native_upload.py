@@ -34,6 +34,12 @@ KNOWN_APPLE_SIDEFILES = {
             "com.apple.altool",
             "com.apple.dt.altool",
             "com.apple.ContentDeliveryServices",
+            # Observed after the build 6 upload (run 48831970365).
+            "com.apple.cds",
+            "com.apple.cds.vbtx",
+            "com.apple.itunes.altool",
+            "com.apple.itunes.altoolShim",
+            "com.apple.itunes.swinfo",
         }
     ),
 }
