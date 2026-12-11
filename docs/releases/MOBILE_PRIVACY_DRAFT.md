@@ -27,6 +27,7 @@ Repository 公開此文件也不代表政策發布；不得直接貼成 App Priv
 | `flutter_secure_storage` 10.3.1；Darwin 0.3.2 | App session、安裝識別、快取與偏好儲存；iOS `first_unlock_this_device`；Android 隔離 namespace 且不作 backup migration | 裝置 Keychain／儲存生命週期與第三方實作；不可承諾解除安裝即清除全部資料 |
 | `http` 1.6.0 | App 到 Mobile API 的 HTTPS transport；請求包含登入憑證或 App bearer 與功能資料 | runtime／代理層日誌及保留設定；使用 HTTPS 不表示端到端加密或伺服器無法讀取 |
 | 原生 Apple bridge | `AuthenticationServices`／`CryptoKit`，沒有另加 Apple Flutter 登入套件；requested scopes 為空 | provider/runtime 是否啟用、真機登入與撤銷流程；不是已完成 Apple lifecycle |
+| `firebase_core` 4.15.0、`firebase_messaging` 16.7.0（2026-12，PR #288） | 只在 iOS 且建置時注入 Firebase 設定才啟用；使用者在偏好設定允許通知前不初始化 Firebase（PR #292），允許後才取得 FCM registration token 交 Mobile API；未加入 Analytics、Crashlytics 等其他 Firebase 產品 | 原生 Firebase iOS SDK 解析版本與 manifest；允許通知後 SDK 是否另建立 Firebase installation ID、傳送 IP 等裝置資料：VENDOR／UNKNOWN；Android 未啟用 |
 | 轉遞套件 | lockfile 另含 `jni` 1.0.3、`jni_flutter` 1.0.2、`path_provider` 2.1.6／foundation 2.6.0 等 | local Android registrant 含 JNI；local iOS registrant 列 LINE／secure storage／Google。套件存在不能推定所有平台均打包或傳送資料 |
 
 登入 source：[integration.dart](../../clients/flutter_app/lib/integration.dart) 的 `NativeLineLogin`／`NativeGoogleLogin`／
@@ -108,15 +109,17 @@ Firebase、reCAPTCHA或所有App Check功能。新增兩個exact identity alias�
 | 身份審核與通知 | pending review 可提交文字；通知中心取得授權通知並記錄讀取狀態 | 審核訊息／管理操作稽核／通知受眾與讀取紀錄有持久欄位；須另定內容保存與可見角色；S2／S3 |
 | 離線資料與偏好 | Person、賽程、通知快取依 installation／Person 分區；外觀、onboarding、診斷選擇在裝置端 | 離線唯讀；帳號快取清除與 installation 偏好不是同一範圍；不能聲稱登出清除所有 Keychain／SDK／後端資料；S3／S4 |
 | Apple credential foundation | 若 runtime 啟用並成功交換，後端保留獨立加密 provider refresh credential 與 hash；接收簽署事件 | 僅 repository 能力；revoked 狀態或通知 receipt 不等於刪除資料／主動向 Apple 撤銷 token；S1／S2 |
+| 推播裝置註冊與發送（iOS） | 使用者允許通知後，App 以 `PUT /devices/current` 送出 installation ID 與 FCM token；幹部發布的隊務通知由排程 drain job 以標題、內文與 notification ID 呼叫 FCM HTTP v1，再經 Apple APNs 送達 | token 以 Fernet 加密保存並另存 hash，關聯 Person、session 與 installation hash；登出／session 撤銷或 FCM 回報失效時標為 revoked，帳號刪除執行時刪除；revoked 紀錄與發送嘗試紀錄的保存期限：UNKNOWN；S2／S5 |
 | 匿名當機 foundation | 使用者 opt-in 後在裝置端保存固定類別、UTC 日、flavor、platform、第一方 frame 指紋 | 預設關閉、最多 8 筆／8 KiB；讀寫時依 7 日規則剔除過期資料，非背景定時刪除保證；opt-out purge；無 network sink；S4 |
 
 - S1：[provider_verifiers.py](../../shared_lib/shared_module/provider_verifiers.py)、[mobile_api.py](../../shared_lib/shared_module/mobile_api.py)。
 - S2：[models.py](../../shared_lib/shared_module/portal_data/models.py)、[mobile_repository.py](../../shared_lib/shared_module/portal_data/mobile_repository.py)。
 - S3：[API routes](../../apps/mobile_api/app.py)、[integration.dart](../../clients/flutter_app/lib/integration.dart)、[basic_app.dart](../../clients/flutter_app/lib/basic_app.dart)。
 - S4：[anonymous_crash.dart](../../clients/flutter_app/lib/anonymous_crash.dart)、[main.dart](../../clients/flutter_app/lib/main.dart)、[local_preferences.dart](../../clients/flutter_app/lib/local_preferences.dart)。
+- S5：[push_registration.dart](../../clients/flutter_app/lib/push_registration.dart)、[mobile_push.py](../../shared_lib/shared_module/mobile_push.py)。
 
-目前 real client 未接 APNs／FCM 真實推播或 crash upload provider；後端 fake device-registration foundation 不等於
-candidate 收集真實推播 token。未發現第一方廣告／資料出售程式路徑，不據此保證所有 SDK、營運契約或 tracking 均為否。
+2026-12 起 iOS client 接上 FCM／APNs 推播（S5），會收集推播 token；Android 尚未啟用，仍無 crash upload provider。
+推播 token 與通知內容經 Google（FCM）及 Apple（APNs）傳遞，兩者的處理與保存依其服務條款：VENDOR／UNKNOWN。未發現第一方廣告／資料出售程式路徑，不據此保證所有 SDK、營運契約或 tracking 均為否。
 雲端 request logs、IP／User-Agent、資料庫備份、存取人員、region／跨境處理與處理者契約仍為 UNKNOWN；未查正式資料。
 
 ### 第一方 manifest 決策紀錄（TASK-201，尚不打包）
@@ -134,6 +137,7 @@ Source baseline：`974ff5ad195057e49c3facd776948990a9c391c2`；本task不改App�
 | S3 login/refresh的installation ID → S2 `MobileSessionRecord.installation_id_hash`與Person | DeviceID候選（安裝識別不是硬體ID）；hash可關聯，不是匿名化 | Apple裝置層分類與安裝生命週期、實際保留/用途核對 |
 | S1出席／Event回覆與identity review `append` → S2持久紀錄 | OtherUserContent候選；review訊息另需評估CustomerSupport，均可關聯Person／identity | 依公開版功能區分隊務內容與客服內容；不能把所有文字當Email或訊息服務 |
 | S1 notification read／操作稽核 | ProductInteraction或OtherUsageData候選，來源linked | 逐端點用途與保留；業務操作不自動等於分析追蹤 |
+| S5 FCM token → S2 `MobileDeviceRegistrationRecord`與Person | DeviceID候選，用途App functionality；linked（2026-12新增，非TASK-201 baseline） | Firebase SDK自身宣告與installation ID；推播內容是否另構成OtherUserContent |
 | S4 anonymous crash queue與S3 SecureStore偏好 | 本機診斷／偏好，第一方source無上傳sink | 不因此豁免SDK、OS或雲端另有的收集；新增上傳時重開分類 |
 
 Required-reason API檢查：Runner內`AppDelegate`／`SceneDelegate`／`AppleAuthorizationBridge`
@@ -180,7 +184,9 @@ Sign in with Apple 的 token 撤銷是另項履行要求。
 > 登入供應商可能依其服務處理相關識別或網路資料；正式供應商清單、政策連結與其他處理者：UNKNOWN。
 > 第一方資料不作廣告或出售的正式承諾須由責任主體核准，目前尚未形成生效政策。
 >
-> 裝置會保存維持登入、離線唯讀及偏好所需資料。目前 source 版本未提供裝置推播或當機報告上傳。
+> 裝置會保存維持登入、離線唯讀及偏好所需資料。目前 source 版本未提供當機報告上傳。
+> iPhone 版在您允許通知權限後，會把推播識別碼交給後端，隊務通知經 Google Firebase Cloud Messaging
+> 與 Apple 推播服務送到這支手機；登出或撤銷登入後不再推播。推播識別碼的保存期限：UNKNOWN。
 > 當機診斷預設關閉；同意後僅在此裝置保留受限的去識別化診斷，關閉此選項會清除其佇列。
 > 帳號、出席、審核、稽核、登入紀錄、備份與支援資料的保存期限、刪除例外及依據：UNKNOWN。
 >
