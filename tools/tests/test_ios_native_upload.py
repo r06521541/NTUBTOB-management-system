@@ -365,6 +365,24 @@ class UploadTests(unittest.TestCase):
                 self.assertNotIn("fictional-private", json.dumps(result))
                 self.assertNotIn("fictional-preexisting", json.dumps(result))
 
+    def test_unknown_apple_like_cache_names_are_listed_but_still_stop(self):
+        def extra(caches, logs):
+            (caches / "com.apple.fictional.cache").mkdir()
+            (caches / "fictional-private-unknown").write_bytes(b"x")
+            (caches / "com.apple.fictional@private").write_bytes(b"x")
+
+        self.known_tool_home()
+        result = self.execute(self.known_tool_run(extra))
+        self.assertEqual(result["classification"], "STOP")
+        audit = result["sidefile_audit"]
+        self.assertEqual(audit["runtime_audit_verdict"], "STOP")
+        caches = audit["roots"]["caches"]
+        self.assertEqual(caches["unknown_changed"], 3)
+        self.assertEqual(caches["unknown_apple_like"], ["com.apple.fictional.cache"])
+        self.assertEqual(audit["roots"]["logs"]["unknown_apple_like"], [])
+        self.assertNotIn("fictional-private", json.dumps(result))
+        self.assertNotIn("@private", json.dumps(result))
+
     def test_known_apple_name_in_newly_created_root_still_stops(self):
         (self.home / "Library/Caches").mkdir(parents=True)
 
