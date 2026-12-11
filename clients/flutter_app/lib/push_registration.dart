@@ -117,11 +117,32 @@ class FirebasePushMessaging implements PushMessagingPort {
 /// Permission is never requested at boot: [requestPermission] runs only from
 /// the explicit preference tap.  Registration failures are swallowed; the
 /// in-app notification center keeps working without push.
+/// Remembers on this installation that the user granted notifications.
+///
+/// Firebase is not touched until this is enabled, so people who never allow
+/// notifications never start the Firebase SDK.
+class PushOptIn {
+  PushOptIn({required this.enabled, required this.enable});
+
+  factory PushOptIn.memory({bool initial = false}) {
+    var value = initial;
+    return PushOptIn(
+      enabled: () async => value,
+      enable: () async => value = true,
+    );
+  }
+
+  final Future<bool> Function() enabled;
+  final Future<void> Function() enable;
+}
+
 class PushRegistration implements NotificationPermissionPort {
-  PushRegistration(this.messaging, {this.platform = 'ios'});
+  PushRegistration(this.messaging, {this.platform = 'ios', PushOptIn? optIn})
+      : optIn = optIn ?? PushOptIn.memory();
 
   final PushMessagingPort messaging;
   final String platform;
+  final PushOptIn optIn;
   SessionController? _session;
   int? _registeredGeneration;
   String? _registeredToken;
@@ -132,11 +153,14 @@ class PushRegistration implements NotificationPermissionPort {
   /// Called whenever the app reaches the authenticated state.
   Future<void> attach(SessionController session) {
     _session = session;
+    return sync();
+  }
+
+  void _listenForRefresh() {
     _refresh ??= messaging.tokenRefresh.listen(
       (_) => unawaited(sync()),
       onError: (Object _) {},
     );
-    return sync();
   }
 
   void detach() {
@@ -161,7 +185,9 @@ class PushRegistration implements NotificationPermissionPort {
   Future<void> _syncOnce() async {
     try {
       final session = _session;
-      if (session == null || !await messaging.authorized()) return;
+      if (session == null || !await optIn.enabled()) return;
+      _listenForRefresh();
+      if (!await messaging.authorized()) return;
       final token = await messaging.token();
       if (token == null || token.isEmpty) return;
       final generation = session.generation;
@@ -191,7 +217,10 @@ class PushRegistration implements NotificationPermissionPort {
   Future<bool> requestPermission() async {
     try {
       final granted = await messaging.requestAuthorization();
-      if (granted) await sync();
+      if (granted) {
+        await optIn.enable();
+        await sync();
+      }
       return granted;
     } on Object {
       return false;

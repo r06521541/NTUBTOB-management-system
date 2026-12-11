@@ -34,6 +34,9 @@ class LocalPreferences {
       await store.read('${_prefix}onboarding') == 'complete';
   Future<void> completeOnboarding() =>
       store.write('${_prefix}onboarding', 'complete');
+  Future<bool> pushEnabled() async =>
+      await store.read('${_prefix}push') == 'enabled';
+  Future<void> enablePush() => store.write('${_prefix}push', 'enabled');
 }
 
 abstract interface class NotificationPermissionPort {

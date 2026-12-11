@@ -338,7 +338,17 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
     _store = widget.store ?? SecureStore();
     _http = widget.httpClient ?? http.Client();
     final pushMessaging = widget.pushMessaging;
-    if (pushMessaging != null) _push = PushRegistration(pushMessaging);
+    if (pushMessaging != null) {
+      _push = PushRegistration(
+        pushMessaging,
+        optIn: PushOptIn(
+          enabled: () async => await _preferences?.pushEnabled() ?? false,
+          enable: () async {
+            await _preferences?.enablePush();
+          },
+        ),
+      );
+    }
     _boot();
   }
 
