@@ -8,6 +8,7 @@ import 'basic_app.dart';
 import 'foundation.dart';
 import 'integration.dart';
 import 'production_demo.dart';
+import 'push_registration.dart';
 
 Future<void> main() async {
   const flavor = String.fromEnvironment('APP_FLAVOR');
@@ -57,6 +58,7 @@ Future<void> main() async {
             config: config,
             store: store,
             crashQueue: queue,
+            pushMessaging: pushMessagingFor(defaultTargetPlatform),
           ));
         },
         (error, stackTrace) {
@@ -77,6 +79,16 @@ Future<void> main() async {
         },
       ) ??
       Future<void>.value());
+}
+
+/// iOS builds get push only when the build injected Firebase options.
+PushMessagingPort? pushMessagingFor(
+  TargetPlatform platform, {
+  PushConfig? Function() config = PushConfig.fromEnvironment,
+}) {
+  if (platform != TargetPlatform.iOS) return null;
+  final options = config();
+  return options == null ? null : FirebasePushMessaging(options);
 }
 
 Widget composeRoot(AppConfig config) => config.mode == ClientMode.fake

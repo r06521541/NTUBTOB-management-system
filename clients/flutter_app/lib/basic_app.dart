@@ -15,6 +15,7 @@ import 'identity_link.dart';
 import 'local_preferences.dart';
 import 'notification_center.dart';
 import 'pending_review.dart';
+import 'push_registration.dart';
 import 'support_app_info.dart';
 import 'officer_prereview.dart';
 
@@ -280,6 +281,7 @@ class BasicBootstrapApp extends StatefulWidget {
     this.store,
     this.crashQueue,
     this.permissionPort = const UnsupportedNotificationPermissionPort(),
+    this.pushMessaging,
     this.httpClient,
   });
   final AppConfig config;
@@ -287,6 +289,8 @@ class BasicBootstrapApp extends StatefulWidget {
   final DurableStore? store;
   final AnonymousCrashQueue? crashQueue;
   final NotificationPermissionPort permissionPort;
+  // When present, the permission tap also registers this device for push.
+  final PushMessagingPort? pushMessaging;
   // The root owns and closes even an injected client; never reuse it elsewhere.
   final http.Client? httpClient;
   @override
@@ -305,6 +309,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
   BasicApi? _api;
   AccountDeletionClient? _deletionClient;
   int? _deletionGeneration;
+  PushRegistration? _push;
   LineLoginPort? _line;
   GoogleLoginPort? _google;
   IdentityLinkController? _identityLink;
@@ -332,6 +337,8 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
     super.initState();
     _store = widget.store ?? SecureStore();
     _http = widget.httpClient ?? http.Client();
+    final pushMessaging = widget.pushMessaging;
+    if (pushMessaging != null) _push = PushRegistration(pushMessaging);
     _boot();
   }
 
@@ -382,6 +389,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
             _notificationController = null;
             await notifications?.invalidate();
           }
+          _push?.detach();
           await basicCache.clear();
           await notificationCache.clear();
           await reportCache.clearInstallation();
@@ -734,6 +742,9 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
         cacheSessionAggregate = aggregate;
         state = AuthViewState.authenticated;
       });
+      final push = _push;
+      final session = _session;
+      if (push != null && session != null) unawaited(push.attach(session));
       return true;
     } on Object catch (error) {
       if (epoch != _authEpoch) return false;
@@ -854,6 +865,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
     _googleLogin?.dispose();
     _appleLogin?.removeListener(_onAppleLoginStateChanged);
     _appleLogin?.dispose();
+    unawaited(_push?.dispose());
     _http.close();
     super.dispose();
   }
@@ -945,7 +957,10 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
       builder: (_) => LocalPreferencesPage(
         preferences: _preferences!,
         crashQueue: _crashQueue,
-        permissions: NotificationPermissionActions(widget.permissionPort),
+        permissions: NotificationPermissionActions(
+          _push ?? widget.permissionPort,
+        ),
+        pushAvailable: _push != null,
         onThemeChanged: (value) => setState(() => _themePreference = value),
       ),
     ));

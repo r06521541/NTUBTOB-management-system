@@ -65,10 +65,12 @@ class LocalPreferencesPage extends StatefulWidget {
       required this.preferences,
       this.crashQueue,
       required this.permissions,
+      this.pushAvailable = false,
       required this.onThemeChanged});
   final LocalPreferences preferences;
   final AnonymousCrashQueue? crashQueue;
   final NotificationPermissionActions permissions;
+  final bool pushAvailable;
   final ValueChanged<LocalThemePreference> onThemeChanged;
   @override
   State<LocalPreferencesPage> createState() => _LocalPreferencesPageState();
@@ -131,10 +133,15 @@ class _LocalPreferencesPageState extends State<LocalPreferencesPage> {
         ),
         const Divider(),
         const ListTile(title: Text('通知')),
-        const AppNoticePanel(
-          title: '目前使用 App 內通知',
-          message: '目前還沒有手機推播，隊務消息請到「通知」查看。',
-        ),
+        widget.pushAvailable
+            ? const AppNoticePanel(
+                title: '手機推播',
+                message: '允許通知權限後，隊務消息也會推播到這支手機；「通知」仍保留完整紀錄。',
+              )
+            : const AppNoticePanel(
+                title: '目前使用 App 內通知',
+                message: '目前還沒有手機推播，隊務消息請到「通知」查看。',
+              ),
         ListTile(
             title: const Text('要求通知權限'),
             subtitle: const Text('只在您點擊後請求系統權限'),

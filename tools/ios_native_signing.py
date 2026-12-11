@@ -46,7 +46,16 @@ INPUT_NAMES = (
     "IOS_DISTRIBUTION_P12_BASE64",
     "IOS_DISTRIBUTION_P12_PASSWORD",
     "IOS_DISTRIBUTION_PROFILE_BASE64",
+    # Optional: the Firebase iOS plist. Present means a push-enabled build.
+    "IOS_FIREBASE_PLIST_BASE64",
 )
+# GoogleService-Info.plist key -> Dart define, with a shape guard per value.
+FIREBASE_VALUES = {
+    "API_KEY": ("FIREBASE_API_KEY", r"[A-Za-z0-9_-]{20,100}"),
+    "GOOGLE_APP_ID": ("FIREBASE_APP_ID", r"1:[0-9]{1,20}:ios:[0-9a-f]{1,40}"),
+    "GCM_SENDER_ID": ("FIREBASE_MESSAGING_SENDER_ID", r"[0-9]{1,20}"),
+    "PROJECT_ID": ("FIREBASE_PROJECT_ID", r"[a-z][a-z0-9-]{4,28}[a-z0-9]"),
+}
 
 
 class Failure(Exception):
@@ -242,6 +251,32 @@ def validate_metadata(env):
     return {key: env[key] for key in patterns}
 
 
+def firebase_defines(value):
+    """Optional push input -> Dart defines. Values are never echoed."""
+    if not value:
+        return {}
+    require(len(value) <= 48000, "firebase_input", "SECRET_OVERSIZED")
+    try:
+        config = plistlib.loads(base64.b64decode(value, validate=True))
+    except Exception:
+        raise Failure("firebase_input", "PLIST_INVALID") from None
+    require(
+        isinstance(config, dict) and config.get("BUNDLE_ID") == BUNDLE,
+        "firebase_input",
+        "BUNDLE_MISMATCH",
+    )
+    defines = {"FIREBASE_IOS_BUNDLE_ID": BUNDLE}
+    for key, (define, pattern) in FIREBASE_VALUES.items():
+        item = config.get(key)
+        require(
+            isinstance(item, str) and re.fullmatch(pattern, item),
+            "firebase_input",
+            "FIREBASE_VALUE_INVALID",
+        )
+        defines[define] = item
+    return defines
+
+
 def context(env):
     require(
         platform.system() == "Darwin"
@@ -363,6 +398,7 @@ class Baseline:
             raise Failure(stage, "BASE64_INVALID") from None
 
     def sign(self, material):
+        firebase = firebase_defines(material.get(INPUT_NAMES[3], ""))
         p12 = self.decode(material.get(INPUT_NAMES[0]), "p12_input")
         profile_bytes = self.decode(material.get(INPUT_NAMES[2]), "profile_input")
         password = material.get(INPUT_NAMES[1])
@@ -501,7 +537,7 @@ class Baseline:
             [SECURITY, "list-keychains", "-d", "user", "-s", self.keychain, *original],
         )
         self.expected_profile = profile
-        self.configure(profile_bytes, uuid, selector)
+        self.configure(profile_bytes, uuid, selector, firebase)
         common = [
             XCODE,
             "-workspace",
@@ -550,7 +586,7 @@ class Baseline:
         )
         return candidates[0]
 
-    def configure(self, profile, uuid, selector):
+    def configure(self, profile, uuid, selector, firebase=None):
         self.stage = "config"
         defs = {
             "APP_FLAVOR": "staging",
@@ -568,6 +604,7 @@ class Baseline:
                 )
             }
         )
+        defs.update(firebase or {})
         values = {
             "IOS_DISTRIBUTION_CHANNEL": "testflight",
             "IOS_EXTERNAL_SIGNING_READY": "YES",
@@ -601,7 +638,13 @@ class Baseline:
         )
         self.write(
             self.ios / CONFIGS[2],
-            plistlib.dumps({"com.apple.developer.applesignin": ["Default"]}),
+            plistlib.dumps(
+                {
+                    "com.apple.developer.applesignin": ["Default"],
+                    # TestFlight/App Store APNs; the profile must allow push.
+                    **({"aps-environment": "production"} if firebase else {}),
+                }
+            ),
         )
         self.write(
             self.root / "ExportOptions.plist",
