@@ -9,10 +9,10 @@ enum LocalThemePreference { system, light, dark }
 
 extension LocalThemePreferenceMode on LocalThemePreference {
   ThemeMode get themeMode => switch (this) {
-        LocalThemePreference.system => ThemeMode.system,
-        LocalThemePreference.light => ThemeMode.light,
-        LocalThemePreference.dark => ThemeMode.dark,
-      };
+    LocalThemePreference.system => ThemeMode.system,
+    LocalThemePreference.light => ThemeMode.light,
+    LocalThemePreference.dark => ThemeMode.dark,
+  };
 }
 
 /// These values are installation-only: no Person id is used in their keys.
@@ -34,6 +34,9 @@ class LocalPreferences {
       await store.read('${_prefix}onboarding') == 'complete';
   Future<void> completeOnboarding() =>
       store.write('${_prefix}onboarding', 'complete');
+  Future<bool> pushEnabled() async =>
+      await store.read('${_prefix}push') == 'enabled';
+  Future<void> enablePush() => store.write('${_prefix}push', 'enabled');
 }
 
 abstract interface class NotificationPermissionPort {
@@ -60,13 +63,14 @@ class UnsupportedNotificationPermissionPort
 }
 
 class LocalPreferencesPage extends StatefulWidget {
-  const LocalPreferencesPage(
-      {super.key,
-      required this.preferences,
-      this.crashQueue,
-      required this.permissions,
-      this.pushAvailable = false,
-      required this.onThemeChanged});
+  const LocalPreferencesPage({
+    super.key,
+    required this.preferences,
+    this.crashQueue,
+    required this.permissions,
+    this.pushAvailable = false,
+    required this.onThemeChanged,
+  });
   final LocalPreferences preferences;
   final AnonymousCrashQueue? crashQueue;
   final NotificationPermissionActions permissions;
@@ -99,12 +103,11 @@ class _LocalPreferencesPageState extends State<LocalPreferencesPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('App 偏好設定')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        const AppPageTitle(
-          title: 'App 偏好設定',
-          subtitle: '調整只儲存在這台裝置上的顯示與通知選項。',
-        ),
+    appBar: AppBar(title: const Text('App 偏好設定')),
+    body: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const AppPageTitle(title: 'App 偏好設定', subtitle: '調整只儲存在這台裝置上的顯示與通知選項。'),
         const SizedBox(height: 16),
         const ListTile(title: Text('外觀')),
         ListTile(
@@ -115,12 +118,13 @@ class _LocalPreferencesPageState extends State<LocalPreferencesPage> {
             items: [
               for (final value in LocalThemePreference.values)
                 DropdownMenuItem(
-                    value: value,
-                    child: Text(switch (value) {
-                      LocalThemePreference.system => '跟隨系統',
-                      LocalThemePreference.light => '淺色',
-                      LocalThemePreference.dark => '深色',
-                    })),
+                  value: value,
+                  child: Text(switch (value) {
+                    LocalThemePreference.system => '跟隨系統',
+                    LocalThemePreference.light => '淺色',
+                    LocalThemePreference.dark => '深色',
+                  }),
+                ),
             ],
             onChanged: (next) async {
               if (next == null) return;
@@ -142,15 +146,17 @@ class _LocalPreferencesPageState extends State<LocalPreferencesPage> {
                 message: '目前還沒有手機推播，隊務消息請到「通知」查看。',
               ),
         ListTile(
-            title: const Text('要求通知權限'),
-            subtitle: const Text('只在您點擊後請求系統權限'),
-            key: const ValueKey('request-notification-permission'),
-            onTap: () => widget.permissions.requestAfterExplicitTap()),
+          title: const Text('要求通知權限'),
+          subtitle: const Text('只在您點擊後請求系統權限'),
+          key: const ValueKey('request-notification-permission'),
+          onTap: () => widget.permissions.requestAfterExplicitTap(),
+        ),
         ListTile(
-            title: const Text('開啟系統設定'),
-            subtitle: const Text('若已拒絕，請自行在系統設定變更'),
-            key: const ValueKey('open-notification-settings'),
-            onTap: () => widget.permissions.openSettingsAfterExplicitTap()),
+          title: const Text('開啟系統設定'),
+          subtitle: const Text('若已拒絕，請自行在系統設定變更'),
+          key: const ValueKey('open-notification-settings'),
+          onTap: () => widget.permissions.openSettingsAfterExplicitTap(),
+        ),
         if (widget.crashQueue != null) ...[
           const Divider(),
           const ListTile(title: Text('隱私與診斷')),
@@ -161,18 +167,19 @@ class _LocalPreferencesPageState extends State<LocalPreferencesPage> {
                 ? null
                 : _setCrashPreference,
             title: const Text('匿名錯誤診斷'),
-            subtitle: const Text(
-              '明確同意後，只在此裝置暫存去識別化的錯誤分類；目前不會傳送至外部服務。',
-            ),
+            subtitle: const Text('明確同意後，只在此裝置暫存去識別化的錯誤分類；目前不會傳送至外部服務。'),
           ),
         ],
-      ]));
+      ],
+    ),
+  );
 
   Future<void> _setCrashPreference(bool enabled) async {
     final queue = widget.crashQueue;
     if (queue == null) return;
     if (enabled) {
-      final confirmed = await showDialog<bool>(
+      final confirmed =
+          await showDialog<bool>(
             context: context,
             builder: (context) => AlertDialog(
               title: const Text('啟用匿名錯誤診斷？'),
@@ -204,9 +211,8 @@ class _LocalPreferencesPageState extends State<LocalPreferencesPage> {
       if (mounted) setState(() => _crashEnabled = enabled);
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('診斷設定未完成，請稍後再試。')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('診斷設定未完成，請稍後再試。')));
       }
     } finally {
       if (mounted) setState(() => _crashPreferenceBusy = false);
@@ -237,49 +243,53 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(actions: [
-          widget.supportAction,
-          TextButton(
-              key: const ValueKey('skip-onboarding'),
-              onPressed: widget.onComplete,
-              child: const Text('跳過'))
-        ]),
-        body: PageView(
-            controller: _controller,
-            onPageChanged: (value) => setState(() => _page = value),
-            children: const [
-              Padding(
-                padding: EdgeInsets.all(24),
-                child: AppPageTitle(
-                  title: '歡迎使用隊務系統',
-                  subtitle: '用同一個入口掌握賽事、回覆與隊務通知。',
-                ),
-              ),
-              Padding(
-                padding: EdgeInsets.all(24),
-                child: AppPageTitle(
-                  title: '賽事與通知',
-                  subtitle: '登入後就能看到球隊的賽事和通知。',
-                ),
-              ),
-              Padding(
-                padding: EdgeInsets.all(24),
-                child: AppNoticePanel(
-                  title: '離線也能看',
-                  message: '沒有網路時也能看上次的資料，畫面會標示可能不是最新。',
-                ),
-              ),
-            ]),
-        floatingActionButton: _page == 2
-            ? FloatingActionButton.extended(
-                key: const ValueKey('complete-onboarding'),
-                onPressed: widget.onComplete,
-                label: const Text('開始使用'))
-            : FloatingActionButton(
-                key: const ValueKey('next-onboarding'),
-                onPressed: () => _controller.nextPage(
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOut),
-                child: const Icon(Icons.arrow_forward)),
-      );
+    appBar: AppBar(
+      actions: [
+        widget.supportAction,
+        TextButton(
+          key: const ValueKey('skip-onboarding'),
+          onPressed: widget.onComplete,
+          child: const Text('跳過'),
+        ),
+      ],
+    ),
+    body: PageView(
+      controller: _controller,
+      onPageChanged: (value) => setState(() => _page = value),
+      children: const [
+        Padding(
+          padding: EdgeInsets.all(24),
+          child: AppPageTitle(
+            title: '歡迎使用隊務系統',
+            subtitle: '用同一個入口掌握賽事、回覆與隊務通知。',
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.all(24),
+          child: AppPageTitle(title: '賽事與通知', subtitle: '登入後就能看到球隊的賽事和通知。'),
+        ),
+        Padding(
+          padding: EdgeInsets.all(24),
+          child: AppNoticePanel(
+            title: '離線也能看',
+            message: '沒有網路時也能看上次的資料，畫面會標示可能不是最新。',
+          ),
+        ),
+      ],
+    ),
+    floatingActionButton: _page == 2
+        ? FloatingActionButton.extended(
+            key: const ValueKey('complete-onboarding'),
+            onPressed: widget.onComplete,
+            label: const Text('開始使用'),
+          )
+        : FloatingActionButton(
+            key: const ValueKey('next-onboarding'),
+            onPressed: () => _controller.nextPage(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut,
+            ),
+            child: const Icon(Icons.arrow_forward),
+          ),
+  );
 }
