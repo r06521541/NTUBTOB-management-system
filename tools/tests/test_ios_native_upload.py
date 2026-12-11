@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import stat
 import tempfile
 import unittest
@@ -272,6 +273,126 @@ class UploadTests(unittest.TestCase):
         self.assertEqual(audit["roots"]["caches"]["status"], "UNCHANGED")
         self.assertFalse(audit["cause_verified"])
         self.assertNotIn("fictional-native-log", json.dumps(result))
+
+    def known_tool_home(self):
+        caches = self.home / "Library/Caches"
+        logs = self.home / "Library/Logs"
+        caches.mkdir(parents=True)
+        logs.mkdir()
+        (caches / "com.apple.dt.altool").write_bytes(b"old")
+        (caches / "fictional-preexisting").write_bytes(b"untouched")
+        return caches, logs
+
+    def known_tool_run(self, extra=None):
+        caches, logs = self.home / "Library/Caches", self.home / "Library/Logs"
+
+        def run(*args, **kwargs):
+            result = self.native(*args, **kwargs)
+            (caches / "com.apple.amp.itmstransporter").mkdir()
+            (caches / "com.apple.dt.altool").write_bytes(b"updated-size")
+            (logs / "ContentDelivery").mkdir()
+            if extra:
+                extra(caches, logs)
+            return result
+
+        return run
+
+    def test_successful_upload_with_only_known_apple_sidefiles_is_warning(self):
+        self.known_tool_home()
+        result = self.execute(self.known_tool_run())
+        self.assertEqual(
+            result["classification"], "CLI_COMPLETED_WITH_SIDEFILE_WARNING"
+        )
+        self.assertIsNone(result["failure"])
+        self.assertEqual(result["cleanup_failures"], [])
+        self.assertEqual(
+            [item["reason"] for item in result["warnings"]],
+            ["KNOWN_APPLE_TOOL_METADATA_CHANGED"],
+        )
+        self.assertTrue(result["owned_cleanup_verified"])
+        self.assertFalse(self.root.exists())
+        audit = result["sidefile_audit"]
+        self.assertEqual(audit["status"], "CHANGED")
+        self.assertEqual(audit["runtime_audit_verdict"], "WARN_KNOWN_APPLE_TOOL")
+        self.assertFalse(audit["cause_verified"])
+        caches = audit["roots"]["caches"]
+        self.assertEqual((caches["added"], caches["modified"]), (1, 1))
+        self.assertEqual(
+            caches["known_apple_changed"],
+            ["com.apple.amp.itmstransporter", "com.apple.dt.altool"],
+        )
+        self.assertEqual(caches["unknown_changed"], 0)
+        self.assertEqual(
+            audit["roots"]["logs"]["known_apple_changed"], ["ContentDelivery"]
+        )
+        self.assertNotIn("fictional-preexisting", json.dumps(result))
+        self.assertFalse(result["acceptance_verified"])
+        self.assertFalse(result["retry_authorized"])
+        with (
+            mock.patch.object(upload, "execute", return_value=result),
+            mock.patch.object(upload.platform, "system", return_value="Darwin"),
+            mock.patch.object(
+                upload.signing, "context", return_value=(None, self.home, self.temp)
+            ),
+            mock.patch.dict(os.environ, {**self.bound, "IOS_UPLOAD_REQUESTED": "true"}),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(upload.main(["upload"]), 0)
+
+    def test_unknown_removed_or_new_root_sidefile_change_still_stops(self):
+        def unknown(caches, logs):
+            (logs / "fictional-private-unknown").write_bytes(b"x")
+
+        def removed(caches, logs):
+            (caches / "fictional-preexisting").unlink()
+
+        for extra in (unknown, removed):
+            with self.subTest(extra.__name__):
+                shutil.rmtree(self.home / "Library", ignore_errors=True)
+                if not self.root.exists():
+                    upload.publish(self.temp, b"fictional-inspected-ipa", self.bound)
+                self.known_tool_home()
+                result = self.execute(self.known_tool_run(extra))
+                self.assertEqual(result["classification"], "STOP")
+                self.assertEqual(result["warnings"], [])
+                self.assertEqual(
+                    result["cleanup_failures"][0]["reason"],
+                    "EXTERNAL_METADATA_CHANGED",
+                )
+                self.assertEqual(
+                    result["sidefile_audit"]["runtime_audit_verdict"], "STOP"
+                )
+                self.assertNotIn("fictional-private", json.dumps(result))
+                self.assertNotIn("fictional-preexisting", json.dumps(result))
+
+    def test_known_apple_name_in_newly_created_root_still_stops(self):
+        (self.home / "Library/Caches").mkdir(parents=True)
+
+        def run(*args, **kwargs):
+            result = self.native(*args, **kwargs)
+            (self.home / "Library/Logs").mkdir()
+            (self.home / "Library/Logs/ContentDelivery").mkdir()
+            return result
+
+        result = self.execute(run)
+        self.assertEqual(result["classification"], "STOP")
+        self.assertEqual(
+            result["cleanup_failures"][0]["reason"], "EXTERNAL_METADATA_CHANGED"
+        )
+
+    def test_failed_upload_with_known_apple_sidefiles_is_not_success(self):
+        self.known_tool_home()
+        succeed = self.known_tool_run()
+
+        def run(*args, effect, **kwargs):
+            succeed(*args, effect=effect, **kwargs)
+            effect.update(observed_exit=1)
+            raise upload.Failure("altool_upload", "CLI_FAILED", 1)
+
+        result = self.execute(run)
+        self.assertEqual(result["classification"], "STOP")
+        self.assertEqual(result["failure"]["reason"], "CLI_FAILED")
+        self.assertEqual(result["next_action"], "READ_ONLY_ASC_RECONCILE")
 
     def test_failed_before_capture_blocks_native_with_unknown_not_zero(self):
         (self.home / "Library/Logs").mkdir(parents=True)

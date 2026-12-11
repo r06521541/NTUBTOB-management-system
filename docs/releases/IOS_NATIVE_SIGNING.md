@@ -283,8 +283,17 @@ Exit contract (fixed before the experiment): complete observations plus successf
 native probe mean DIAGNOSTIC_COMPLETED/exit0 even when an interval is CHANGED;
 that interval still explicitly reports runtime_audit_verdict=STOP. Any capture,
 native or teardown failure is STOP/exit1, preserving available evidence. In the
-real upload adapter, changed or incomplete observations still STOP as before;
-failed pre-capture blocks native upload. Diagnostic success is not release-clean.
+real upload adapter, incomplete observations still STOP; failed pre-capture blocks
+native upload. A CHANGED interval is downgraded to `WARN_KNOWN_APPLE_TOOL` only
+when every added/modified top-level name is in the fixed public
+`KNOWN_APPLE_SIDEFILES` constants, nothing was removed and no root appeared or
+disappeared. Those constant names (never other names) are reported in
+`known_apple_changed`; other names are only counted in `unknown_changed`. With
+observed exit0, no failure and verified owned cleanup this yields
+`CLI_COMPLETED_WITH_SIDEFILE_WARNING`/exit0 plus a
+`KNOWN_APPLE_TOOL_METADATA_CHANGED` warning; it is not a cause, content or
+secret-absence proof. Any unknown name, removal or root change remains
+`EXTERNAL_METADATA_CHANGED`/STOP. Diagnostic success is not release-clean.
 No unrelated files are deleted, and no automatic retry is authorized.
 
 Intervals differ in duration/order and are not controlled equal-time experiments.
