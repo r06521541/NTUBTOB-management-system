@@ -435,6 +435,14 @@ void main() {
     });
   });
 
+  test('iOS declares only exempt encryption for export compliance', () {
+    final plist = File('ios/Runner/Info.plist').readAsStringSync();
+    expect(
+      plist,
+      matches(RegExp(r'<key>ITSAppUsesNonExemptEncryption</key>\s*<false/>')),
+    );
+  });
+
   test('iOS Google scheme is private, injected, and build-phase validated', () {
     final plist = File('ios/Runner/Info.plist').readAsStringSync();
     final project =
