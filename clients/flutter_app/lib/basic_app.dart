@@ -1333,42 +1333,47 @@ class _BasicGamesViewState extends State<BasicGamesView> {
         final byStart = left.startAt.compareTo(right.startAt);
         return byStart != 0 ? byStart : left.id.compareTo(right.id);
       });
-    final accountEntries = <Widget>[
+    final preferenceTiles = <Widget>[
       if (widget.onOpenSettings != null)
-        AppSurfaceCard(
-          child: ListTile(
-            key: const ValueKey('local-preferences-entry'),
-            leading: const Icon(Icons.settings_outlined),
-            title: const Text('App 偏好設定'),
-            subtitle: const Text('主題、通知權限與系統設定'),
-            onTap: widget.onOpenSettings,
-          ),
+        _AccountMenuTile(
+          key: const ValueKey('local-preferences-entry'),
+          icon: Icons.settings_outlined,
+          title: 'App 偏好設定',
+          subtitle: '主題、通知權限與系統設定',
+          onTap: widget.onOpenSettings,
         ),
       if (widget.online)
-        AppSurfaceCard(
-          child: ListTile(
-            key: const ValueKey('edit-display-name-entry'),
-            leading: const Icon(Icons.edit_outlined),
-            title: const Text('編輯顯示名稱'),
-            subtitle: const Text('只會更新目前登入帳號的顯示名稱'),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => DisplayNamePage(
-                  api: widget.api,
-                  person: widget.person,
-                  onUpdated: widget.onPersonUpdated,
-                  onTerminalSession: widget.onProfileTerminalSession,
-                ),
+        _AccountMenuTile(
+          key: const ValueKey('edit-display-name-entry'),
+          icon: Icons.edit_outlined,
+          title: '編輯顯示名稱',
+          subtitle: '只會更新目前登入帳號的顯示名稱',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => DisplayNamePage(
+                api: widget.api,
+                person: widget.person,
+                onUpdated: widget.onPersonUpdated,
+                onTerminalSession: widget.onProfileTerminalSession,
               ),
             ),
           ),
         ),
-      AppSurfaceCard(
-        child: ListTile(
+    ];
+    final accountEntries = <Widget>[
+      _AccountProfileHeader(
+        person: widget.person,
+        lastSyncedAt: widget.lastSyncedAt,
+        online: widget.online,
+      ),
+      if (preferenceTiles.isNotEmpty)
+        _AccountMenuGroup(label: '偏好與帳號', children: preferenceTiles),
+      _AccountMenuGroup(label: '說明與資料', children: [
+        _AccountMenuTile(
           key: const ValueKey('support-app-info-entry'),
-          leading: const Icon(Icons.support_agent_outlined),
-          title: const Text('支援與 App 資訊'),
-          subtitle: const Text('帳號協助、資料使用與版本資訊'),
+          icon: Icons.support_agent_outlined,
+          title: '支援與 App 資訊',
+          subtitle: '帳號協助、資料使用與版本資訊',
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => SupportAppInfoPage(
@@ -1377,13 +1382,11 @@ class _BasicGamesViewState extends State<BasicGamesView> {
             ),
           ),
         ),
-      ),
-      AppSurfaceCard(
-        child: ListTile(
+        _AccountMenuTile(
           key: const ValueKey('account-data-status-entry'),
-          leading: const Icon(Icons.account_circle_outlined),
-          title: const Text('帳號與資料狀態'),
-          subtitle: const Text('查看目前顯示的帳號與資料來源'),
+          icon: Icons.account_circle_outlined,
+          title: '帳號與資料狀態',
+          subtitle: '查看目前顯示的帳號與資料來源',
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => AccountDataStatusPage(
@@ -1396,18 +1399,18 @@ class _BasicGamesViewState extends State<BasicGamesView> {
             ),
           ),
         ),
-      ),
+      ]),
       if (widget.online && widget.onLogout != null)
-        AppSurfaceCard(
-          child: ListTile(
+        _AccountMenuGroup(children: [
+          _AccountMenuTile(
             key: const ValueKey('logout-entry'),
-            leading: Icon(Icons.logout, color: context.appTokens.danger),
-            title:
-                Text('登出', style: TextStyle(color: context.appTokens.danger)),
-            subtitle: const Text('登出這台裝置，不會刪除帳號或伺服器資料'),
+            icon: Icons.logout,
+            title: '登出',
+            subtitle: '登出這台裝置，不會刪除帳號或伺服器資料',
+            danger: true,
             onTap: widget.onLogout,
           ),
-        ),
+        ]),
       if (DebugPrincipalProjection.shouldRender(
         debugBuild: kDebugMode,
         diagnosticEnabled: widget.diagnosticEnabled,
@@ -1689,17 +1692,17 @@ class _BasicGamesViewState extends State<BasicGamesView> {
                         controller: widget.notificationController!,
                         online: widget.online,
                         onOpen: _openNotificationDestination),
-                    _HomeTab.account => ListView(
-                        key: const ValueKey('my-account-list'),
-                        padding: const EdgeInsets.all(AppSpacing.regular),
-                        children: [
-                          AppPageTitle(
-                            title: '我的',
-                            subtitle: '${widget.person.displayName}・帳號與設定',
-                          ),
-                          const SizedBox(height: AppSpacing.regular),
-                          ...accountEntries,
-                        ],
+                    _HomeTab.account => Material(
+                        color: context.appTokens.canvas,
+                        child: ListView(
+                          key: const ValueKey('my-account-list'),
+                          padding: const EdgeInsets.all(AppSpacing.regular),
+                          children: [
+                            const AppPageTitle(title: '我的'),
+                            const SizedBox(height: AppSpacing.regular),
+                            ...accountEntries,
+                          ],
+                        ),
                       ),
                   },
             ],
@@ -5808,4 +5811,188 @@ String _replyLabel(AttendanceReply? reply) {
     null => '尚未回覆',
   };
   return '$label${attendanceReplyEmoji(reply)}';
+}
+
+class _AccountProfileHeader extends StatelessWidget {
+  const _AccountProfileHeader({
+    required this.person,
+    required this.lastSyncedAt,
+    required this.online,
+  });
+
+  final Person person;
+  final DateTime lastSyncedAt;
+  final bool online;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final synced = lastSyncedAt.toLocal();
+    final name = person.displayName.trim();
+    final initial = name.isEmpty ? '?' : name.characters.first;
+    final syncLabel = '${synced.month}/${synced.day} '
+        '${synced.hour.toString().padLeft(2, '0')}:'
+        '${synced.minute.toString().padLeft(2, '0')}';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.regular),
+      child: Material(
+        key: const ValueKey('account-profile-header'),
+        color: tokens.hero,
+        borderRadius: BorderRadius.circular(22),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: appBrandGold,
+                  shape: BoxShape.circle,
+                ),
+                child: ExcludeSemantics(
+                  child: Text(initial,
+                      style: textTheme.titleLarge?.copyWith(
+                          color: appBrandNavy, fontWeight: FontWeight.w800)),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleLarge
+                            ?.copyWith(color: Colors.white)),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 3),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: tokens.heroBorder),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                              DebugPrincipalProjection.localizedRole(
+                                  person.accessLevel),
+                              style: textTheme.labelMedium
+                                  ?.copyWith(color: Colors.white)),
+                        ),
+                        Text(online ? '$syncLabel 同步' : '離線・$syncLabel 的資料',
+                            style: textTheme.labelMedium
+                                ?.copyWith(color: tokens.heroMuted)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AccountMenuGroup extends StatelessWidget {
+  const _AccountMenuGroup({this.label, required this.children});
+
+  final String? label;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.regular),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (label != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+              child: Text(label!,
+                  style: Theme.of(context)
+                      .textTheme
+                      .labelLarge
+                      ?.copyWith(color: tokens.muted)),
+            ),
+          Material(
+            color: tokens.surface,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: tokens.border),
+            ),
+            child: Column(
+              children: [
+                for (var index = 0; index < children.length; index++) ...[
+                  if (index > 0)
+                    Divider(height: 1, indent: 68, color: tokens.border),
+                  children[index],
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AccountMenuTile extends StatelessWidget {
+  const _AccountMenuTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.danger = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final foreground = danger ? tokens.danger : tokens.text;
+    return ListTile(
+      contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+      leading: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: danger ? tokens.dangerSoft : tokens.canvas,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child:
+            Icon(icon, size: 21, color: danger ? tokens.danger : tokens.hero),
+      ),
+      title: Text(title,
+          style: Theme.of(context)
+              .textTheme
+              .titleSmall
+              ?.copyWith(color: foreground, fontWeight: FontWeight.w700)),
+      subtitle: Text(subtitle,
+          style: Theme.of(context)
+              .textTheme
+              .bodySmall
+              ?.copyWith(color: tokens.muted)),
+      trailing: danger ? null : Icon(Icons.chevron_right, color: tokens.muted),
+      onTap: onTap,
+    );
+  }
 }
