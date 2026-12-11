@@ -902,6 +902,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
                           platform:
                               nativePlatformName(Theme.of(context).platform),
                           deletionClient: _deletionClientFor(),
+                          onLogout: _logout,
                         )
                       : AuthStatePanel(
                           state: state,
@@ -915,16 +916,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
                         ),
                 ),
                 floatingActionButton: state == AuthViewState.authenticated
-                    ? FloatingActionButton(
-                        onPressed: canStartLogout(
-                          state,
-                          basicLoadInProgress: _basicLoadInProgress,
-                        )
-                            ? _logout
-                            : null,
-                        tooltip: '登出',
-                        child: const Icon(Icons.logout),
-                      )
+                    ? null
                     : LoginActionButton(
                         state: state,
                         onLogin: _login == null ? null : _signIn,
@@ -1216,6 +1208,7 @@ class BasicGamesView extends StatefulWidget {
     this.diagnosticEnabled = true,
     this.deletionClient,
     this.memberActionClock,
+    this.onLogout,
   });
   final BasicApi api;
   final Person person;
@@ -1234,6 +1227,7 @@ class BasicGamesView extends StatefulWidget {
   final String? platform;
   final AccountDeletionPort? deletionClient;
   final DateTime Function()? memberActionClock;
+  final Future<void> Function()? onLogout;
 
   /// Test injection can disable the diagnostic, but cannot enable it in a
   /// release build because rendering is always additionally gated by
@@ -1388,6 +1382,17 @@ class _BasicGamesViewState extends State<BasicGamesView> {
           ),
         ),
       ),
+      if (widget.online && widget.onLogout != null)
+        AppSurfaceCard(
+          child: ListTile(
+            key: const ValueKey('logout-entry'),
+            leading: Icon(Icons.logout, color: context.appTokens.danger),
+            title:
+                Text('登出', style: TextStyle(color: context.appTokens.danger)),
+            subtitle: const Text('登出這台裝置，不會刪除帳號或伺服器資料'),
+            onTap: widget.onLogout,
+          ),
+        ),
       if (DebugPrincipalProjection.shouldRender(
         debugBuild: kDebugMode,
         diagnosticEnabled: widget.diagnosticEnabled,
@@ -1470,7 +1475,6 @@ class _BasicGamesViewState extends State<BasicGamesView> {
               ),
             ),
           const AppPageTitle(
-            eyebrow: 'TEAM PORTAL',
             title: '球隊首頁',
             subtitle: '查看近期賽事和待回覆的出席邀請。',
           ),
@@ -1672,7 +1676,6 @@ class _BasicGamesViewState extends State<BasicGamesView> {
                         padding: const EdgeInsets.all(AppSpacing.regular),
                         children: [
                           AppPageTitle(
-                            eyebrow: 'MY ACCOUNT',
                             title: '我的',
                             subtitle: '${widget.person.displayName}・帳號與設定',
                           ),
@@ -2047,7 +2050,6 @@ class _EventListPageState extends State<EventListPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                 child: AppPageTitle(
-                  eyebrow: 'TEAM EVENTS',
                   title: '球隊活動',
                   subtitle: _events == null
                       ? '查看行程並回覆出席。'
@@ -2399,8 +2401,7 @@ class _EventDetailPageState extends State<EventDetailPage> {
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            AppPageTitle(
-                                eyebrow: 'TEAM EVENT', title: event.title),
+                            AppPageTitle(title: event.title),
                             const SizedBox(height: AppSpacing.regular),
                             Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -2439,8 +2440,7 @@ class _EventDetailPageState extends State<EventDetailPage> {
                           child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const AppPageTitle(
-                                    eyebrow: 'MY RESPONSE', title: '整體活動出席'),
+                                const AppPageTitle(title: '整體活動出席'),
                                 const SizedBox(height: AppSpacing.compact),
                                 _EventReplyBadge(
                                     reply: event.attendance!.ownReply),
@@ -2852,7 +2852,6 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
         children: [
           if (_combined)
             const AppPageTitle(
-              eyebrow: 'TEAM CALENDAR',
               title: '行事曆',
               subtitle: '選擇日期，查看當天的比賽和活動。',
             ),
@@ -2864,7 +2863,6 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
             ),
           if (!_combined)
             const AppPageTitle(
-              eyebrow: 'SCHEDULE',
               title: '球隊賽程',
               subtitle: '查看賽事，安排下一次上場。',
             ),
@@ -4576,10 +4574,7 @@ class _AccountDataStatusPageState extends State<AccountDataStatusPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const AppPageTitle(
-              eyebrow: 'MY ACCOUNT',
-              title: '帳號與資料狀態',
-              subtitle: '查看目前帳號、使用身分與資料同步情況。'),
+          const AppPageTitle(title: '帳號與資料狀態', subtitle: '查看目前帳號、使用身分與資料同步情況。'),
           const SizedBox(height: 16),
           AppSurfaceCard(
               child: ListTile(
@@ -5139,7 +5134,6 @@ class _GameDetailPageState extends State<GameDetailPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               AppPageTitle(
-                eyebrow: 'GAME DAY',
                 title: '${game!.homeTeam ?? '主隊'} vs ${game!.awayTeam ?? '客隊'}',
               ),
               const SizedBox(height: AppSpacing.regular),
@@ -5212,7 +5206,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const AppPageTitle(eyebrow: 'MY RESPONSE', title: '我的出席回覆'),
+              const AppPageTitle(title: '我的出席回覆'),
               const SizedBox(height: AppSpacing.compact),
               Wrap(
                 spacing: AppSpacing.compact,

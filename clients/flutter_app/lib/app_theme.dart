@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
-const appBrandNavy = Color(0xff29415d);
-const appBrandGold = Color(0xffc39a55);
+const appBrandNavy = Color(0xff14243b);
+const appBrandGold = Color(0xffe9c46a);
+const appStitchRed = Color(0xffd64133);
+
+/// Condensed numerals for dates, times and counts (bundled, SIL OFL 1.1).
+const appNumericFontFamily = 'BarlowCondensed';
 
 abstract final class AppSpacing {
   static const double compact = 8;
@@ -24,6 +28,10 @@ class AppVisualTokens extends ThemeExtension<AppVisualTokens> {
     required this.warningSoft,
     required this.danger,
     required this.dangerSoft,
+    required this.hero,
+    required this.heroMuted,
+    required this.heroBorder,
+    required this.highlight,
   });
 
   final Color canvas;
@@ -39,34 +47,48 @@ class AppVisualTokens extends ThemeExtension<AppVisualTokens> {
   final Color danger;
   final Color dangerSoft;
 
+  /// Deep navy block used for the next game day and detail headers.
+  final Color hero;
+  final Color heroMuted;
+  final Color heroBorder;
+  final Color highlight;
+
   static const light = AppVisualTokens(
-    canvas: Color(0xfff5f6f8),
+    canvas: Color(0xfff4f2ed),
     surface: Color(0xffffffff),
-    text: Color(0xff18212b),
-    muted: Color(0xff66717e),
-    border: Color(0xffd9dee5),
-    accent: appBrandGold,
-    success: Color(0xff26734d),
-    successSoft: Color(0xffe4f2ea),
-    warning: Color(0xff8a641f),
-    warningSoft: Color(0xfff8efd9),
-    danger: Color(0xffa63d3d),
-    dangerSoft: Color(0xfff8e7e7),
+    text: Color(0xff101828),
+    muted: Color(0xff5b6472),
+    border: Color(0xffe4e0d8),
+    accent: appStitchRed,
+    success: Color(0xff17653f),
+    successSoft: Color(0xffe1f1e8),
+    warning: Color(0xff8a5a12),
+    warningSoft: Color(0xfffbf0d9),
+    danger: Color(0xffa32c21),
+    dangerSoft: Color(0xfffbe7e4),
+    hero: appBrandNavy,
+    heroMuted: Color(0xff9fb0c6),
+    heroBorder: Color(0xff3a5170),
+    highlight: appBrandGold,
   );
 
   static const dark = AppVisualTokens(
-    canvas: Color(0xff0f1720),
-    surface: Color(0xff172330),
-    text: Color(0xfff3f5f7),
-    muted: Color(0xffb4bec8),
-    border: Color(0xff41505f),
-    accent: Color(0xffdfbc7d),
-    success: Color(0xff78d6a5),
+    canvas: Color(0xff0d1420),
+    surface: Color(0xff172131),
+    text: Color(0xfff1f3f6),
+    muted: Color(0xffaab4c2),
+    border: Color(0xff2e3b4e),
+    accent: Color(0xffff7a6b),
+    success: Color(0xff7fd6a6),
     successSoft: Color(0xff183c2c),
     warning: Color(0xffffd27d),
     warningSoft: Color(0xff493817),
     danger: Color(0xffffa5a5),
     dangerSoft: Color(0xff4e2628),
+    hero: Color(0xff1b2d47),
+    heroMuted: Color(0xff9fb0c6),
+    heroBorder: Color(0xff3a5170),
+    highlight: appBrandGold,
   );
 
   @override
@@ -83,6 +105,10 @@ class AppVisualTokens extends ThemeExtension<AppVisualTokens> {
     Color? warningSoft,
     Color? danger,
     Color? dangerSoft,
+    Color? hero,
+    Color? heroMuted,
+    Color? heroBorder,
+    Color? highlight,
   }) =>
       AppVisualTokens(
         canvas: canvas ?? this.canvas,
@@ -97,6 +123,10 @@ class AppVisualTokens extends ThemeExtension<AppVisualTokens> {
         warningSoft: warningSoft ?? this.warningSoft,
         danger: danger ?? this.danger,
         dangerSoft: dangerSoft ?? this.dangerSoft,
+        hero: hero ?? this.hero,
+        heroMuted: heroMuted ?? this.heroMuted,
+        heroBorder: heroBorder ?? this.heroBorder,
+        highlight: highlight ?? this.highlight,
       );
 
   @override
@@ -116,8 +146,28 @@ class AppVisualTokens extends ThemeExtension<AppVisualTokens> {
               warningSoft: Color.lerp(warningSoft, other.warningSoft, t)!,
               danger: Color.lerp(danger, other.danger, t)!,
               dangerSoft: Color.lerp(dangerSoft, other.dangerSoft, t)!,
+              hero: Color.lerp(hero, other.hero, t)!,
+              heroMuted: Color.lerp(heroMuted, other.heroMuted, t)!,
+              heroBorder: Color.lerp(heroBorder, other.heroBorder, t)!,
+              highlight: Color.lerp(highlight, other.highlight, t)!,
             );
 }
+
+/// Condensed numeral style for dates, times and counts.
+TextStyle appNumericStyle({
+  required double size,
+  FontWeight weight = FontWeight.w500,
+  Color? color,
+  double height = 1,
+}) =>
+    TextStyle(
+      fontFamily: appNumericFontFamily,
+      fontSize: size,
+      fontWeight: weight,
+      color: color,
+      height: height,
+      letterSpacing: 0.3,
+    );
 
 extension AppThemeContext on BuildContext {
   AppVisualTokens get appTokens =>
@@ -135,7 +185,7 @@ ThemeData appTheme(Brightness brightness) {
     seedColor: appBrandNavy,
     brightness: brightness,
     primary:
-        brightness == Brightness.light ? appBrandNavy : const Color(0xffadc8e4),
+        brightness == Brightness.light ? appBrandNavy : const Color(0xffb7c9e2),
     secondary: tokens.accent,
     surface: tokens.surface,
     error: tokens.danger,
@@ -145,7 +195,7 @@ ThemeData appTheme(Brightness brightness) {
         displayColor: tokens.text,
       );
   const controlShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.all(Radius.circular(12)),
+    borderRadius: BorderRadius.all(Radius.circular(14)),
   );
   return ThemeData(
     useMaterial3: true,
@@ -155,14 +205,14 @@ ThemeData appTheme(Brightness brightness) {
     scaffoldBackgroundColor: tokens.canvas,
     textTheme: textTheme.copyWith(
       headlineLarge: textTheme.headlineLarge?.copyWith(
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.8,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.5,
       ),
       headlineSmall:
-          textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
-      titleLarge: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-      titleMedium: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-      labelLarge: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w800),
+          textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+      titleLarge: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+      titleMedium: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+      labelLarge: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
       bodySmall: textTheme.bodySmall?.copyWith(color: tokens.muted),
     ),
     appBarTheme: AppBarTheme(
@@ -171,9 +221,10 @@ ThemeData appTheme(Brightness brightness) {
       backgroundColor: tokens.canvas,
       foregroundColor: tokens.text,
       surfaceTintColor: Colors.transparent,
-      titleTextStyle: textTheme.titleLarge?.copyWith(
+      scrolledUnderElevation: 0,
+      titleTextStyle: textTheme.titleMedium?.copyWith(
         color: tokens.text,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
       ),
     ),
     cardTheme: CardThemeData(
@@ -183,8 +234,7 @@ ThemeData appTheme(Brightness brightness) {
       surfaceTintColor: Colors.transparent,
       shadowColor: appBrandNavy.withValues(alpha: 0.12),
       shape: RoundedRectangleBorder(
-        side: BorderSide(color: tokens.border),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
       ),
     ),
     dividerColor: tokens.border,
@@ -195,7 +245,7 @@ ThemeData appTheme(Brightness brightness) {
         horizontal: AppSpacing.regular,
         vertical: AppSpacing.compact,
       ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -207,7 +257,7 @@ ThemeData appTheme(Brightness brightness) {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: tokens.accent, width: 3),
+        borderSide: BorderSide(color: scheme.primary, width: 2),
       ),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
@@ -220,8 +270,9 @@ ThemeData appTheme(Brightness brightness) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(44, 44),
+        minimumSize: const Size(48, 48),
         shape: controlShape,
+        textStyle: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -261,12 +312,32 @@ ThemeData appTheme(Brightness brightness) {
     navigationBarTheme: NavigationBarThemeData(
       height: 72,
       backgroundColor: tokens.surface,
-      indicatorColor: scheme.primaryContainer,
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: scheme.primary.withValues(alpha: 0.10),
       labelTextStyle: WidgetStatePropertyAll(
-        textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700),
+        textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
       ),
     ),
-    focusColor: tokens.accent.withValues(alpha: 0.24),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: tokens.surface,
+      surfaceTintColor: Colors.transparent,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: tokens.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: tokens.hero,
+      contentTextStyle: textTheme.bodyMedium?.copyWith(color: Colors.white),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ),
+    focusColor: scheme.primary.withValues(alpha: 0.24),
   );
 }
 
@@ -275,12 +346,10 @@ enum AppStatusTone { neutral, success, warning, danger }
 class AppPageTitle extends StatelessWidget {
   const AppPageTitle({
     super.key,
-    required this.eyebrow,
     required this.title,
     this.subtitle,
   });
 
-  final String eyebrow;
   final String title;
   final String? subtitle;
 
@@ -290,17 +359,9 @@ class AppPageTitle extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              eyebrow.toUpperCase(),
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: context.appTokens.accent,
-                    letterSpacing: 1.2,
-                  ),
-            ),
-            const SizedBox(height: AppSpacing.compact),
-            Text(title, style: Theme.of(context).textTheme.headlineSmall),
+            Text(title, style: Theme.of(context).textTheme.titleLarge),
             if (subtitle != null) ...[
-              const SizedBox(height: AppSpacing.compact),
+              const SizedBox(height: 4),
               Text(
                 subtitle!,
                 style: Theme.of(context)
@@ -381,7 +442,7 @@ class AppStatusBadge extends StatelessWidget {
       label: label,
       child: ExcludeSemantics(
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
             color: background,
             borderRadius: BorderRadius.circular(999),
@@ -400,7 +461,7 @@ class AppStatusBadge extends StatelessWidget {
                           ? Theme.of(context).textTheme.titleMedium
                           : Theme.of(context).textTheme.labelMedium)
                       ?.copyWith(
-                          color: foreground, fontWeight: FontWeight.w800),
+                          color: foreground, fontWeight: FontWeight.w700),
                 ),
               ),
             ],
@@ -457,7 +518,7 @@ class AppNoticePanel extends StatelessWidget {
                   children: [
                     Text(title,
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            color: foreground, fontWeight: FontWeight.w800)),
+                            color: foreground, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 4),
                     Text(message,
                         style: Theme.of(context)

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'anonymous_crash.dart';
@@ -9,7 +10,15 @@ import 'foundation.dart';
 import 'integration.dart';
 import 'production_demo.dart';
 
+void registerBundledFontLicenses() {
+  LicenseRegistry.addLicense(() async* {
+    final text = await rootBundle.loadString('assets/fonts/OFL.txt');
+    yield LicenseEntryWithLineBreaks(const ['Barlow Condensed'], text);
+  });
+}
+
 Future<void> main() async {
+  registerBundledFontLicenses();
   const flavor = String.fromEnvironment('APP_FLAVOR');
   const mode = String.fromEnvironment('CLIENT_MODE');
   if (flavor == 'development' && mode == 'fake') {

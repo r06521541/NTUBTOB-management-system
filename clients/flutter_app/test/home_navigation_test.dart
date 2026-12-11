@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ntubtob_portal/app_theme.dart';
 import 'package:ntubtob_portal/basic_app.dart';
 import 'package:ntubtob_portal/foundation.dart';
 import 'package:ntubtob_portal/production_demo.dart';
@@ -181,11 +182,11 @@ void main() {
       (tester) async {
     await pumpHome(tester);
     expect(find.byType(NavigationDestination), findsNWidgets(4));
-    expect(find.text('TEAM PORTAL'), findsOneWidget);
+    expect(find.widgetWithText(AppPageTitle, '球隊首頁'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('home-tab-schedule')));
     await tester.pumpAndSettle();
     expect(find.byType(ScheduleDiscoveryPage), findsOneWidget);
-    expect(find.text('TEAM CALENDAR'), findsOneWidget);
+    expect(find.widgetWithText(AppPageTitle, '行事曆'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('schedule-next-period')));
     await tester.pumpAndSettle();
     final month = tester
@@ -198,10 +199,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('home-tab-notifications')));
     await tester.pumpAndSettle();
     expect(find.textContaining('通知中心'), findsOneWidget);
-    expect(find.text('TEAM NOTIFICATIONS'), findsOneWidget);
+    expect(find.widgetWithText(AppPageTitle, '通知中心'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('home-tab-account')));
     await tester.pumpAndSettle();
-    expect(find.text('MY ACCOUNT'), findsOneWidget);
+    expect(find.widgetWithText(AppPageTitle, '我的'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('home-tab-schedule')));
     await tester.pumpAndSettle();
     expect(find.text(month), findsOneWidget);

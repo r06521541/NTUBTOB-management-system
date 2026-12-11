@@ -53,7 +53,6 @@ class SupportAppInfoPage extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           children: [
             const AppPageTitle(
-              eyebrow: 'SUPPORT',
               title: '需要協助嗎？',
               subtitle: '了解資料來源、通知限制與目前安裝版本。',
             ),

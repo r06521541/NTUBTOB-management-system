@@ -400,7 +400,6 @@ class NotificationCenter extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                 child: AppPageTitle(
-                  eyebrow: 'TEAM NOTIFICATIONS',
                   title: '通知中心',
                   subtitle: '未讀 ${controller.unreadCount} 則・查看球隊消息與賽事提醒',
                 ),
@@ -605,7 +604,6 @@ class NotificationDetailPage extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         children: [
           AppPageTitle(
-              eyebrow: 'NOTIFICATION',
               title: notification.title,
               subtitle: _notificationDate(context, notification.createdAt)),
           const SizedBox(height: 16),
