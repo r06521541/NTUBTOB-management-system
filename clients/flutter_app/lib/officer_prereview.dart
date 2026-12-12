@@ -217,11 +217,28 @@ class LineupDraft {
   List<ReportParticipantUiModel> get fineEligiblePlayers =>
       _pool.where((player) => player.fineEligible).toList(growable: false);
 
+  /// An unpositioned player may bat only while there is no DH and the
+  /// pitcher has no batting slot; batting them makes them the DH.
+  bool get canBatAsDesignatedHitter {
+    if (fieldAssignments.containsKey(LineupFieldPosition.designatedHitter)) {
+      return false;
+    }
+    final pitcher = fieldAssignments[LineupFieldPosition.pitcher];
+    return pitcher == null ||
+        !battingOrder.values.any((player) => player.id == pitcher.id);
+  }
+
+  bool wouldBatAsDesignatedHitter(ReportParticipantUiModel player) =>
+      canBatAsDesignatedHitter &&
+      player.fineEligible &&
+      !fieldAssignments.values.any((assigned) => assigned.id == player.id);
+
   List<ReportParticipantUiModel> get battingCandidates {
     final assigned = fieldAssignments.values.toSet();
     final pitcher = nonBattingPitcher;
     return fineEligiblePlayers
-        .where(assigned.contains)
+        .where((player) =>
+            assigned.contains(player) || wouldBatAsDesignatedHitter(player))
         .where((player) => player.id != pitcher?.id)
         .toList(growable: false);
   }
@@ -242,6 +259,10 @@ class LineupDraft {
       return;
     }
     if (!battingCandidates.contains(player)) return;
+    if (wouldBatAsDesignatedHitter(player)) {
+      fieldAssignments[LineupFieldPosition.designatedHitter] = player;
+      _enforceDhPitcherRule();
+    }
     battingOrder.removeWhere((_, assigned) => assigned.id == player.id);
     battingOrder[slot] = player;
   }
@@ -3186,14 +3207,23 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
         annotation: (player) => _battingSlotFor(player) == null
             ? null
             : '第 ${_battingSlotFor(player)} 棒',
+        hint: (player) =>
+            _draft.wouldBatAsDesignatedHitter(player) ? '排為 DH' : null,
+        note: _draft.canBatAsDesignatedHitter
+            ? '還沒有守位的球員排進棒次後會成為 DH，投手不列入打序。'
+            : null,
         emptyLabel: '目前沒有已安排守位且符合細排資格的球員。',
       ),
     );
     if (!mounted || selected == null) return;
+    final becomesDh = selected is ReportParticipantUiModel &&
+        _draft.wouldBatAsDesignatedHitter(selected);
     _change(
         () => _draft.assignBattingSlot(slot,
             selected == false ? null : selected as ReportParticipantUiModel),
-        '已更新第 $slot 棒；球員原棒次與摘要已同步。');
+        becomesDh
+            ? '已排入第 $slot 棒並安排為 DH；投手不列入打序。'
+            : '已更新第 $slot 棒；球員原棒次與摘要已同步。');
   }
 
   LineupFieldPosition? _positionFor(ReportParticipantUiModel player) {
@@ -3509,16 +3539,20 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
           ),
       ];
 
+  List<ReportParticipantUiModel> get _unbattedPositioned => _draft
+      .battingCandidates
+      .where((player) =>
+          _positionFor(player) != null &&
+          !_draft.battingOrder.values.contains(player))
+      .toList(growable: false);
+
   List<Widget> _benchPlayers() => [
-        if (_draft.reserves.isEmpty &&
-            _draft.battingCandidates
-                .every((player) => _draft.battingOrder.values.contains(player)))
+        if (_draft.reserves.isEmpty && _unbattedPositioned.isEmpty)
           const Card(
             key: ValueKey('lineup-bench-empty'),
             child: ListTile(title: Text('目前沒有候補或未安排球員')),
           ),
-        for (final player in _draft.battingCandidates
-            .where((player) => !_draft.battingOrder.values.contains(player)))
+        for (final player in _unbattedPositioned)
           ListTile(
             key: ValueKey('lineup-unbatted-${player.id}'),
             dense: true,
@@ -3602,12 +3636,16 @@ class _LineupPlayerPicker extends StatelessWidget {
       required this.clearLabel,
       required this.rowKey,
       required this.annotation,
-      required this.emptyLabel});
+      required this.emptyLabel,
+      this.hint,
+      this.note});
   final String title, clearLabel, emptyLabel;
+  final String? note;
   final List<ReportParticipantUiModel> players;
   final Key clearKey;
   final Key Function(ReportParticipantUiModel) rowKey;
   final String? Function(ReportParticipantUiModel) annotation;
+  final String? Function(ReportParticipantUiModel)? hint;
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -3637,6 +3675,15 @@ class _LineupPlayerPicker extends StatelessWidget {
               leading: const Icon(Icons.clear),
               title: Text(clearLabel),
               onTap: () => Navigator.pop(context, false)),
+          if (note != null && players.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: Text(note!,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: context.appTokens.muted)),
+            ),
           if (players.isEmpty)
             Padding(padding: const EdgeInsets.all(20), child: Text(emptyLabel)),
           for (final (title, assigned) in [('未排', false), ('已排', true)])
@@ -3662,7 +3709,11 @@ class _LineupPlayerPicker extends StatelessWidget {
                               key: rowKey(player),
                               label: Text(assigned
                                   ? '${player.displayName}・${annotation(player)}'
-                                  : player.displayName),
+                                  : switch (hint?.call(player)) {
+                                      final text? =>
+                                        '${player.displayName}（$text）',
+                                      null => player.displayName,
+                                    }),
                               onPressed: () => Navigator.pop(context, player),
                             ),
                       ],
