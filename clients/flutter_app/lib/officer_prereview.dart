@@ -2739,12 +2739,10 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              const Text('本次規劃草稿・關閉後不保留，不會正式提交或分享。'),
-              if (widget.offline) const Text('離線唯讀來源可能過期；這份草稿仍只留在本次開啟期間。'),
-              const SizedBox(height: 12),
               _decisionSummary(),
-              const SizedBox(height: 12),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
+              _draftNote(),
+              const SizedBox(height: 20),
               if (_planningMode == LineupPlanningMode.coarse) ..._coarsePanel(),
               if (_planningMode == LineupPlanningMode.fine) ...[
                 _finePanel(),
@@ -2757,44 +2755,126 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
         ),
       );
 
-  List<Widget> _coarsePanel() => [
-        Text('粗略分組', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        const Text('每人安排一個守位分組；教練也可以上場打球。'),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final role in CoarseLineupRole.values)
-            AppStatusBadge(
-                label:
-                    '${_coarseRoleLabel(role)} ${_draft.coarseRoles.values.where((value) => value == role).length} 人'),
-          AppStatusBadge(
-              label:
-                  '未分組 ${_draft.coarsePool.where((player) => !_draft.coarseRoles.containsKey(player.id) && !_draft.coarseCoaches.contains(player.id)).length} 人',
-              tone: AppStatusTone.warning),
+  Widget _sectionTitle(String title, String subtitle) {
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title,
+            style:
+                textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 2),
+        Text(subtitle,
+            style:
+                textTheme.bodySmall?.copyWith(color: context.appTokens.muted)),
+      ]),
+    );
+  }
+
+  Widget _draftNote() {
+    final tokens = context.appTokens;
+    final style =
+        Theme.of(context).textTheme.bodySmall?.copyWith(color: tokens.muted);
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Icon(Icons.edit_note, size: 18, color: tokens.muted),
+      const SizedBox(width: 6),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('本次規劃草稿・關閉後不保留，不會正式提交或分享。', style: style),
+          if (widget.offline) Text('離線唯讀來源可能過期；這份草稿仍只留在本次開啟期間。', style: style),
         ]),
-        const SizedBox(height: 12),
-        _coachPanel(coarse: true),
-        for (final player in _draft.coarsePool)
-          Card(
-            key: ValueKey('lineup-coarse-${player.id}'),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      ),
+    ]);
+  }
+
+  Widget _countTile(String label, int value, {bool warn = false}) {
+    final tokens = context.appTokens;
+    return Semantics(
+      label: '$label $value 人',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: warn && value > 0 ? tokens.warningSoft : tokens.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: tokens.border),
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('$value',
+              style: appNumericStyle(
+                  size: 22,
+                  color: warn && value > 0
+                      ? tokens.warning
+                      : Theme.of(context).colorScheme.primary)),
+          const SizedBox(height: 2),
+          Text(label,
+              style: Theme.of(context)
+                  .textTheme
+                  .labelSmall
+                  ?.copyWith(color: tokens.muted)),
+        ]),
+      ),
+    );
+  }
+
+  List<Widget> _coarsePanel() {
+    final tokens = context.appTokens;
+    final unassigned = _draft.coarsePool
+        .where((player) =>
+            !_draft.coarseRoles.containsKey(player.id) &&
+            !_draft.coarseCoaches.contains(player.id))
+        .length;
+    return [
+      _sectionTitle('粗略分組', '每人安排一個守位分組；教練也可以上場打球。'),
+      Row(children: [
+        for (final role in CoarseLineupRole.values) ...[
+          Expanded(
+            child: _countTile(
+                _coarseRoleLabel(role),
+                _draft.coarseRoles.values
+                    .where((value) => value == role)
+                    .length),
+          ),
+          const SizedBox(width: 6),
+        ],
+        Expanded(child: _countTile('未分組', unassigned, warn: true)),
+      ]),
+      _coachPanel(coarse: true),
+      Container(
+        decoration: BoxDecoration(
+          color: tokens.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: tokens.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: [
+          for (final (index, player) in _draft.coarsePool.indexed) ...[
+            if (index > 0) Divider(height: 1, color: tokens.border),
+            Padding(
+              key: ValueKey('lineup-coarse-${player.id}'),
+              padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
               child: Row(
                 children: [
+                  _InitialAvatar(name: player.displayName, size: 32),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       '${player.displayName}${player.replyAnnotation.isEmpty ? '' : attendanceReplyEmoji(player.reply)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall,
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   Flexible(
                     flex: 3,
                     child: Wrap(
                       alignment: WrapAlignment.end,
                       spacing: 4,
+                      runSpacing: 4,
                       children: [
                         FilterChip(
                           key: ValueKey('lineup-coarse-coach-${player.id}'),
@@ -2813,18 +2893,22 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
                           }, '已更新粗排教練。'),
                         ),
                         for (final role in CoarseLineupRole.values)
-                          ChoiceChip(
-                            key: ValueKey(
-                                'lineup-coarse-${player.id}-${role.name}'),
-                            label: Text(_coarseRoleLabel(role).substring(0, 1)),
-                            visualDensity: VisualDensity.compact,
-                            labelPadding:
-                                const EdgeInsets.symmetric(horizontal: 2),
-                            showCheckmark: false,
-                            selected: _draft.coarseRoles[player.id] == role,
-                            onSelected: (_) => _change(
-                                () => _draft.assignCoarseRole(player, role),
-                                '已更新粗排分組。'),
+                          Tooltip(
+                            message: _coarseRoleLabel(role),
+                            child: ChoiceChip(
+                              key: ValueKey(
+                                  'lineup-coarse-${player.id}-${role.name}'),
+                              label:
+                                  Text(_coarseRoleLabel(role).substring(0, 1)),
+                              visualDensity: VisualDensity.compact,
+                              labelPadding:
+                                  const EdgeInsets.symmetric(horizontal: 2),
+                              showCheckmark: false,
+                              selected: _draft.coarseRoles[player.id] == role,
+                              onSelected: (_) => _change(
+                                  () => _draft.assignCoarseRole(player, role),
+                                  '已更新粗排分組。'),
+                            ),
                           ),
                       ],
                     ),
@@ -2832,16 +2916,28 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
                 ],
               ),
             ),
-          ),
-      ];
+          ],
+        ]),
+      ),
+    ];
+  }
 
   Widget _coachPanel({required bool coarse}) {
     final coaches = coarse ? _draft.coarseCoaches : _draft.fineCoaches;
     if (coarse) {
+      final tokens = context.appTokens;
       return Padding(
         key: const ValueKey('lineup-coarse-coaches'),
         padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Text('已選 ${coaches.length} 位教練・可在下方隊員卡切換'),
+        child: Row(children: [
+          Icon(Icons.sports, size: 16, color: tokens.muted),
+          const SizedBox(width: 6),
+          Text('已選 ${coaches.length} 位教練・可在下方隊員卡切換',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: tokens.muted)),
+        ]),
       );
     }
     return Card(
@@ -2876,8 +2972,7 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
   Widget _finePanel() => LayoutBuilder(builder: (context, constraints) {
         final batting =
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('打序與候補', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 12),
+          _sectionTitle('打序與候補', '點棒次更換球員，拖曳右側把手調整順序。'),
           SegmentedButton<LineupLabMode>(
             key: const ValueKey('lineup-mode-switch'),
             segments: [
@@ -2894,7 +2989,6 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
           ),
           const SizedBox(height: 12),
           if (_mode == LineupLabMode.batting) ...[
-            const Text('拖曳右側把手調整棒次，也可點選更換。'),
             ReorderableListView(
                 buildDefaultDragHandles: false,
                 shrinkWrap: true,
@@ -2928,15 +3022,15 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
         key: const ValueKey('lineup-field'),
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('守備配置', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          const Text('點選守位安排、更換或清除。有 DH 時，投手不列入九棒。'),
-          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+            child: _sectionTitle('守備配置', '點守位安排、更換或清除。有 DH 時，投手不列入九棒。'),
+          ),
           LayoutBuilder(builder: (context, constraints) {
             final width = constraints.maxWidth;
             final height = width < 450 ? 350.0 : 440.0;
             final cardWidth = (width * .30).clamp(70.0, 90.0);
-            const cardHeight = 76.0;
+            const cardHeight = 84.0;
             return SizedBox(
                 height: height,
                 child: ClipRRect(
@@ -2958,6 +3052,7 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
           if (_draft.nonBattingPitcher != null)
             ListTile(
               key: const ValueKey('lineup-non-batting-pitcher'),
+              leading: const Icon(Icons.sports_baseball_outlined),
               title: const Text('非打擊投手'),
               subtitle: Text(_annotatedName(_draft.nonBattingPitcher!)),
             ),
@@ -2966,62 +3061,80 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
 
   Widget _fieldJersey(LineupFieldPosition position) {
     final player = _draft.fieldAssignments[position];
-    final colors = Theme.of(context).colorScheme;
+    final label = _fieldLabel(position);
+    const labelShadow = [Shadow(color: Color(0x99000000), blurRadius: 3)];
     return Tooltip(
-      message: _fieldLabel(position),
+      message: label,
       child: TextButton(
         key: ValueKey('lineup-position-${position.label}'),
         style: TextButton.styleFrom(
-          foregroundColor: colors.onSecondaryContainer,
+          foregroundColor: Colors.white,
           padding: const EdgeInsets.symmetric(horizontal: 2),
         ),
         onPressed: () => _choosePosition(position),
-        child: CustomPaint(
-          painter: _FieldJerseyPainter(
-            player == null ? colors.outline : colors.secondary,
-            fill: player == null ? colors.surface : colors.secondaryContainer,
-          ),
-          child: SizedBox(
-            width: 86,
-            height: 74,
-            child: player == null
-                ? null
-                : Padding(
-                    padding: const EdgeInsets.fromLTRB(21, 15, 21, 4),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              player.displayName,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          CustomPaint(
+            painter: _FieldJerseyPainter(
+              player == null ? const Color(0xb3ffffff) : appBrandGold,
+              fill: player == null ? const Color(0x33ffffff) : appBrandNavy,
+            ),
+            child: SizedBox(
+              width: 86,
+              height: 66,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(21, 14, 21, 4),
+                child: player == null
+                    ? Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(label,
                               style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                  shadows: labelShadow)),
                         ),
-                        if (player.memberNumber case final number?)
+                      )
+                    : Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
                           Flexible(
-                            flex: 2,
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
-                                '$number',
+                                player.displayName,
                                 style: const TextStyle(
-                                  fontSize: 23,
-                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
                                 ),
                               ),
                             ),
                           ),
-                      ],
-                    ),
-                  ),
+                          if (player.memberNumber case final number?)
+                            Flexible(
+                              flex: 2,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('$number',
+                                    style: appNumericStyle(
+                                        size: 24, color: appBrandGold)),
+                              ),
+                            ),
+                        ],
+                      ),
+              ),
+            ),
           ),
-        ),
+          if (player != null)
+            Text(label,
+                style: const TextStyle(
+                    fontSize: 11,
+                    height: 1.3,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                    shadows: labelShadow)),
+        ]),
       ),
     );
   }
@@ -3033,13 +3146,16 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
       showDragHandle: true,
       builder: (_) => _LineupPlayerPicker(
         key: ValueKey('lineup-position-dialog-${position.label}'),
-        title: '安排 ${position.label}',
+        title: '安排${_fieldLabel(position)}',
         players: _draft.fineEligiblePlayers,
         clearKey: const ValueKey('lineup-position-clear'),
         clearLabel: '清除此守位',
         rowKey: (player) =>
             ValueKey('lineup-position-${position.label}-player-${player.id}'),
-        annotation: (player) => _positionFor(player)?.label,
+        annotation: (player) => switch (_positionFor(player)) {
+          final assigned? => _fieldLabel(assigned),
+          null => null,
+        },
         emptyLabel: '目前沒有可安排先發的球員。晚到與未定的球員會保留在預備名單。',
       ),
     );
@@ -3099,17 +3215,32 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
     final summary = copyMode == LineupPlanningMode.coarse
         ? _coarseSummary()
         : _fineSummary();
-    return Card(
+    final tokens = context.appTokens;
+    return AppSurfaceCard(
       key: const ValueKey('lineup-summary-preview'),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('摘要預覽', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 12),
-            SelectableText(summary, key: const ValueKey('lineup-summary-text')),
-            TextButton.icon(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionTitle('摘要預覽', '複製後可貼到群組，草稿本身不會送出。'),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: tokens.canvas,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: SelectableText(summary,
+                key: const ValueKey('lineup-summary-text'),
+                style: Theme.of(context)
+                    .textTheme
+                    .bodyMedium
+                    ?.copyWith(height: 1.6)),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
               key: const ValueKey('lineup-copy-summary'),
               onPressed: () async {
                 try {
@@ -3129,7 +3260,9 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
                   }
                 }
               },
-              icon: const Icon(Icons.copy_outlined),
+              icon: Icon(_copiedSummaries[copyMode] == summary
+                  ? Icons.check
+                  : Icons.copy_outlined),
               label: Text(_copyFailures.contains(copyMode)
                   ? '無法複製'
                   : _copiedSummaries[copyMode] == summary
@@ -3138,8 +3271,8 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
                           ? '複製粗排摘要'
                           : '複製細排摘要'),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -3232,32 +3365,69 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
 
   Widget _decisionSummary() {
     final ready = _draft.isReady;
-    return Card(
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final counts =
+        '先發 ${_draft.battingOrder.length}/9・缺 ${_draft.missingStarterCount} 人・'
+        '候補／未安排 ${_draft.fineUnassignedCount} 人・尚未回覆 ${_draft.unansweredCount} 人';
+    Widget stat(String label, String value, {bool alert = false}) => Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(value,
+                  style: appNumericStyle(
+                      size: 28, color: alert ? appBrandGold : Colors.white)),
+              const SizedBox(height: 2),
+              Text(label,
+                  style:
+                      textTheme.labelSmall?.copyWith(color: tokens.heroMuted)),
+            ],
+          ),
+        );
+    return Container(
       key: ValueKey(ready ? 'lineup-ready' : 'lineup-warning'),
-      color:
-          ready ? context.appTokens.successSoft : context.appTokens.warningSoft,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+      decoration: BoxDecoration(
+        color: tokens.hero,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(ready ? Icons.check_circle : Icons.pending_outlined,
+                size: 18, color: ready ? tokens.successSoft : appBrandGold),
+            const SizedBox(width: 6),
             Text(ready ? '名單已齊備' : '名單仍需確認',
-                style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Text(
-              '先發 ${_draft.battingOrder.length}/9・缺 ${_draft.missingStarterCount} 人・'
-              '候補／未安排 ${_draft.fineUnassignedCount} 人・尚未回覆 ${_draft.unansweredCount} 人',
-              key: const ValueKey('lineup-decision-counts'),
-            ),
-            Text(
-              ready
-                  ? '九位先發已排定，且目前沒有尚未回覆者。'
-                  : _draft.missingStarterCount > 0
-                      ? '先發尚缺 ${_draft.missingStarterCount} 人；此草稿不是正式提交。'
-                      : '先發已滿，但仍有人尚未回覆；請保留判斷空間。',
-            ),
-          ],
-        ),
+                style: textTheme.titleSmall?.copyWith(
+                    color: Colors.white, fontWeight: FontWeight.w700)),
+          ]),
+          const SizedBox(height: 12),
+          Semantics(
+            key: const ValueKey('lineup-decision-counts'),
+            label: counts,
+            excludeSemantics: true,
+            child: Row(children: [
+              stat('先發', '${_draft.battingOrder.length}/9'),
+              stat('缺', '${_draft.missingStarterCount}',
+                  alert: _draft.missingStarterCount > 0),
+              stat('候補／未安排', '${_draft.fineUnassignedCount}'),
+              stat('尚未回覆', '${_draft.unansweredCount}',
+                  alert: _draft.unansweredCount > 0),
+            ]),
+          ),
+          const SizedBox(height: 12),
+          Divider(height: 1, color: tokens.heroBorder),
+          const SizedBox(height: 10),
+          Text(
+            ready
+                ? '九位先發已排定，且目前沒有尚未回覆者。'
+                : _draft.missingStarterCount > 0
+                    ? '先發尚缺 ${_draft.missingStarterCount} 人；此草稿不是正式提交。'
+                    : '先發已滿，但仍有人尚未回覆；請保留判斷空間。',
+            style: textTheme.bodySmall?.copyWith(color: tokens.heroMuted),
+          ),
+        ],
       ),
     );
   }
@@ -3269,6 +3439,7 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
             label:
                 '第 ${index + 1} 棒${_draft.battingOrder[index + 1] == null ? '尚未安排' : ''}',
             child: Card(
+              margin: const EdgeInsets.only(bottom: 6),
               key: _draft.battingOrder[index + 1] == null
                   ? ValueKey('lineup-empty-slot-${index + 1}')
                   : ValueKey(
@@ -3281,13 +3452,22 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
                 minVerticalPadding: 4,
                 horizontalTitleGap: 8,
                 minLeadingWidth: 0,
-                leading: CircleAvatar(
-                  radius: 14,
+                leading: Container(
+                  width: 30,
+                  height: 30,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: _draft.battingOrder[index + 1] == null
+                        ? context.appTokens.canvas
+                        : appBrandNavy,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                   child: Text('${index + 1}',
-                      style: Theme.of(context)
-                          .textTheme
-                          .labelMedium
-                          ?.copyWith(fontWeight: FontWeight.bold)),
+                      style: appNumericStyle(
+                          size: 18,
+                          color: _draft.battingOrder[index + 1] == null
+                              ? context.appTokens.muted
+                              : appBrandGold)),
                 ),
                 title: switch (_draft.battingOrder[index + 1]) {
                   final player? => Row(children: [
@@ -3295,23 +3475,26 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
                         Text(
                           '#$number',
                           semanticsLabel: '背號 $number',
-                          style: Theme.of(context)
-                              .textTheme
-                              .labelLarge
-                              ?.copyWith(fontWeight: FontWeight.bold),
+                          style: appNumericStyle(
+                              size: 17,
+                              color: Theme.of(context).colorScheme.primary),
                         ),
                         const SizedBox(width: 6),
                       ],
                       Expanded(
                         child: Text(
-                          '${_positionFor(player)?.label ?? '—'}・${player.displayName}'
+                          '${switch (_positionFor(player)) {
+                            final position? => _fieldLabel(position),
+                            null => '—'
+                          }}・${player.displayName}'
                           '${player.replyAnnotation.isEmpty ? '' : '（${player.replyAnnotation}）'}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ]),
-                  null => const Text('未安排'),
+                  null => Text('未安排',
+                      style: TextStyle(color: context.appTokens.muted)),
                 },
                 trailing: ReorderableDragStartListener(
                     key: ValueKey('lineup-drag-${index + 1}'),
@@ -3340,14 +3523,17 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
             key: ValueKey('lineup-unbatted-${player.id}'),
             dense: true,
             visualDensity: VisualDensity.compact,
+            leading: Icon(Icons.pending_outlined,
+                size: 20, color: context.appTokens.warning),
             title: Text(
-                '${_positionFor(player)!.label}・${_annotatedName(player)}（未排棒次）'),
+                '${_fieldLabel(_positionFor(player)!)}・${_annotatedName(player)}（未排棒次）'),
           ),
         for (final player in _draft.reserves)
           ListTile(
             key: ValueKey('lineup-reserve-${player.id}'),
             dense: true,
             visualDensity: VisualDensity.compact,
+            leading: _InitialAvatar(name: player.displayName, size: 28),
             title: Text(_annotatedName(player)),
           ),
       ];
@@ -3434,7 +3620,10 @@ class _LineupPlayerPicker extends StatelessWidget {
             child: Row(children: [
               Expanded(
                   child: Text(title,
-                      style: Theme.of(context).textTheme.headlineSmall)),
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w700))),
               IconButton(
                   tooltip: '關閉',
                   onPressed: () => Navigator.pop(context),
@@ -3458,8 +3647,11 @@ class _LineupPlayerPicker extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: Theme.of(context).textTheme.titleSmall),
-                    const SizedBox(height: 4),
+                    Text(title,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                            color: context.appTokens.muted,
+                            fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 6),
                     Wrap(
                       spacing: 8,
                       runSpacing: 4,

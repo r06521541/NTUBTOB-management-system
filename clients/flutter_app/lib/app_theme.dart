@@ -298,11 +298,31 @@ ThemeData appTheme(Brightness brightness) {
         minimumSize: const WidgetStatePropertyAll(Size(44, 44)),
         shape: const WidgetStatePropertyAll(controlShape),
         side: WidgetStatePropertyAll(BorderSide(color: tokens.border)),
+        backgroundColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected)
+                ? tokens.hero
+                : tokens.surface),
+        foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled)
+                ? tokens.muted
+                : states.contains(WidgetState.selected)
+                    ? Colors.white
+                    : tokens.text),
+        iconColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected)
+                ? appBrandGold
+                : tokens.muted),
       ),
     ),
     chipTheme: ChipThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       side: BorderSide(color: tokens.border),
+      selectedColor: tokens.hero,
+      checkmarkColor: appBrandGold,
+      labelStyle: TextStyle(
+        color: WidgetStateColor.resolveWith((states) =>
+            states.contains(WidgetState.selected) ? Colors.white : tokens.text),
+      ),
     ),
     bannerTheme: MaterialBannerThemeData(
       backgroundColor: tokens.warningSoft,

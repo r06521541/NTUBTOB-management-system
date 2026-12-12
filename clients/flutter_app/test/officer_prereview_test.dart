@@ -491,7 +491,7 @@ void main() {
     expect(find.text('未排'), findsOneWidget);
     expect(find.text('已排'), findsOneWidget);
     expect(find.widgetWithText(ActionChip, 'Quality 1'), findsOneWidget);
-    expect(find.widgetWithText(ActionChip, 'Quality 0・P'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'Quality 0・投手'), findsOneWidget);
     final unassigned = tester
         .getTopLeft(
             find.byKey(const ValueKey('lineup-position-C-player-quality-1')))
@@ -565,7 +565,13 @@ void main() {
     );
 
     expect(find.byKey(const ValueKey('lineup-warning')), findsOneWidget);
-    expect(find.text('先發 0/9・缺 9 人・候補／未安排 8 人・尚未回覆 2 人'), findsOneWidget);
+    expect(
+        tester
+            .widget<Semantics>(
+                find.byKey(const ValueKey('lineup-decision-counts')))
+            .properties
+            .label,
+        '先發 0/9・缺 9 人・候補／未安排 8 人・尚未回覆 2 人');
     for (var slot = 1; slot <= 9; slot++) {
       expect(find.byKey(ValueKey('lineup-slot-$slot')), findsOneWidget);
     }
