@@ -1632,7 +1632,7 @@ void main() {
     expect(find.text('已回覆'), findsOneWidget);
     expect(find.text('追蹤待回覆'), findsOneWidget);
     expect(find.text('本場未回覆 1 人・符合篩選 1 人'), findsOneWidget);
-    expect(find.text('回覆 88%'), findsOneWidget);
+    expect(find.text('88%'), findsOneWidget);
     expect(find.text('觀察近 8 / 12 場・最低回覆率 60%'), findsOneWidget);
     expect(find.textContaining('更新時間：'), findsOneWidget);
     expect(find.byKey(const ValueKey('debug-officer-report-projection')),
@@ -1896,7 +1896,7 @@ void main() {
     expect(
         tester
             .getSize(find
-                .descendant(of: bar, matching: find.byType(DecoratedBox))
+                .descendant(of: bar, matching: find.byType(ColoredBox))
                 .first)
             .height,
         8);

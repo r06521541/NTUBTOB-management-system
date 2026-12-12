@@ -1298,6 +1298,18 @@ class _BasicGamesViewState extends State<BasicGamesView> {
   final _scrollController = ScrollController();
   late final _memberActionKey = GlobalKey<_MemberActionHomeState>();
   _HomeTab _selectedTab = _HomeTab.home;
+
+  void _selectTab(_HomeTab tab) {
+    final firstVisit = !_visitedTabs.contains(tab);
+    setState(() {
+      _selectedTab = tab;
+      _visitedTabs.add(tab);
+    });
+    if (tab == _HomeTab.notifications && firstVisit) {
+      widget.notificationController!.load(online: widget.online);
+    }
+  }
+
   final Set<_HomeTab> _visitedTabs = {_HomeTab.home};
   bool _refreshInProgress = false;
   String? _refreshResult;
@@ -1510,27 +1522,26 @@ class _BasicGamesViewState extends State<BasicGamesView> {
             ],
           ),
           const SizedBox(height: AppSpacing.regular),
-          if (widget.person.canReadAttendanceReport)
-            AppSurfaceCard(
-              child: ListTile(
-                key: const ValueKey('management-report-entry'),
-                leading: const Icon(Icons.assessment_outlined),
-                title: const Text('出席報表與守位試排'),
-                subtitle: const Text('幹部隊務・追蹤待回覆與安排先發'),
-                trailing: AppStatusBadge(label: '${orderedGames.length} 場'),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => CanonicalManagementReportsPage(
-                      api: widget.api,
-                      person: widget.person,
-                      games: widget.games,
-                      online: widget.online,
-                      cache: widget.reportCache,
+          if (widget.person.canReadAttendanceReport) ...[
+            _OfficerReportEntry(
+              key: const ValueKey('management-report-entry'),
+              gameCount: orderedGames.length,
+              onTap: () => _gameReportOpener != null
+                  ? _selectTab(_HomeTab.reports)
+                  : Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => CanonicalManagementReportsPage(
+                          api: widget.api,
+                          person: widget.person,
+                          games: widget.games,
+                          online: widget.online,
+                          cache: widget.reportCache,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ),
             ),
+            const SizedBox(height: AppSpacing.compact),
+          ],
           MemberActionHome(
             key: _memberActionKey,
             api: widget.api,
@@ -1689,14 +1700,14 @@ class _BasicGamesViewState extends State<BasicGamesView> {
                         games: orderedGames,
                         onOpenGame: (game) => Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => widget.online
-                                ? GameDetailPage(
-                                    api: widget.api,
-                                    gameId: game.id,
-                                    onOpenReport: _gameReportOpener)
-                                : CachedGameDetailPage(
-                                    game: game,
-                                    onOpenReport: _gameReportOpener),
+                            builder: (_) => CanonicalManagementReportsPage(
+                              api: widget.api,
+                              person: widget.person,
+                              games: [game],
+                              online: widget.online,
+                              cache: widget.reportCache,
+                              initialGameId: game.id,
+                            ),
                           ),
                         ),
                       ),
@@ -1732,17 +1743,7 @@ class _BasicGamesViewState extends State<BasicGamesView> {
         NavigationBar(
           selectedIndex: tabs.indexOf(activeTab),
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-          onDestinationSelected: (index) {
-            final tab = tabs[index];
-            final firstVisit = !_visitedTabs.contains(tab);
-            setState(() {
-              _selectedTab = tab;
-              _visitedTabs.add(tab);
-            });
-            if (tab == _HomeTab.notifications && firstVisit) {
-              widget.notificationController!.load(online: widget.online);
-            }
-          },
+          onDestinationSelected: (index) => _selectTab(tabs[index]),
           destinations: [
             for (final tab in tabs)
               switch (tab) {
@@ -5155,30 +5156,185 @@ enum CanonicalOwnReplyObservation {
       };
 }
 
-class _GameLineupActions extends StatelessWidget {
-  const _GameLineupActions({required this.game, required this.tools});
+/// Navy officer panel on a game: lineup shortcuts and section jumps.
+class _GameOfficerPanel extends StatelessWidget {
+  const _GameOfficerPanel({
+    required this.game,
+    required this.tools,
+    this.onShowReplies,
+    this.onShowTracking,
+  });
 
   final Game game;
   final GameOfficerTools tools;
+  final VoidCallback? onShowReplies;
+  final VoidCallback? onShowTracking;
 
   @override
-  Widget build(BuildContext context) => Row(children: [
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final lineupStyle = FilledButton.styleFrom(
+      backgroundColor: Colors.white.withValues(alpha: .12),
+      foregroundColor: Colors.white,
+      minimumSize: const Size.fromHeight(48),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    );
+    Widget jump(Key key, IconData icon, String label, VoidCallback onTap) =>
         Expanded(
-            child: OutlinedButton.icon(
-          key: const ValueKey('game-officer-coarse'),
-          onPressed: () => tools.openLineup(game, LineupPlanningMode.coarse),
-          icon: const Icon(Icons.groups_outlined),
-          label: const Text('粗排'),
-        )),
-        const SizedBox(width: 8),
-        Expanded(
-            child: OutlinedButton.icon(
-          key: const ValueKey('game-officer-fine'),
-          onPressed: () => tools.openLineup(game, LineupPlanningMode.fine),
-          icon: const Icon(Icons.sports_baseball_outlined),
-          label: const Text('細排'),
-        )),
-      ]);
+          child: InkWell(
+            key: key,
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(10),
+            child: Semantics(
+              button: true,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child:
+                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(icon, size: 18, color: appBrandGold),
+                  const SizedBox(width: 6),
+                  Text(label,
+                      style: textTheme.labelLarge?.copyWith(
+                          color: Colors.white, fontWeight: FontWeight.w600)),
+                  const SizedBox(width: 2),
+                  Icon(Icons.south, size: 14, color: tokens.heroMuted),
+                ]),
+              ),
+            ),
+          ),
+        );
+    return Container(
+      key: const ValueKey('game-officer-panel'),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+      decoration: BoxDecoration(
+        color: tokens.hero,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.shield_outlined, size: 16, color: appBrandGold),
+          const SizedBox(width: 6),
+          Text('幹部工具',
+              style: textTheme.labelMedium
+                  ?.copyWith(color: appBrandGold, fontWeight: FontWeight.w700)),
+          const Spacer(),
+          Text('試排草稿不會送出',
+              style: textTheme.labelSmall?.copyWith(color: tokens.heroMuted)),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(
+              child: FilledButton.icon(
+            key: const ValueKey('game-officer-coarse'),
+            style: lineupStyle,
+            onPressed: () => tools.openLineup(game, LineupPlanningMode.coarse),
+            icon: const Icon(Icons.groups_outlined),
+            label: const Text('粗排'),
+          )),
+          const SizedBox(width: 8),
+          Expanded(
+              child: FilledButton.icon(
+            key: const ValueKey('game-officer-fine'),
+            style: lineupStyle,
+            onPressed: () => tools.openLineup(game, LineupPlanningMode.fine),
+            icon: const Icon(Icons.sports_baseball_outlined),
+            label: const Text('細排'),
+          )),
+        ]),
+        if (onShowReplies != null || onShowTracking != null) ...[
+          const SizedBox(height: 6),
+          Row(children: [
+            if (onShowReplies case final onTap?)
+              jump(const ValueKey('game-officer-jump-replies'),
+                  Icons.how_to_reg_outlined, '已回覆', onTap),
+            if (onShowTracking case final onTap?)
+              jump(const ValueKey('game-officer-jump-tracking'),
+                  Icons.person_search_outlined, '追蹤待回覆', onTap),
+          ]),
+        ],
+      ]),
+    );
+  }
+}
+
+/// Home card that takes officers to the attendance reports tab.
+class _OfficerReportEntry extends StatelessWidget {
+  const _OfficerReportEntry({
+    super.key,
+    required this.gameCount,
+    required this.onTap,
+  });
+
+  final int gameCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    return Semantics(
+      button: true,
+      label: '幹部隊務，出席報表與守位試排，$gameCount 場賽事',
+      excludeSemantics: true,
+      child: Material(
+        color: tokens.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: tokens.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: appBrandNavy,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child:
+                    const Icon(Icons.assessment_outlined, color: appBrandGold),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('幹部隊務',
+                        style: textTheme.labelSmall?.copyWith(
+                            color: tokens.muted, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    Text('出席報表與守位試排',
+                        style: textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    Text('看各場回覆、追蹤未回覆、排先發',
+                        style:
+                            textTheme.bodySmall?.copyWith(color: tokens.muted)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(mainAxisSize: MainAxisSize.min, children: [
+                Text('$gameCount',
+                    style: appNumericStyle(
+                        size: 26,
+                        color: Theme.of(context).colorScheme.primary)),
+                Text('場',
+                    style: textTheme.labelSmall?.copyWith(color: tokens.muted)),
+              ]),
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right, color: tokens.muted),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class GameDetailPage extends StatefulWidget {
@@ -5231,8 +5387,10 @@ class CachedGameDetailPage extends StatelessWidget {
                         MaterialLocalizations.of(context), game),
                     key: const ValueKey('cached-game-detail-metadata'),
                   ),
-                  if (onOpenReport case final tools?)
-                    _GameLineupActions(game: game, tools: tools),
+                  if (onOpenReport case final tools?) ...[
+                    const SizedBox(height: AppSpacing.regular),
+                    _GameOfficerPanel(game: game, tools: tools),
+                  ],
                 ],
               ),
             ),
@@ -5622,25 +5780,21 @@ class _GameDetailPageState extends State<GameDetailPage> {
           ),
         ),
         const SizedBox(height: AppSpacing.compact),
+        if (tools != null) ...[
+          _GameOfficerPanel(
+            game: game!,
+            tools: tools,
+            onShowReplies: () => _goToSection(_repliesKey),
+            onShowTracking: () => _goToSection(_trackingKey),
+          ),
+          const SizedBox(height: AppSpacing.compact),
+        ],
         AppSurfaceCard(
           padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.compact, vertical: 4),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (tools != null) ...[
-                _GameLineupActions(game: game!, tools: tools),
-                Wrap(spacing: 8, children: [
-                  TextButton(
-                    onPressed: () => _goToSection(_repliesKey),
-                    child: const Text('已回覆'),
-                  ),
-                  TextButton(
-                    onPressed: () => _goToSection(_trackingKey),
-                    child: const Text('追蹤待回覆'),
-                  ),
-                ]),
-              ],
               GameDayTools(
                   id: game!.id,
                   title: matchup,

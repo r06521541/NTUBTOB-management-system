@@ -593,7 +593,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('management-report-entry')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('report-game-game_901')));
+    await tester
+        .tap(find.byKey(const ValueKey('attendance-overview-game_901')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('report-rate-filter')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('report-filter-settings')));
@@ -653,7 +654,8 @@ void main() {
       expect(find.byKey(const ValueKey('game-officer-fine')),
           officer ? findsOneWidget : findsNothing);
       if (officer) {
-        await tester.tap(find.widgetWithText(TextButton, '追蹤待回覆'));
+        await tester
+            .tap(find.byKey(const ValueKey('game-officer-jump-tracking')));
         await tester.pumpAndSettle();
         expect(find.text('虛構校友隊 vs 範例友隊'), findsOneWidget);
         expect(find.text('追蹤待回覆').hitTestable(), findsWidgets);
@@ -671,7 +673,7 @@ void main() {
     });
   }
 
-  testWidgets('officer overview compares multiple games and opens game detail',
+  testWidgets('officer overview compares multiple games and opens the report',
       (tester) async {
     final probe = ProductionDemoProbe();
     await pumpDemo(tester, probe: probe);
@@ -689,7 +691,9 @@ void main() {
         findsOneWidget);
     await tester.tap(second);
     await tester.pumpAndSettle();
-    expect(find.byType(GameDetailPage), findsOneWidget);
+    expect(find.byType(CanonicalManagementReportsPage), findsOneWidget);
+    expect(find.byKey(const ValueKey('officer-report-ready')), findsOneWidget);
+    expect(find.byKey(const ValueKey('lineup-lab-entry')), findsOneWidget);
     expect(find.text('虛構校友隊 vs 示意來賓隊'), findsOneWidget);
     expect(probe.unexpectedTransportCalls, 0);
   });
@@ -745,15 +749,17 @@ void main() {
     await reveal(tester, find.byKey(const ValueKey('management-report-entry')));
     await tester.tap(find.byKey(const ValueKey('management-report-entry')));
     await tester.pumpAndSettle();
-    expect(find.byType(CanonicalManagementReportsPage), findsOneWidget);
+    expect(find.byType(AttendanceOverviewPage), findsOneWidget);
+    final overviewReads = probe.reportReads;
 
-    await tester.tap(find.byKey(const ValueKey('report-game-game_901')));
+    await tester
+        .tap(find.byKey(const ValueKey('attendance-overview-game_901')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('officer-report-ready')), findsOneWidget);
     expect(find.text('已回覆'), findsOneWidget);
     expect(find.text('劉品安'), findsOneWidget);
-    expect(probe.reportReads, 1);
+    expect(probe.reportReads, overviewReads + 1);
     expect(probe.unexpectedTransportCalls, 0);
   });
 
@@ -767,7 +773,8 @@ void main() {
     await reveal(tester, find.byKey(const ValueKey('management-report-entry')));
     await tester.tap(find.byKey(const ValueKey('management-report-entry')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('report-game-game_901')));
+    await tester
+        .tap(find.byKey(const ValueKey('attendance-overview-game_901')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('attendance-insights')), findsOneWidget);
@@ -795,7 +802,8 @@ void main() {
     await reveal(tester, find.byKey(const ValueKey('management-report-entry')));
     await tester.tap(find.byKey(const ValueKey('management-report-entry')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('report-game-game_902')));
+    await tester
+        .tap(find.byKey(const ValueKey('attendance-overview-game_902')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('lineup-lab-entry')));
     await tester.pumpAndSettle();
@@ -829,7 +837,8 @@ void main() {
     await reveal(tester, find.byKey(const ValueKey('management-report-entry')));
     await tester.tap(find.byKey(const ValueKey('management-report-entry')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('report-game-game_901')));
+    await tester
+        .tap(find.byKey(const ValueKey('attendance-overview-game_901')));
     await tester.pumpAndSettle();
 
     expect(

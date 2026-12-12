@@ -1046,78 +1046,279 @@ class _AttendanceOverviewPageState extends State<AttendanceOverviewPage> {
         widget.person.accessLevel == AccessLevel.basic) {
       return const SizedBox.shrink();
     }
-    final localizations = MaterialLocalizations.of(context);
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: widget.games.length + 1,
-      separatorBuilder: (context, index) => const Divider(height: 8),
-      itemBuilder: (context, index) {
-        if (index == 0) {
-          return AppPageTitle(
-            title: '出席報表',
-            subtitle: widget.games.isEmpty
-                ? '目前沒有賽事。'
-                : widget.online
-                    ? '比較各場出席狀態，點選賽事查看名單。'
-                    : '離線顯示已載入的出席報表。',
-          );
-        }
-        final game = widget.games[index - 1];
-        final start = game.startAt.toLocal();
-        final time =
-            localizations.formatTimeOfDay(TimeOfDay.fromDateTime(start));
-        return ListTile(
-          key: ValueKey('attendance-overview-${game.id}'),
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: Text('${localizations.formatShortMonthDay(start)} $time'),
-          trailing: const Icon(Icons.chevron_right),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('${game.homeTeam ?? '主隊'} vs ${game.awayTeam ?? '客隊'}'),
-              FutureBuilder<SingleGameReportUiModel?>(
-                future: _reports.putIfAbsent(game.id, () => _read(game)),
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState != ConnectionState.done) {
-                    return const Text('載入出席狀態…');
-                  }
-                  final report = snapshot.data;
-                  if (report == null) return const Text('出席資料暫時無法查看');
-                  final counts = <AttendanceReply?, int>{};
-                  for (final person in [
-                    ...report.attending,
-                    ...report.notAttending
-                  ]) {
-                    counts.update(person.reply, (count) => count + 1,
-                        ifAbsent: () => 1);
-                  }
-                  return Wrap(spacing: 9, runSpacing: 2, children: [
-                    for (final reply in AttendanceReply.values)
-                      Semantics(
-                        label:
-                            '${_participantReplyLabel(reply)} ${counts[reply] ?? 0} 人',
-                        excludeSemantics: true,
-                        child: Text(
-                            '${attendanceReplyEmoji(reply)} ${counts[reply] ?? 0}'),
-                      ),
-                    Semantics(
-                      label: '尚未回覆 ${report.notYetReplied.length} 人',
-                      excludeSemantics: true,
-                      child: Text(
-                          '${attendanceReplyEmoji(null)} ${report.notYetReplied.length}'),
-                    ),
-                  ]);
-                },
+    return ColoredBox(
+      color: context.appTokens.canvas,
+      child: ListView.builder(
+        padding: const EdgeInsets.all(16),
+        itemCount: widget.games.length + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: AppPageTitle(
+                title: '出席報表',
+                subtitle: widget.games.isEmpty
+                    ? '目前沒有賽事。'
+                    : widget.online
+                        ? '比較各場回覆，點賽事看名單、追蹤與試排。'
+                        : '離線顯示已載入的出席報表。',
               ),
-            ],
-          ),
-          onTap: () async {
-            await widget.onOpenGame(game);
-            if (mounted) setState(() => _reports.remove(game.id));
-          },
+            );
+          }
+          final game = widget.games[index - 1];
+          return ReportGameCard(
+            key: ValueKey('attendance-overview-${game.id}'),
+            game: game,
+            stats: FutureBuilder<SingleGameReportUiModel?>(
+              future: _reports.putIfAbsent(game.id, () => _read(game)),
+              builder: (context, snapshot) {
+                final muted = Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(color: context.appTokens.muted);
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return Text('載入出席狀態…', style: muted);
+                }
+                final report = snapshot.data;
+                if (report == null) return Text('出席資料暫時無法查看', style: muted);
+                return _OverviewStats(report: report);
+              },
+            ),
+            onTap: () async {
+              await widget.onOpenGame(game);
+              if (mounted) setState(() => _reports.remove(game.id));
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _OverviewStats extends StatelessWidget {
+  const _OverviewStats({required this.report});
+
+  final SingleGameReportUiModel report;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final counts = <AttendanceReply?, int>{};
+    for (final person in [...report.attending, ...report.notAttending]) {
+      counts.update(person.reply, (count) => count + 1, ifAbsent: () => 1);
+    }
+    final unanswered = report.notYetReplied.length;
+    final label = Theme.of(context).textTheme.labelMedium;
+    Widget count(AttendanceReply? reply, int value) => Semantics(
+          label: reply == null
+              ? '尚未回覆 $value 人'
+              : '${_participantReplyLabel(reply)} $value 人',
+          excludeSemantics: true,
+          child: Text.rich(TextSpan(children: [
+            TextSpan(text: '${attendanceReplyEmoji(reply)} '),
+            TextSpan(
+                text: '$value',
+                style: appNumericStyle(size: 16, color: tokens.text)),
+          ])),
         );
-      },
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      ReplyRatioBar(counts: {...counts, null: unanswered}, height: 6),
+      const SizedBox(height: 8),
+      Row(children: [
+        Expanded(
+          child: Wrap(spacing: 10, runSpacing: 4, children: [
+            for (final reply in AttendanceReply.values)
+              if ((counts[reply] ?? 0) > 0 ||
+                  reply == AttendanceReply.attending ||
+                  reply == AttendanceReply.notAttending)
+                count(reply, counts[reply] ?? 0),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        Semantics(
+          label: '尚未回覆 $unanswered 人',
+          excludeSemantics: true,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: unanswered > 0 ? tokens.dangerSoft : tokens.successSoft,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              unanswered > 0
+                  ? '${attendanceReplyEmoji(null)} $unanswered 未回覆'
+                  : '全員已回覆',
+              style: label?.copyWith(
+                color: unanswered > 0 ? tokens.danger : tokens.success,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      ]),
+    ]);
+  }
+}
+
+const _reportWeekdays = ['一', '二', '三', '四', '五', '六', '日'];
+
+String _reportClock(DateTime local) =>
+    '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+
+String _reportDay(DateTime local) =>
+    '${local.month}/${local.day} 週${_reportWeekdays[local.weekday - 1]}';
+
+Color _replyTone(AppVisualTokens tokens, AttendanceReply? reply) =>
+    switch (reply) {
+      AttendanceReply.attending => tokens.success,
+      AttendanceReply.notAttending => tokens.danger,
+      AttendanceReply.arrivingLate ||
+      AttendanceReply.leavingEarly =>
+        tokens.warning,
+      AttendanceReply.undecided => tokens.muted,
+      null => tokens.border,
+    };
+
+/// Thin stacked bar of reply counts; `null` counts unanswered people.
+class ReplyRatioBar extends StatelessWidget {
+  const ReplyRatioBar({super.key, required this.counts, this.height = 8});
+
+  final Map<AttendanceReply?, int> counts;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final present = [
+      for (final reply in [...AttendanceReply.values, null])
+        if ((counts[reply] ?? 0) > 0) reply
+    ];
+    return ExcludeSemantics(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(height / 2),
+        child: SizedBox(
+          height: height,
+          width: double.infinity,
+          child: present.isEmpty
+              ? ColoredBox(color: tokens.border)
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final reply in present)
+                      Expanded(
+                        flex: counts[reply]!,
+                        child: ColoredBox(color: _replyTone(tokens, reply)),
+                      ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Game row shared by the officer report lists.
+class ReportGameCard extends StatelessWidget {
+  const ReportGameCard({
+    super.key,
+    required this.game,
+    required this.onTap,
+    this.stats,
+  });
+
+  final Game game;
+  final VoidCallback onTap;
+  final Widget? stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final start = game.startAt.toLocal();
+    final location = game.location?.trim();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: tokens.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: tokens.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(children: [
+              ReportDateBlock(start: start),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${game.homeTeam ?? '主隊'} vs ${game.awayTeam ?? '客隊'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        _reportClock(start),
+                        if (location != null && location.isNotEmpty) location,
+                      ].join('・'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodySmall?.copyWith(color: tokens.muted),
+                    ),
+                    if (stats != null) ...[
+                      const SizedBox(height: 10),
+                      stats!,
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right, color: tokens.muted),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ReportDateBlock extends StatelessWidget {
+  const ReportDateBlock({super.key, required this.start});
+
+  final DateTime start;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    return Container(
+      width: 56,
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(
+        color: tokens.canvas,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('${start.month}/${start.day}',
+              style: appNumericStyle(
+                  size: 22, color: Theme.of(context).colorScheme.primary)),
+          const SizedBox(height: 2),
+          Text('週${_reportWeekdays[start.weekday - 1]}',
+              style: Theme.of(context)
+                  .textTheme
+                  .labelSmall
+                  ?.copyWith(color: tokens.muted)),
+        ]),
+      ),
     );
   }
 }
@@ -1194,12 +1395,22 @@ class _GameAttendanceTrackingState extends State<GameAttendanceTracking> {
             padding: const EdgeInsets.all(16),
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('追蹤待回覆', style: Theme.of(context).textTheme.titleLarge),
-              Text(switch (_controller.state) {
-                OfficerReportViewState.loading => '載入中…',
-                OfficerReportViewState.empty => '目前沒有待回覆名單。',
-                _ => '暫時無法載入待回覆名單。',
-              }),
+              Text('追蹤待回覆',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text(
+                  switch (_controller.state) {
+                    OfficerReportViewState.loading => '載入中…',
+                    OfficerReportViewState.empty => '目前沒有待回覆名單。',
+                    _ => '暫時無法載入待回覆名單。',
+                  },
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: context.appTokens.muted)),
               if (_controller.state == OfficerReportViewState.retryableError)
                 TextButton(onPressed: _load, child: const Text('重試')),
             ]),
@@ -1307,7 +1518,7 @@ class _CanonicalManagementReportsPageState
                         }.contains(controller.state)
                     ? OfficerReportPanel(
                         controller: controller,
-                        showLineupEntry: widget.initialGameId == null,
+                        showLineupEntry: widget.initialLineupMode == null,
                       )
                     : ListView(
                         padding: const EdgeInsets.all(16),
@@ -1315,36 +1526,27 @@ class _CanonicalManagementReportsPageState
                           const AppPageTitle(
                               title: '出席報表', subtitle: '選擇賽事，查看回覆與試排守位'),
                           const SizedBox(height: 16),
-                          if (!widget.online)
-                            const AppStatusPanel(
+                          if (!widget.online) ...[
+                            const AppNoticePanel(
                                 icon: Icons.cloud_off,
                                 title: '目前離線',
                                 message: '只顯示此帳號已載入的報表，內容可能不是最新。'),
+                            const SizedBox(height: 12),
+                          ],
                           if (widget.games.isEmpty)
                             const AppStatusPanel(
                                 icon: Icons.event_busy,
                                 title: '目前沒有賽事',
                                 message: '可查看的賽事出現後，就能在這裡開啟出席報表。'),
                           for (final game in widget.games)
-                            AppSurfaceCard(
-                                child: ListTile(
+                            ReportGameCard(
                               key: ValueKey('report-game-${game.id}'),
-                              leading: const Icon(Icons.fact_check_outlined),
-                              title: Text(
-                                '${MaterialLocalizations.of(context).formatFullDate(game.startAt.toLocal())} '
-                                '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(game.startAt.toLocal()))}',
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              subtitle: Text(
-                                '${game.homeTeam ?? '主隊'} vs '
-                                '${game.awayTeam ?? '客隊'}',
-                              ),
-                              trailing: const Icon(Icons.chevron_right),
+                              game: game,
                               onTap: () => controller.loadSingleGame(
                                 game.id,
                                 online: widget.online,
                               ),
-                            )),
+                            ),
                         ],
                       ),
               ),
@@ -1576,6 +1778,8 @@ class _ReportContentsState extends State<_ReportContents> {
         .toList()
       ..sort((a, b) => b.responseRate.compareTo(a.responseRate));
     return Material(
+      color:
+          widget.trackingOnly ? Colors.transparent : context.appTokens.canvas,
       child: ListView(
         padding:
             widget.trackingOnly ? EdgeInsets.zero : const EdgeInsets.all(16),
@@ -1584,34 +1788,19 @@ class _ReportContentsState extends State<_ReportContents> {
             widget.trackingOnly ? const NeverScrollableScrollPhysics() : null,
         children: [
           if (!widget.trackingOnly) ...[
-            AppPageTitle(title: report.gameLabel, subtitle: '目前回覆與待追蹤名單'),
-            const SizedBox(height: 16),
-            Text(
-                '更新時間：${MaterialLocalizations.of(context).formatFullDate(report.generatedAt.toLocal())} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(report.generatedAt.toLocal()))}',
-                style: Theme.of(context).textTheme.bodySmall),
+            _ReportHeader(report: report, insights: insights),
             const SizedBox(height: 12),
-            if (widget.offline) const Text('目前離線，只能查看'),
-            AttendanceRepliesCard(
-              key: const ValueKey('attendance-insights'),
-              people: [
-                for (final person in [
-                  ...report.attending,
-                  ...report.notAttending
-                ])
-                  (
-                    id: person.id,
-                    name: person.displayName,
-                    reply: person.reply,
-                    onTap: () => _openPerson(context, person),
-                  ),
-              ],
-            ),
-            if (widget.showLineupEntry)
-              ListTile(
+            if (widget.offline) ...[
+              const AppNoticePanel(
+                icon: Icons.cloud_off,
+                title: '目前離線，只能查看',
+                message: '這是上次載入的報表，內容可能不是最新。',
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (widget.showLineupEntry) ...[
+              _LineupEntryCard(
                 key: const ValueKey('lineup-lab-entry'),
-                leading: const Icon(Icons.groups_outlined),
-                title: const Text('守位試排'),
-                trailing: const Icon(Icons.chevron_right),
                 onTap: report.attending.isEmpty
                     ? null
                     : () async {
@@ -1628,94 +1817,185 @@ class _ReportContentsState extends State<_ReportContents> {
                         }
                       },
               ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 12),
+            ],
           ],
-          AppSurfaceCard(
-            padding: const EdgeInsets.all(16),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('追蹤待回覆', style: Theme.of(context).textTheme.titleLarge),
-              Text(
-                  '本場未回覆 ${insights.unanswered} 人・符合篩選 ${unanswered.length} 人'),
-              if (report.demoHistories.isNotEmpty) ...[
-                ExpansionTile(
-                  key: const ValueKey('report-filter-settings'),
-                  tilePadding: EdgeInsets.zero,
-                  title: const Text('歷史篩選條件'),
-                  subtitle: Text('觀察前 $_appliedHistory 場・最低回覆率 $_appliedRate%'),
-                  children: [
-                    Wrap(
-                        spacing: 12,
-                        runSpacing: 8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          DropdownButton<int>(
-                              key: const ValueKey('report-history-filter'),
-                              value: _historyLimit,
-                              items: [
-                                for (final count in [5, 8, 12, 20])
-                                  DropdownMenuItem(
-                                      value: count, child: Text('前 $count 場'))
-                              ],
-                              onChanged: (value) =>
-                                  setState(() => _historyLimit = value!)),
-                          DropdownButton<int>(
-                              key: const ValueKey('report-rate-filter'),
-                              value: _minimumRate,
-                              items: [
-                                for (final rate in [
-                                  0,
-                                  10,
-                                  20,
-                                  30,
-                                  40,
-                                  50,
-                                  60,
-                                  70,
-                                  80,
-                                  90,
-                                  100
-                                ])
-                                  DropdownMenuItem(
-                                      value: rate,
-                                      child: Text(
-                                          rate == 0 ? '至少回覆 1 場' : '最低 $rate%'))
-                              ],
-                              onChanged: (value) =>
-                                  setState(() => _minimumRate = value!)),
-                          FilledButton(
-                              key: const ValueKey('report-apply-filters'),
-                              onPressed: () => setState(() {
-                                    _appliedHistory = _historyLimit;
-                                    _appliedRate = _minimumRate;
-                                  }),
-                              child: const Text('套用')),
-                        ]),
-                  ],
-                ),
-              ] else
-                Text(
-                    '觀察近 ${report.historyGames} / ${report.historyLimit} 場・最低回覆率 ${report.minimumResponseRate}%'),
-              const SizedBox(height: 8),
-              const Text('依回覆率由高到低排列，只計算系統裡有紀錄的賽事。'),
-              if (unanswered.isEmpty)
-                const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Text('目前沒有符合條件的待追蹤球員。')),
-              for (final participant in unanswered)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(participant.displayName),
-                  subtitle: Text(
-                      '已回覆 ${participant.observedReplies} / ${participant.observedGames} 場\n參加 ${participant.participationRate}%・不參加／未定 ${participant.nonparticipationRate}%'),
-                  trailing: AppStatusBadge(
-                      label: '回覆 ${participant.responseRate}%',
-                      tone: AppStatusTone.warning),
-                  onTap: () => _openPerson(context, participant),
-                ),
-            ]),
+          _trackingCard(context, report, insights, unanswered),
+          if (!widget.trackingOnly) ...[
+            const SizedBox(height: 4),
+            AttendanceRepliesCard(
+              key: const ValueKey('attendance-insights'),
+              people: [
+                for (final person in [
+                  ...report.attending,
+                  ...report.notAttending
+                ])
+                  (
+                    id: person.id,
+                    name: person.displayName,
+                    reply: person.reply,
+                    onTap: () => _openPerson(context, person),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _trackingCard(
+    BuildContext context,
+    SingleGameReportUiModel report,
+    AttendanceInsights insights,
+    List<NotYetRepliedUiModel> unanswered,
+  ) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final muted = textTheme.bodySmall?.copyWith(color: tokens.muted);
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text('追蹤待回覆',
+                style: textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+          ),
+          insights.unanswered > 0
+              ? AppStatusBadge(
+                  label: '${insights.unanswered} 人未回覆',
+                  tone: AppStatusTone.danger)
+              : const AppStatusBadge(
+                  label: '全員已回覆', tone: AppStatusTone.success),
+        ]),
+        const SizedBox(height: 4),
+        Text('本場未回覆 ${insights.unanswered} 人・符合篩選 ${unanswered.length} 人',
+            style: muted),
+        const SizedBox(height: 12),
+        if (report.demoHistories.isNotEmpty)
+          _filterPanel(context)
+        else
+          Text(
+              '觀察近 ${report.historyGames} / ${report.historyLimit} 場・最低回覆率 ${report.minimumResponseRate}%',
+              style: textTheme.bodyMedium),
+        const SizedBox(height: 8),
+        Text('依回覆率由高到低排列，只計算系統裡有紀錄的賽事。', style: muted),
+        if (unanswered.isEmpty)
+          Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text('目前沒有符合條件的待追蹤球員。', style: textTheme.bodyMedium)),
+        for (final (index, participant) in unanswered.indexed) ...[
+          if (index > 0) Divider(height: 1, color: tokens.border),
+          _TrackingRow(
+            key: ValueKey('tracking-${participant.id}'),
+            participant: participant,
+            onTap: () => _openPerson(context, participant),
           ),
         ],
+      ]),
+    );
+  }
+
+  Widget _filterPanel(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    Widget field(String label, Widget dropdown) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label,
+                style: textTheme.labelSmall?.copyWith(color: tokens.muted)),
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: tokens.surface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: tokens.border),
+              ),
+              child: DropdownButtonHideUnderline(child: dropdown),
+            ),
+          ],
+        );
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: Container(
+        decoration: BoxDecoration(
+          color: tokens.canvas,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: ExpansionTile(
+          key: const ValueKey('report-filter-settings'),
+          shape: const Border(),
+          collapsedShape: const Border(),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          leading: Icon(Icons.tune, size: 20, color: tokens.muted),
+          title: Text('歷史篩選條件', style: textTheme.titleSmall),
+          subtitle: Text('觀察前 $_appliedHistory 場・最低回覆率 $_appliedRate%',
+              style: textTheme.bodySmall?.copyWith(color: tokens.muted)),
+          children: [
+            Row(children: [
+              Expanded(
+                child: field(
+                  '觀察場次',
+                  DropdownButton<int>(
+                      key: const ValueKey('report-history-filter'),
+                      isExpanded: true,
+                      value: _historyLimit,
+                      items: [
+                        for (final count in [5, 8, 12, 20])
+                          DropdownMenuItem(
+                              value: count, child: Text('前 $count 場'))
+                      ],
+                      onChanged: (value) =>
+                          setState(() => _historyLimit = value!)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: field(
+                  '最低回覆率',
+                  DropdownButton<int>(
+                      key: const ValueKey('report-rate-filter'),
+                      isExpanded: true,
+                      value: _minimumRate,
+                      items: [
+                        for (final rate in [
+                          0,
+                          10,
+                          20,
+                          30,
+                          40,
+                          50,
+                          60,
+                          70,
+                          80,
+                          90,
+                          100
+                        ])
+                          DropdownMenuItem(
+                              value: rate,
+                              child: Text(rate == 0 ? '至少回覆 1 場' : '最低 $rate%'))
+                      ],
+                      onChanged: (value) =>
+                          setState(() => _minimumRate = value!)),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                  key: const ValueKey('report-apply-filters'),
+                  onPressed: () => setState(() {
+                        _appliedHistory = _historyLimit;
+                        _appliedRate = _minimumRate;
+                      }),
+                  child: const Text('套用')),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1730,57 +2010,67 @@ class _ReportContentsState extends State<_ReportContents> {
               appBar: AppBar(title: const Text('球員回覆概況')),
               body: ListenableBuilder(
                   listenable: reportController,
-                  builder: (context, _) => !identical(
-                          reportController.report, reportSnapshot)
-                      ? const Center(child: Text('報表內容已更新或關閉，請返回重新開啟。'))
-                      : ListView(padding: const EdgeInsets.all(16), children: [
-                          AppPageTitle(
-                              title: person.displayName,
-                              subtitle: person.memberNumber == null
-                                  ? widget.report.gameLabel
-                                  : '#${person.memberNumber}・${widget.report.gameLabel}'),
-                          const SizedBox(height: 16),
-                          AppSurfaceCard(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('本場回覆',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleLarge),
-                                    const SizedBox(height: 12),
-                                    AppStatusBadge(
-                                        label: person is NotYetRepliedUiModel
-                                            ? '尚未回覆'
-                                            : _participantReplyLabel(
-                                                person.reply)),
-                                  ])),
-                          const SizedBox(height: 16),
+                  builder: (context, _) {
+                    if (!identical(reportController.report, reportSnapshot)) {
+                      return const Center(child: Text('報表內容已更新或關閉，請返回重新開啟。'));
+                    }
+                    final tokens = context.appTokens;
+                    final textTheme = Theme.of(context).textTheme;
+                    final sectionStyle = textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700);
+                    final muted =
+                        textTheme.bodySmall?.copyWith(color: tokens.muted);
+                    return ListView(
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          _PersonHeader(
+                            name: person.displayName,
+                            subtitle: person.memberNumber == null
+                                ? widget.report.gameLabel
+                                : '#${person.memberNumber}・${widget.report.gameLabel}',
+                            reply: person is NotYetRepliedUiModel
+                                ? null
+                                : person.reply,
+                            replied: person is! NotYetRepliedUiModel,
+                          ),
+                          const SizedBox(height: 20),
                           if (history.isNotEmpty) ...[
-                            Text('參賽回覆概況',
-                                style: Theme.of(context).textTheme.titleLarge),
-                            const Text('只計算系統裡有紀錄、未取消的賽事。'),
-                            for (final count in [5, 8, 12, 20])
-                              AppSurfaceCard(
-                                  child: ListTile(
-                                title: Text('前 $count 場'),
-                                subtitle: Text(_historySummary(
-                                    history.take(count).toList())),
-                              )),
-                            const SizedBox(height: 16),
-                            Text('最近回覆',
-                                style: Theme.of(context).textTheme.titleLarge),
-                            for (final row
-                                in history.where((row) => row.reply != null))
-                              AppSurfaceCard(
-                                  child: ListTile(
-                                title: Text(row.gameLabel),
-                                subtitle: Text(
-                                    '${MaterialLocalizations.of(context).formatFullDate(row.date.toLocal())}・${row.location}'),
-                                trailing: AppStatusBadge(
-                                    label: _participantReplyLabel(row.reply)),
-                              )),
+                            Text('參賽回覆概況', style: sectionStyle),
+                            const SizedBox(height: 2),
+                            Text('只計算系統裡有紀錄、未取消的賽事。', style: muted),
+                            const SizedBox(height: 8),
+                            AppSurfaceCard(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 6),
+                              child: Column(children: [
+                                for (final (index, count)
+                                    in [5, 8, 12, 20].indexed) ...[
+                                  if (index > 0)
+                                    Divider(height: 1, color: tokens.border),
+                                  _HistoryWindowRow(
+                                    count: count,
+                                    summary: _historySummary(
+                                        history.take(count).toList()),
+                                  ),
+                                ],
+                              ]),
+                            ),
+                            const SizedBox(height: 20),
+                            Text('最近回覆', style: sectionStyle),
+                            const SizedBox(height: 8),
+                            AppSurfaceCard(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 4),
+                              child: Column(children: [
+                                for (final (index, row) in history
+                                    .where((row) => row.reply != null)
+                                    .indexed) ...[
+                                  if (index > 0)
+                                    Divider(height: 1, color: tokens.border),
+                                  _RecentReplyRow(row: row),
+                                ],
+                              ]),
+                            ),
                           ] else if (person is NotYetRepliedUiModel)
                             AppSurfaceCard(
                                 padding: const EdgeInsets.all(16),
@@ -1788,10 +2078,7 @@ class _ReportContentsState extends State<_ReportContents> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Text('歷史回覆概況',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleLarge),
+                                      Text('歷史回覆概況', style: sectionStyle),
                                       const SizedBox(height: 12),
                                       Wrap(
                                           spacing: 8,
@@ -1810,8 +2097,9 @@ class _ReportContentsState extends State<_ReportContents> {
                                           ]),
                                       const SizedBox(height: 12),
                                       Text(
-                                          '已回覆 ${person.observedReplies} / ${person.observedGames} 場'),
-                                      const Text('只計算這份報表裡的場次。'),
+                                          '已回覆 ${person.observedReplies} / ${person.observedGames} 場',
+                                          style: textTheme.bodyMedium),
+                                      Text('只計算這份報表裡的場次。', style: muted),
                                     ]))
                           else
                             const AppStatusPanel(
@@ -1819,14 +2107,21 @@ class _ReportContentsState extends State<_ReportContents> {
                                 title: '尚未載入個人歷史紀錄',
                                 message: '這份報表提供本場回覆；目前沒有可供顯示的個人歷次賽事資料。'),
                           if (widget.offline)
-                            const Padding(
-                                padding: EdgeInsets.only(top: 16),
-                                child: Text('離線資料・可能不是最新回覆')),
-                        ])),
+                            Padding(
+                                padding: const EdgeInsets.only(top: 16),
+                                child: Row(children: [
+                                  Icon(Icons.cloud_off,
+                                      size: 16, color: tokens.muted),
+                                  const SizedBox(width: 6),
+                                  Text('離線資料・可能不是最新回覆', style: muted),
+                                ])),
+                        ]);
+                  }),
             )));
   }
 
-  String _historySummary(List<ReportHistoryEntry> rows) {
+  ({int attending, int other, int replied, int total}) _historySummary(
+      List<ReportHistoryEntry> rows) {
     final replied = rows.where((row) => row.reply != null).length;
     final attending = rows
         .where((row) =>
@@ -1834,9 +2129,421 @@ class _ReportContentsState extends State<_ReportContents> {
             row.reply == AttendanceReply.arrivingLate ||
             row.reply == AttendanceReply.leavingEarly)
         .length;
-    int rate(int value) =>
-        rows.isEmpty ? 0 : (value * 100 / rows.length).round();
-    return '參加 ${rate(attending)}%・不參加／未定 ${rate(replied - attending)}%\n$replied / ${rows.length} 場有回覆';
+    return (
+      attending: attending,
+      other: replied - attending,
+      replied: replied,
+      total: rows.length,
+    );
+  }
+}
+
+int _percentOf(int value, int total) =>
+    total == 0 ? 0 : (value * 100 / total).round();
+
+class _ReportHeader extends StatelessWidget {
+  const _ReportHeader({required this.report, required this.insights});
+
+  final SingleGameReportUiModel report;
+  final AttendanceInsights insights;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final updated = report.generatedAt.toLocal();
+    Widget stat(String label, String value, {Color? color}) => Expanded(
+          child: Semantics(
+            label: '$label $value',
+            excludeSemantics: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(value,
+                    style: appNumericStyle(
+                        size: 30, color: color ?? Colors.white)),
+                const SizedBox(height: 2),
+                Text(label,
+                    style: textTheme.labelSmall
+                        ?.copyWith(color: tokens.heroMuted)),
+              ],
+            ),
+          ),
+        );
+    return Container(
+      key: const ValueKey('report-header'),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      decoration: BoxDecoration(
+        color: tokens.hero,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.fact_check_outlined, size: 16, color: appBrandGold),
+          const SizedBox(width: 6),
+          Text('本場出席',
+              style: textTheme.labelMedium
+                  ?.copyWith(color: appBrandGold, fontWeight: FontWeight.w700)),
+        ]),
+        const SizedBox(height: 6),
+        Text(report.gameLabel,
+            style: textTheme.titleLarge
+                ?.copyWith(color: Colors.white, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 2),
+        Text('更新時間：${_reportDay(updated)} ${_reportClock(updated)}',
+            style: textTheme.bodySmall?.copyWith(color: tokens.heroMuted)),
+        const SizedBox(height: 14),
+        Divider(height: 1, color: tokens.heroBorder),
+        const SizedBox(height: 12),
+        Row(children: [
+          stat('可出席', '${insights.attending}'),
+          stat('不出席・未定', '${insights.unavailable}'),
+          stat('未回覆', '${insights.unanswered}',
+              color: insights.unanswered > 0 ? appBrandGold : null),
+          stat('回覆率', '${insights.responsePercent}%'),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _LineupEntryCard extends StatelessWidget {
+  const _LineupEntryCard({super.key, required this.onTap});
+
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final enabled = onTap != null;
+    return Material(
+      color: tokens.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: tokens.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: enabled ? appBrandNavy : tokens.border,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(Icons.sports_baseball,
+                  color: enabled ? appBrandGold : tokens.muted),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('守位試排',
+                      style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: enabled ? null : tokens.muted)),
+                  const SizedBox(height: 2),
+                  Text(enabled ? '用能到的名單排粗排與細排・草稿不會送出' : '還沒有能到的球員，暫時不能試排',
+                      style:
+                          textTheme.bodySmall?.copyWith(color: tokens.muted)),
+                ],
+              ),
+            ),
+            if (enabled) Icon(Icons.chevron_right, color: tokens.muted),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _InitialAvatar extends StatelessWidget {
+  const _InitialAvatar({required this.name, this.size = 36, this.hero = false});
+
+  final String name;
+  final double size;
+  final bool hero;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final initial = name.trim().isEmpty ? '?' : name.trim().characters.first;
+    return ExcludeSemantics(
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: hero ? appBrandNavy : tokens.canvas,
+          shape: BoxShape.circle,
+        ),
+        child: Text(initial,
+            style: TextStyle(
+                fontSize: size * .42,
+                fontWeight: FontWeight.w700,
+                color: hero
+                    ? appBrandGold
+                    : Theme.of(context).colorScheme.primary)),
+      ),
+    );
+  }
+}
+
+class _TrackingRow extends StatelessWidget {
+  const _TrackingRow({
+    super.key,
+    required this.participant,
+    required this.onTap,
+  });
+
+  final NotYetRepliedUiModel participant;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final primary = Theme.of(context).colorScheme.primary;
+    return MergeSemantics(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(children: [
+            _InitialAvatar(name: participant.displayName),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(participant.displayName,
+                      style: textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 2),
+                  Text(
+                      '已回覆 ${participant.observedReplies}/${participant.observedGames} 場・參加 ${participant.participationRate}%',
+                      style:
+                          textTheme.bodySmall?.copyWith(color: tokens.muted)),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(
+                      value: participant.responseRate / 100,
+                      minHeight: 4,
+                      backgroundColor: tokens.border,
+                      color: primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 14),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text('${participant.responseRate}%',
+                  style: appNumericStyle(size: 22, color: primary)),
+              const SizedBox(height: 2),
+              Text('回覆率',
+                  style: textTheme.labelSmall?.copyWith(color: tokens.muted)),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _PersonHeader extends StatelessWidget {
+  const _PersonHeader({
+    required this.name,
+    required this.subtitle,
+    required this.reply,
+    required this.replied,
+  });
+
+  final String name;
+  final String subtitle;
+  final AttendanceReply? reply;
+  final bool replied;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final tone = !replied
+        ? AppStatusTone.danger
+        : switch (reply) {
+            AttendanceReply.attending => AppStatusTone.success,
+            AttendanceReply.notAttending => AppStatusTone.danger,
+            AttendanceReply.arrivingLate ||
+            AttendanceReply.leavingEarly =>
+              AppStatusTone.warning,
+            _ => AppStatusTone.neutral,
+          };
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          _InitialAvatar(name: name, size: 52, hero: true),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name,
+                    style: textTheme.titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 2),
+                Text(subtitle,
+                    style: textTheme.bodySmall?.copyWith(color: tokens.muted)),
+              ],
+            ),
+          ),
+        ]),
+        const SizedBox(height: 14),
+        Divider(height: 1, color: tokens.border),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(
+            child: Text('本場回覆',
+                style: textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+          ),
+          AppStatusBadge(
+              label: replied ? _participantReplyLabel(reply) : '尚未回覆',
+              tone: tone),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _HistoryWindowRow extends StatelessWidget {
+  const _HistoryWindowRow({required this.count, required this.summary});
+
+  final int count;
+  final ({int attending, int other, int replied, int total}) summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final attending = _percentOf(summary.attending, summary.total);
+    final other = _percentOf(summary.other, summary.total);
+    final missing = summary.total - summary.replied;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(children: [
+        SizedBox(
+          width: 64,
+          child: Text('前 $count 場',
+              style:
+                  textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700)),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExcludeSemantics(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: SizedBox(
+                    height: 6,
+                    child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (summary.attending > 0)
+                            Expanded(
+                                flex: summary.attending,
+                                child: ColoredBox(color: tokens.success)),
+                          if (summary.other > 0)
+                            Expanded(
+                                flex: summary.other,
+                                child: ColoredBox(color: tokens.warning)),
+                          if (missing > 0 || summary.total == 0)
+                            Expanded(
+                                flex: math.max(1, missing),
+                                child: ColoredBox(color: tokens.border)),
+                        ]),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text('參加 $attending%・不參加／未定 $other%',
+                  style: textTheme.bodySmall?.copyWith(color: tokens.muted)),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        Semantics(
+          label: '${summary.replied} / ${summary.total} 場有回覆',
+          excludeSemantics: true,
+          child: SizedBox(
+              width: 48,
+              child: Text('${summary.replied}/${summary.total}',
+                  textAlign: TextAlign.end,
+                  style: appNumericStyle(size: 18, color: tokens.text))),
+        ),
+      ]),
+    );
+  }
+}
+
+class _RecentReplyRow extends StatelessWidget {
+  const _RecentReplyRow({required this.row});
+
+  final ReportHistoryEntry row;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final date = row.date.toLocal();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(children: [
+        SizedBox(
+          width: 48,
+          child: Text('${date.month}/${date.day}',
+              style: appNumericStyle(
+                  size: 18, color: Theme.of(context).colorScheme.primary)),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(row.gameLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodyMedium
+                      ?.copyWith(fontWeight: FontWeight.w600)),
+              Text(row.location,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodySmall?.copyWith(color: tokens.muted)),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        AppStatusBadge(
+          label: _participantReplyLabel(row.reply),
+          tone: switch (row.reply) {
+            AttendanceReply.attending => AppStatusTone.success,
+            AttendanceReply.notAttending => AppStatusTone.danger,
+            AttendanceReply.arrivingLate ||
+            AttendanceReply.leavingEarly =>
+              AppStatusTone.warning,
+            _ => AppStatusTone.neutral,
+          },
+        ),
+      ]),
+    );
   }
 }
 
@@ -1862,14 +2569,7 @@ class AttendanceRepliesCard extends StatelessWidget {
           : ActionChip(key: key, label: label, onPressed: person.onTap));
     }
     final tokens = context.appTokens;
-    Color toneOf(AttendanceReply? reply) => switch (reply) {
-          AttendanceReply.attending => tokens.success,
-          AttendanceReply.notAttending => tokens.danger,
-          AttendanceReply.arrivingLate ||
-          AttendanceReply.leavingEarly =>
-            tokens.warning,
-          _ => tokens.muted,
-        };
+    Color toneOf(AttendanceReply? reply) => _replyTone(tokens, reply);
     final order = [...AttendanceReply.values, null];
     final present = [
       for (final reply in order)
@@ -1892,30 +2592,11 @@ class AttendanceRepliesCard extends StatelessWidget {
         if (people.isEmpty) const Text('目前還沒有人回覆。'),
         if (people.isNotEmpty) ...[
           const SizedBox(height: 10),
-          ExcludeSemantics(
-            child: SizedBox(
-              key: const ValueKey('attendance-reply-ratio'),
-              height: 8,
-              width: double.infinity,
-              child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final (index, reply) in present.indexed)
-                      Expanded(
-                        flex: groups[reply]!.length,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: toneOf(reply),
-                            borderRadius: BorderRadius.horizontal(
-                              left: Radius.circular(index == 0 ? 4 : 0),
-                              right: Radius.circular(
-                                  index == present.length - 1 ? 4 : 0),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ]),
-            ),
+          ReplyRatioBar(
+            key: const ValueKey('attendance-reply-ratio'),
+            counts: {
+              for (final reply in present) reply: groups[reply]!.length,
+            },
           ),
         ],
         for (final reply in order)
