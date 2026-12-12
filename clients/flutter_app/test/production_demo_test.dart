@@ -784,7 +784,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('本次規劃草稿・關閉後不保留，不會正式提交或分享。'), findsOneWidget);
     expect(find.byKey(const ValueKey('lineup-warning')), findsOneWidget);
-    expect(find.text('先發 0/9・缺 9 人・候補／未安排 1 人・尚未回覆 1 人'), findsOneWidget);
+    expect(
+        tester
+            .widget<Semantics>(
+                find.byKey(const ValueKey('lineup-decision-counts')))
+            .properties
+            .label,
+        '先發 0/9・缺 9 人・候補／未安排 1 人・尚未回覆 1 人');
     await tester.tap(find.text('細排'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('lineup-empty-slot-9')), findsOneWidget);
@@ -809,7 +815,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('lineup-warning')), findsOneWidget);
-    expect(find.text('先發 0/9・缺 9 人・候補／未安排 11 人・尚未回覆 0 人'), findsOneWidget);
+    expect(
+        tester
+            .widget<Semantics>(
+                find.byKey(const ValueKey('lineup-decision-counts')))
+            .properties
+            .label,
+        '先發 0/9・缺 9 人・候補／未安排 11 人・尚未回覆 0 人');
     await tester.tap(find.text('細排'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('候補／未安排 11'));

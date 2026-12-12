@@ -491,7 +491,7 @@ void main() {
     expect(find.text('未排'), findsOneWidget);
     expect(find.text('已排'), findsOneWidget);
     expect(find.widgetWithText(ActionChip, 'Quality 1'), findsOneWidget);
-    expect(find.widgetWithText(ActionChip, 'Quality 0・P'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'Quality 0・投手'), findsOneWidget);
     final unassigned = tester
         .getTopLeft(
             find.byKey(const ValueKey('lineup-position-C-player-quality-1')))
@@ -565,13 +565,56 @@ void main() {
     );
 
     expect(find.byKey(const ValueKey('lineup-warning')), findsOneWidget);
-    expect(find.text('先發 0/9・缺 9 人・候補／未安排 8 人・尚未回覆 2 人'), findsOneWidget);
+    expect(
+        tester
+            .widget<Semantics>(
+                find.byKey(const ValueKey('lineup-decision-counts')))
+            .properties
+            .label,
+        '先發 0/9・缺 9 人・候補／未安排 8 人・尚未回覆 2 人');
     for (var slot = 1; slot <= 9; slot++) {
       expect(find.byKey(ValueKey('lineup-slot-$slot')), findsOneWidget);
     }
     expect(find.byKey(const ValueKey('lineup-empty-slot-9')), findsOneWidget);
     expect(
         find.byKey(const ValueKey('lineup-batting-select-1')), findsOneWidget);
+  });
+
+  test(
+      'an unpositioned batter becomes the DH only while no DH and pitcher bats',
+      () {
+    final draft = LineupDraft.fromReport(
+      lineupReport(attending: 4, unanswered: 0),
+    );
+    final [pitcher, catcher, bench, other] = draft.pool;
+    draft.assignFieldPosition(LineupFieldPosition.pitcher, pitcher);
+    draft.assignFieldPosition(LineupFieldPosition.catcher, catcher);
+
+    expect(draft.canBatAsDesignatedHitter, isTrue);
+    expect(draft.battingCandidates, containsAll([pitcher, catcher, bench]));
+    draft.assignBattingSlot(3, bench);
+    expect(draft.fieldAssignments[LineupFieldPosition.designatedHitter], bench);
+    expect(draft.battingOrder[3], bench);
+    expect(draft.nonBattingPitcher, pitcher);
+    expect(draft.battingCandidates, isNot(contains(pitcher)));
+    expect(draft.battingCandidates, isNot(contains(other)));
+    draft.assignBattingSlot(4, other);
+    expect(draft.battingOrder[4], isNull);
+
+    final batting = LineupDraft.fromReport(
+      lineupReport(attending: 3, unanswered: 0),
+    );
+    final [ace, _, spare] = batting.pool;
+    batting.assignFieldPosition(LineupFieldPosition.pitcher, ace);
+    batting.assignBattingSlot(1, ace);
+    expect(batting.canBatAsDesignatedHitter, isFalse);
+    expect(batting.battingCandidates, isNot(contains(spare)));
+    batting.assignBattingSlot(2, spare);
+    expect(batting.battingOrder[2], isNull);
+    expect(
+        batting.fieldAssignments
+            .containsKey(LineupFieldPosition.designatedHitter),
+        isFalse);
   });
 
   test('coarse fine and all resets have isolated Web parity boundaries', () {
@@ -780,7 +823,8 @@ void main() {
         .ensureVisible(find.byKey(const ValueKey('lineup-batting-select-1')));
     await tester.tap(find.byKey(const ValueKey('lineup-batting-select-1')));
     await tester.pumpAndSettle();
-    expect(find.text('目前沒有已安排守位且符合細排資格的球員。'), findsOneWidget);
+    expect(find.text('還沒有守位的球員排進棒次後會成為 DH，投手不列入打序。'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'Quality 1（排為 DH）'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('lineup-batting-clear-1')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(
