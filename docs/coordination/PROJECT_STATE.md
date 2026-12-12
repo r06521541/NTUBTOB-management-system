@@ -1,6 +1,6 @@
 # 專案狀態
 
-更新：2026-12-10。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
+更新：2026-12-12。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
 [`archive/`](archive/)。外部狀態是最近一次紀錄，不是即時盤點，動手前要重新唯讀確認。
 
 ## 正式環境（最近紀錄）
@@ -12,13 +12,20 @@
 
 ## Staging（Owner 自建隔離沙盒）
 
-- 專案 `ntubtob-mobile-staging`，服務 `mobile-api-staging`；DB 最近紀錄為 `0008`（未 fresh 查證）。
+- 專案 `ntubtob-mobile-staging`，服務 `mobile-api-staging` revision `mobile-api-staging-push-1422e413` 100%；
+  DB 在 `0014_mobile_push_fcm`（2026-12-12 唯讀查證）。
+- 推播：Cloud Run job `mobile-push-drain-staging` 由 Scheduler 每分鐘送出 FCM。2026-12-12 已在 Owner iPhone 收到
+  staging 測試推播（App 註冊 → drain → FCM → APNs）。
+- Officer 發布在 staging 無法使用：fixture Person ID 是負數，發布只接受正數收件人。測試推播與測試帳號
+  Officer 權限改用 `tools/mobile_staging_officer.py`（唯讀查詢、`--grant`／`--restore`、`--test-push`）。
 - Apple 相關 runtime 設定尚未配置；共用 Google provider 仍是 External／Testing。
 
 ## 已在 main、尚未上線
 
-- Migrations `0010`～`0013`：Apple provider lifecycle、Event 通知與 guest-player、持久管理員權限、帳號刪除申請。
-  上線需依序套用並經 Owner 核准。
+- Migrations `0010`～`0014`：Apple provider lifecycle、Event 通知與 guest-player、持久管理員權限、帳號刪除申請、
+  FCM 推播。上線需依序套用並經 Owner 核准。
+- 推播（FCM／APNs）：裝置註冊、token 加密保存、drain job；正式環境的 token 金鑰 Secret、drain job 與 Scheduler、
+  Firebase／APNs 設定都尚未建立。
 - 帳號刪除（DEC-116）：App 內申請、Portal「帳號刪除申請」頁由管理員執行、App 告知 30 天內完成。
 - Apple 首次登入與 Portal 人工核可（DEC-112），預設關閉。
 - Event 通知與 guest-player 生命週期、持久管理員權限（尚未 cutover）。
@@ -26,7 +33,9 @@
 ## App
 
 - Flutter App：LINE／Google／Apple 登入、賽程與出席、Event／Activity、通知、帳號狀態、支援頁；離線唯讀。
-- iOS：`tw.org.ntubtob.portal` build 1.0.0(2) 已透過 TestFlight 給 Owner 本人內測（staging）。
+- iOS：`tw.org.ntubtob.portal` build 1.0.0(7) 已透過 TestFlight 給 Owner 本人內測（staging）；含推播，
+  使用者允許通知前不初始化 Firebase；宣告只用豁免加密（`ITSAppUsesNonExemptEncryption` = NO）。
+  已知問題：推播 build 的「開啟系統設定」按鈕沒有作用。
   Apple／LINE 真機登入、其他裝置與公開發布尚未驗收。
 - Android：Closed Testing 方向已定（DEC-103／104），連 staging。
 - 匿名 crash reporting 預設關閉、只存本機；尚無上傳端。
@@ -37,4 +46,7 @@
    runtime 值（Secret），各自需要 Owner 核准；先在 staging 用 DEC-115 測試身分驗收。
 2. 隱私說明草稿 [`MOBILE_PRIVACY_DRAFT`](../releases/MOBILE_PRIVACY_DRAFT.md) 同步「30 天內完成」與保留範圍；
    正式隱私政策、保存期限與商店隱私問卷尚未決定。
-3. 持久管理員權限 cutover、Event 功能上線，依需要另排。
+3. 推播上線：正式 DB 套用 `0014`、建立 token 金鑰 Secret、drain job 與 Scheduler、正式 Firebase／APNs，
+   各自需要 Owner 核准；Officer 發布 → 預覽 → 確認這段只能在正式環境首次驗收。
+4. 持久管理員權限 cutover、Event 功能上線，依需要另排。
+5. iOS 上傳前改用 Xcode 27（Apple 2027-04 起要求）。
