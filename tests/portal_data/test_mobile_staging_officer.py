@@ -63,6 +63,21 @@ class OfficerGuardTests(unittest.TestCase):
                 officer.transition(approval(), FAKE_URL, SUBJECT, "restore")
         engine.assert_not_called()
 
+    def test_build_approval_cannot_queue_a_test_push(self):
+        with patch.object(officer, "inspect") as inspect:
+            with self.assertRaisesRegex(StagingContractError, "candidate approval"):
+                officer.queue_test_push(approval(phase="build"), FAKE_URL, SUBJECT)
+        inspect.assert_not_called()
+
+    def test_test_push_needs_an_active_device(self):
+        with (
+            patch.object(officer, "inspect", return_value={"active_push_devices": 0}),
+            patch.object(officer, "create_engine") as engine,
+        ):
+            with self.assertRaisesRegex(StagingContractError, "no active push"):
+                officer.queue_test_push(approval(), FAKE_URL, SUBJECT)
+        engine.assert_not_called()
+
 
 @unittest.skipUnless(DATABASE_URL, "isolated PostgreSQL URL is required")
 class OfficerIntegrationTest(unittest.TestCase):
@@ -113,6 +128,50 @@ class OfficerIntegrationTest(unittest.TestCase):
         self.assertEqual(self._access_level(), "basic")
         regranted = officer.transition(self.approval, DATABASE_URL, SUBJECT, "grant")
         self.assertEqual(regranted["state"], "granted")
+
+    def test_test_push_is_queued_for_the_drain_and_only_once(self):
+        from shared_module.portal_data.mobile_repository import MobileRepository
+        from sqlalchemy.orm import Session
+
+        real_inspect = officer.inspect
+
+        def with_device(*args):
+            # The fixture has no FCM device; pretend one so the guard passes.
+            return {**real_inspect(*args), "active_push_devices": 1}
+
+        self.assertIsNone(
+            officer.inspect(self.approval, DATABASE_URL, SUBJECT)["latest_test_push"]
+        )
+        with patch.object(officer, "inspect", side_effect=with_device):
+            result = officer.queue_test_push(self.approval, DATABASE_URL, SUBJECT)
+            with self.assertRaisesRegex(StagingContractError, "outbox is not empty"):
+                officer.queue_test_push(self.approval, DATABASE_URL, SUBJECT)
+
+        latest = result["latest_test_push"]
+        self.assertEqual(latest["push_status"], "pending")
+        self.assertEqual(latest["devices_sent"], 0)
+        notification_id = int(latest["notification_id"].removeprefix("notification_"))
+        repository = MobileRepository(self.engine)
+        pending = repository.pending_push_deliveries(limit=20)
+        self.assertEqual(len(pending), 1)
+        job = repository.push_job(
+            pending[0], now=officer.datetime.now(officer.timezone.utc)
+        )
+        self.assertEqual(job["notification_id"], notification_id)
+        self.assertEqual(job["title"], officer.TEST_PUSH_TITLE)
+        with Session(self.engine) as session:
+            recipients = (
+                session.execute(
+                    text(
+                        "SELECT person_id FROM ntubtob.mobile_notification_recipients "
+                        "WHERE notification_id=:id"
+                    ),
+                    {"id": notification_id},
+                )
+                .scalars()
+                .all()
+            )
+        self.assertEqual(recipients, [officer.OFFICER_PERSON_ID])
 
     def test_wrong_subject_changes_nothing(self):
         with self.assertRaisesRegex(StagingContractError, "identity is drifted"):
