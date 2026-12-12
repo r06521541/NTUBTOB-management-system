@@ -1679,6 +1679,7 @@ class _BasicGamesViewState extends State<BasicGamesView> {
                         onTerminalSession: widget.onProfileTerminalSession,
                         api: widget.api,
                         games: widget.games,
+                        clock: widget.memberActionClock,
                         online: widget.online),
                     _HomeTab.reports => AttendanceOverviewPage(
                         api: widget.api,
@@ -2754,6 +2755,7 @@ class ScheduleDiscoveryPage extends StatefulWidget {
     this.principalScope,
     this.onTerminalSession,
     this.includeEvents = true,
+    this.clock,
   });
 
   final BasicApi api;
@@ -2763,12 +2765,14 @@ class ScheduleDiscoveryPage extends StatefulWidget {
   final String? principalScope;
   final Future<void> Function()? onTerminalSession;
   final bool includeEvents;
+  final DateTime Function()? clock;
 
   @override
   State<ScheduleDiscoveryPage> createState() => _ScheduleDiscoveryPageState();
 }
 
 class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
+  DateTime _now() => (widget.clock ?? DateTime.now)();
   bool _filtersExpanded = true;
   final _searchController = TextEditingController();
   final _scrollController = ScrollController();
@@ -2788,7 +2792,7 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
     _presentation =
         _combined ? SchedulePresentation.month : SchedulePresentation.agenda;
     _selectedDay = widget.games.isEmpty
-        ? ScheduleCalendarProjection.dateOnly(DateTime.now())
+        ? ScheduleCalendarProjection.dateOnly(_now())
         : ScheduleCalendarProjection.localGameDay(
             (List<Game>.of(widget.games)
                   ..sort(
@@ -2930,7 +2934,7 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
                   label: const Text('今天'),
                   onPressed: () => setState(() {
                         _selectedDay =
-                            ScheduleCalendarProjection.dateOnly(DateTime.now());
+                            ScheduleCalendarProjection.dateOnly(_now());
                         _presentation = SchedulePresentation.week;
                       })),
               TextButton.icon(
@@ -2938,14 +2942,14 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
                   icon: const Icon(Icons.skip_next),
                   label: const Text('下一場'),
                   onPressed: games
-                          .where((game) => game.startAt.isAfter(DateTime.now()))
+                          .where((game) => game.startAt.isAfter(_now()))
                           .isEmpty
                       ? null
                       : () => setState(() {
                             _selectedDay =
                                 ScheduleCalendarProjection.localGameDay(
                                     games.firstWhere((game) =>
-                                        game.startAt.isAfter(DateTime.now())));
+                                        game.startAt.isAfter(_now())));
                             _presentation = SchedulePresentation.week;
                           })),
               TextButton.icon(
@@ -3075,8 +3079,7 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
                             key: const ValueKey('schedule-today'),
                             onPressed: () => setState(() {
                               _selectedDay =
-                                  ScheduleCalendarProjection.dateOnly(
-                                      DateTime.now());
+                                  ScheduleCalendarProjection.dateOnly(_now());
                             }),
                             child: const Text('今天'),
                           ),
@@ -3300,7 +3303,7 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
     AppVisualTokens tokens,
   ) {
     final activities = days.map(_eventsOnDay).toList();
-    final today = ScheduleCalendarProjection.dateOnly(DateTime.now());
+    final today = ScheduleCalendarProjection.dateOnly(_now());
     final spans = <TeamEvent, List<int>>{};
     for (final (index, events) in activities.indexed) {
       for (final event in events) {

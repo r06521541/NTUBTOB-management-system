@@ -504,8 +504,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(todayButton);
     await tester.pumpAndSettle();
-    final today = DateTime.now();
-    expect(find.text('${today.year} 年 ${today.month} 月'), findsOneWidget);
+    // "Today" is the demo clock (2026-10-27), not the wall clock.
+    expect(find.text('2026 年 10 月'), findsOneWidget);
   });
 
   testWidgets('production account surface is reachable without transport', (
