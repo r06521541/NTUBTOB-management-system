@@ -576,6 +576,37 @@ void main() {
     expect(calls, 1);
   });
 
+  testWidgets('sign-in screen shows the crest, status and login buttons', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 860));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var line = 0, google = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SignInScreen(
+            status: const AuthStatePanel(
+                state: AuthViewState.loggedOut, compact: true),
+            actions: LoginActionButton(
+              state: AuthViewState.loggedOut,
+              onLogin: () => line++,
+              onGoogleLogin: () => google++,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(AppTeamLogo), findsOneWidget);
+    expect(find.text('臺大校友比賽報你知'), findsOneWidget);
+    expect(find.text('請使用 LINE 登入'), findsOneWidget);
+    expect(find.text('使用 Apple 登入'), findsNothing);
+    await tester.tap(find.text('使用 LINE 登入'));
+    await tester.tap(find.text('Google 登入'));
+    expect((line, google), (1, 1));
+    expect(tester.takeException(), isNull);
+  });
+
   test('fake versus real composition selects separate roots', () {
     final fake = entrypoint.composeRoot(
       AppConfig.parse(flavor: 'development', mode: 'fake'),

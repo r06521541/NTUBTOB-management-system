@@ -648,3 +648,31 @@ class AppStatusPanel extends StatelessWidget {
     );
   }
 }
+
+/// The team crest. Its artwork sits on the brand navy, so it blends into
+/// hero surfaces.
+class AppTeamLogo extends StatelessWidget {
+  const AppTeamLogo({super.key, this.size = 160});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: '臺大棒球隊隊徽',
+        image: true,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(size * 0.18),
+          child: Image.asset(
+            'assets/brand/team_logo.png',
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => SizedBox(
+              width: size,
+              height: size,
+              child: const ColoredBox(color: appBrandNavy),
+            ),
+          ),
+        ),
+      );
+}

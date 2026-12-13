@@ -238,51 +238,124 @@ class _OnboardingPageState extends State<OnboardingPage> {
     super.dispose();
   }
 
+  static const _pages = [
+    (
+      icon: null,
+      title: '歡迎使用隊務系統',
+      body: '用同一個入口掌握賽事、回覆與隊務通知。',
+    ),
+    (
+      icon: Icons.sports_baseball_outlined,
+      title: '賽事與通知',
+      body: '看賽程、收通知，一鍵回覆能不能出席。',
+    ),
+    (
+      icon: Icons.cloud_off_outlined,
+      title: '離線也能看',
+      body: '沒有網路時也能看上次的資料，畫面會標示可能不是最新。',
+    ),
+  ];
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(actions: [
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final last = _page == _pages.length - 1;
+    return Scaffold(
+      backgroundColor: appBrandNavy,
+      appBar: AppBar(
+        backgroundColor: appBrandNavy,
+        foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        actions: [
           widget.supportAction,
           TextButton(
               key: const ValueKey('skip-onboarding'),
+              style: TextButton.styleFrom(foregroundColor: tokens.heroMuted),
               onPressed: widget.onComplete,
               child: const Text('跳過'))
-        ]),
-        body: PageView(
-            controller: _controller,
-            onPageChanged: (value) => setState(() => _page = value),
-            children: const [
-              Padding(
-                padding: EdgeInsets.all(24),
-                child: AppPageTitle(
-                  title: '歡迎使用隊務系統',
-                  subtitle: '用同一個入口掌握賽事、回覆與隊務通知。',
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: Column(children: [
+          Expanded(
+            child: PageView(
+              controller: _controller,
+              onPageChanged: (value) => setState(() => _page = value),
+              children: [
+                for (final page in _pages)
+                  SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(32, 24, 32, 24),
+                    child: Column(children: [
+                      const SizedBox(height: 24),
+                      if (page.icon == null)
+                        const AppTeamLogo(size: 176)
+                      else
+                        Container(
+                          width: 132,
+                          height: 132,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white.withValues(alpha: 0.06),
+                            border: Border.all(color: appBrandGold, width: 2),
+                          ),
+                          child: Icon(page.icon, size: 60, color: appBrandGold),
+                        ),
+                      const SizedBox(height: 32),
+                      Text(page.title,
+                          textAlign: TextAlign.center,
+                          style: textTheme.headlineSmall?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 12),
+                      Text(page.body,
+                          textAlign: TextAlign.center,
+                          style: textTheme.bodyLarge
+                              ?.copyWith(color: tokens.heroMuted, height: 1.5)),
+                    ]),
+                  ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+            child: Row(children: [
+              for (var index = 0; index < _pages.length; index++)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  margin: const EdgeInsets.only(right: 6),
+                  width: index == _page ? 22 : 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: index == _page ? appBrandGold : tokens.heroBorder,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
                 ),
-              ),
-              Padding(
-                padding: EdgeInsets.all(24),
-                child: AppPageTitle(
-                  title: '賽事與通知',
-                  subtitle: '登入後就能看到球隊的賽事和通知。',
+              const Spacer(),
+              FilledButton.icon(
+                key: ValueKey(last ? 'complete-onboarding' : 'next-onboarding'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: appBrandGold,
+                  foregroundColor: appBrandNavy,
+                  minimumSize: const Size(132, 48),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
                 ),
-              ),
-              Padding(
-                padding: EdgeInsets.all(24),
-                child: AppNoticePanel(
-                  title: '離線也能看',
-                  message: '沒有網路時也能看上次的資料，畫面會標示可能不是最新。',
-                ),
+                onPressed: last
+                    ? widget.onComplete
+                    : () => _controller.nextPage(
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeOut),
+                iconAlignment: IconAlignment.end,
+                icon: Icon(last ? Icons.check : Icons.arrow_forward),
+                label: Text(last ? '開始使用' : '下一步',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
               ),
             ]),
-        floatingActionButton: _page == 2
-            ? FloatingActionButton.extended(
-                key: const ValueKey('complete-onboarding'),
-                onPressed: widget.onComplete,
-                label: const Text('開始使用'))
-            : FloatingActionButton(
-                key: const ValueKey('next-onboarding'),
-                onPressed: () => _controller.nextPage(
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOut),
-                child: const Icon(Icons.arrow_forward)),
-      );
+          ),
+        ]),
+      ),
+    );
+  }
 }

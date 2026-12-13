@@ -129,9 +129,13 @@ class AuthStatePanel extends StatelessWidget {
     super.key,
     required this.state,
     this.onRecoverIdentity,
+    this.compact = false,
   });
   final AuthViewState state;
   final VoidCallback? onRecoverIdentity;
+
+  /// Renders the status as one line, for the sign-in sheet.
+  final bool compact;
   @override
   Widget build(BuildContext context) {
     final (icon, label) = switch (state) {
@@ -161,13 +165,39 @@ class AuthStatePanel extends StatelessWidget {
         child: SizedBox(
           width: 320,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            AppStatusPanel(
-              icon: icon,
-              title: label,
-              loading: state == AuthViewState.booting ||
-                  state == AuthViewState.exchanging,
-              liveRegion: true,
-            ),
+            if (compact)
+              ExcludeSemantics(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (state == AuthViewState.booting ||
+                        state == AuthViewState.exchanging)
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    else
+                      Icon(icon, size: 18, color: context.appTokens.muted),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(label,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodyMedium
+                              ?.copyWith(color: context.appTokens.muted)),
+                    ),
+                  ],
+                ),
+              )
+            else
+              AppStatusPanel(
+                icon: icon,
+                title: label,
+                loading: state == AuthViewState.booting ||
+                    state == AuthViewState.exchanging,
+                liveRegion: true,
+              ),
             if ((state == AuthViewState.identityPending ||
                     state == AuthViewState.accountUnavailable) &&
                 onRecoverIdentity != null)
@@ -895,39 +925,53 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
                 onComplete: _completeOnboarding,
                 supportAction: const SupportAppInfoAction(),
               )
-            : Scaffold(
-                appBar: AppBar(
-                  title: const Text('隊務系統'),
-                  actions: const [SupportAppInfoAction()],
-                ),
-                body: DebugCacheSessionComposition(
-                  aggregate: cacheSessionAggregate,
-                  diagnosticEnabled: widget.diagnosticEnabled,
-                  child: state == AuthViewState.authenticated ||
-                          state == AuthViewState.offline
-                      ? BasicGamesView(
-                          api: _api!,
-                          person: person!,
-                          games: games,
-                          online: state == AuthViewState.authenticated,
-                          lastSyncedAt: lastSyncedAt!,
-                          principalProvenance: principalProvenance,
-                          reportCache: _reportCache,
-                          notificationController:
-                              _notificationControllerFor(person!),
-                          onRefresh: _loadBasic,
-                          onPersonUpdated: _profileUpdateCallback(),
-                          onProfileTerminalSession:
-                              _handleProfileTerminalSession,
-                          onOpenSettings: _openSettings,
-                          identityLink: _identityLink,
-                          platform:
-                              nativePlatformName(Theme.of(context).platform),
-                          deletionClient: _deletionClientFor(),
-                          onLogout: _logout,
-                        )
-                      : AuthStatePanel(
+            : state == AuthViewState.authenticated ||
+                    state == AuthViewState.offline
+                ? Scaffold(
+                    appBar: AppBar(
+                      title: const Text('隊務系統'),
+                      actions: const [SupportAppInfoAction()],
+                    ),
+                    body: DebugCacheSessionComposition(
+                      aggregate: cacheSessionAggregate,
+                      diagnosticEnabled: widget.diagnosticEnabled,
+                      child: BasicGamesView(
+                        api: _api!,
+                        person: person!,
+                        games: games,
+                        online: state == AuthViewState.authenticated,
+                        lastSyncedAt: lastSyncedAt!,
+                        principalProvenance: principalProvenance,
+                        reportCache: _reportCache,
+                        notificationController:
+                            _notificationControllerFor(person!),
+                        onRefresh: _loadBasic,
+                        onPersonUpdated: _profileUpdateCallback(),
+                        onProfileTerminalSession: _handleProfileTerminalSession,
+                        onOpenSettings: _openSettings,
+                        identityLink: _identityLink,
+                        platform:
+                            nativePlatformName(Theme.of(context).platform),
+                        deletionClient: _deletionClientFor(),
+                        onLogout: _logout,
+                      ),
+                    ),
+                  )
+                : Scaffold(
+                    backgroundColor: appBrandNavy,
+                    appBar: AppBar(
+                      backgroundColor: appBrandNavy,
+                      foregroundColor: Colors.white,
+                      surfaceTintColor: Colors.transparent,
+                      actions: const [SupportAppInfoAction()],
+                    ),
+                    body: DebugCacheSessionComposition(
+                      aggregate: cacheSessionAggregate,
+                      diagnosticEnabled: widget.diagnosticEnabled,
+                      child: SignInScreen(
+                        status: AuthStatePanel(
                           state: state,
+                          compact: true,
                           onRecoverIdentity: shouldOfferIdentityRecovery(
                                   state: state,
                                   pendingReviewCredential:
@@ -936,17 +980,17 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
                               ? _openIdentityRecovery
                               : null,
                         ),
-                ),
-                floatingActionButton: state == AuthViewState.authenticated
-                    ? null
-                    : LoginActionButton(
-                        state: state,
-                        onLogin: _login == null ? null : _signIn,
-                        onGoogleLogin:
-                            _googleLogin == null ? null : _signInGoogle,
-                        onAppleLogin: _appleLogin == null ? null : _signInApple,
+                        actions: LoginActionButton(
+                          state: state,
+                          onLogin: _login == null ? null : _signIn,
+                          onGoogleLogin:
+                              _googleLogin == null ? null : _signInGoogle,
+                          onAppleLogin:
+                              _appleLogin == null ? null : _signInApple,
+                        ),
                       ),
-              ),
+                    ),
+                  ),
       );
 
   Future<void> _completeOnboarding() async {
@@ -1096,36 +1140,140 @@ class LoginActionButton extends StatelessWidget {
     AuthViewState.recoverableError,
   };
 
+  static const _lineGreen = Color(0xff06c755);
+
   @override
   Widget build(BuildContext context) {
     if (!_retryableStates.contains(state)) return const SizedBox.shrink();
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        if (onAppleLogin != null) ...[
-          FloatingActionButton.extended(
-            heroTag: 'apple-login',
-            onPressed: onAppleLogin,
-            label: const Text('使用 Apple 登入'),
-            icon: const Icon(Icons.apple),
+    final tokens = context.appTokens;
+    const shape = RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(14)));
+    const size = Size.fromHeight(52);
+    final outlined = OutlinedButton.styleFrom(
+      minimumSize: size,
+      shape: shape,
+      foregroundColor: tokens.text,
+      backgroundColor: tokens.surface,
+      side: BorderSide(color: tokens.border),
+    );
+    return SizedBox(
+      width: 340,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Tooltip(
+            message: 'LINE 登入',
+            child: FilledButton.icon(
+              key: const ValueKey('line-login'),
+              onPressed: onLogin,
+              style: FilledButton.styleFrom(
+                minimumSize: size,
+                shape: shape,
+                backgroundColor: _lineGreen,
+                foregroundColor: Colors.white,
+              ),
+              icon: const Icon(Icons.chat_bubble_rounded),
+              label: const Text('使用 LINE 登入',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            key: const ValueKey('google-login'),
+            onPressed: onGoogleLogin,
+            style: outlined,
+            icon: const Icon(Icons.g_mobiledata_rounded, size: 28),
+            label: const Text('Google 登入'),
+          ),
+          if (onAppleLogin != null) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: const ValueKey('apple-login'),
+              onPressed: onAppleLogin,
+              style: outlined,
+              icon: const Icon(Icons.apple),
+              label: const Text('使用 Apple 登入'),
+            ),
+          ],
         ],
-        FloatingActionButton.extended(
-          heroTag: 'google-login',
-          onPressed: onGoogleLogin,
-          label: const Text('Google 登入'),
-          icon: const Icon(Icons.login),
+      ),
+    );
+  }
+}
+
+/// The signed-out home: a navy scoreboard band with the crest, and a sheet
+/// holding the auth status and the sign-in buttons.
+class SignInScreen extends StatelessWidget {
+  const SignInScreen({super.key, required this.status, required this.actions});
+
+  final Widget status;
+  final Widget actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    return ColoredBox(
+      color: appBrandNavy,
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: IntrinsicHeight(
+              child: Column(children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const AppTeamLogo(size: 168),
+                        const SizedBox(height: 18),
+                        Text('臺大校友比賽報你知',
+                            key: const ValueKey('sign-in-title'),
+                            textAlign: TextAlign.center,
+                            style: textTheme.headlineSmall?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 6),
+                        Text('賽程、出席回覆與隊務通知，都在這裡。',
+                            textAlign: TextAlign.center,
+                            style: textTheme.bodyMedium
+                                ?.copyWith(color: tokens.heroMuted)),
+                      ],
+                    ),
+                  ),
+                ),
+                Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: tokens.canvas,
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(28)),
+                    border: const Border(
+                        top: BorderSide(color: appBrandGold, width: 3)),
+                  ),
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
+                  child: SafeArea(
+                    top: false,
+                    child: Column(children: [
+                      status,
+                      const SizedBox(height: 18),
+                      actions,
+                      const SizedBox(height: 14),
+                      Text('限球隊成員使用；第一次登入需等待幹部確認身分。',
+                          textAlign: TextAlign.center,
+                          style: textTheme.bodySmall
+                              ?.copyWith(color: tokens.muted)),
+                    ]),
+                  ),
+                ),
+              ]),
+            ),
+          ),
         ),
-        const SizedBox(height: 12),
-        FloatingActionButton(
-          heroTag: 'line-login',
-          onPressed: onLogin,
-          tooltip: 'LINE 登入',
-          child: const Icon(Icons.login),
-        ),
-      ],
+      ),
     );
   }
 }

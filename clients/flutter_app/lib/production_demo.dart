@@ -394,6 +394,36 @@ class _ProductionDemoShellState extends State<ProductionDemoShell> {
                 child: const Text('設定情境'),
               ),
               TextButton(
+                key: const ValueKey('demo-sign-in'),
+                onPressed: () =>
+                    Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (routeContext) {
+                    void notice() =>
+                        ScaffoldMessenger.of(routeContext).showSnackBar(
+                            const SnackBar(content: Text('示範模式不會真的登入。')));
+                    return Scaffold(
+                      backgroundColor: appBrandNavy,
+                      appBar: AppBar(
+                        backgroundColor: appBrandNavy,
+                        foregroundColor: Colors.white,
+                        surfaceTintColor: Colors.transparent,
+                      ),
+                      body: SignInScreen(
+                        status: const AuthStatePanel(
+                            state: AuthViewState.loggedOut, compact: true),
+                        actions: LoginActionButton(
+                          state: AuthViewState.loggedOut,
+                          onLogin: notice,
+                          onGoogleLogin: notice,
+                          onAppleLogin: notice,
+                        ),
+                      ),
+                    );
+                  },
+                )),
+                child: const Text('登入畫面情境'),
+              ),
+              TextButton(
                 key: const ValueKey('demo-onboarding'),
                 onPressed: () =>
                     Navigator.of(context).push(MaterialPageRoute<void>(
