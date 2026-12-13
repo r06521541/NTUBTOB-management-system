@@ -229,8 +229,10 @@ void main() {
         findsOneWidget,
       );
 
+      await tester.tap(find.byKey(const ValueKey('event-apply-all')));
+      await tester.pumpAndSettle();
       await tester.tap(
-        find.byKey(const ValueKey('event-reply-attending-apply-all')),
+        find.byKey(const ValueKey('event-reply-attending')),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('確認回覆'));
@@ -760,6 +762,66 @@ void main() {
     expect(find.text('已回覆'), findsOneWidget);
     expect(find.text('劉品安'), findsOneWidget);
     expect(probe.reportReads, overviewReads + 1);
+    expect(probe.unexpectedTransportCalls, 0);
+  });
+
+  testWidgets('Officer reminds one tracked player about this game', (
+    tester,
+  ) async {
+    final probe = ProductionDemoProbe();
+    await pumpDemo(tester, probe: probe);
+    await tester.tap(find.byKey(const ValueKey('demo-persona-officer')));
+    await tester.pumpAndSettle();
+    await reveal(tester, find.byKey(const ValueKey('management-report-entry')));
+    await tester.tap(find.byKey(const ValueKey('management-report-entry')));
+    await tester.pumpAndSettle();
+    await tester
+        .tap(find.byKey(const ValueKey('attendance-overview-game_901')));
+    await tester.pumpAndSettle();
+
+    final remind = find.byWidgetPredicate((widget) =>
+        widget.key is ValueKey<String> &&
+        (widget.key! as ValueKey<String>).value.startsWith('tracking-remind-'));
+    await reveal(tester, remind.first);
+    await tester.tap(remind.first);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OfficerNotificationPublishingPage), findsOneWidget);
+    expect(find.byKey(const ValueKey('publishing-recipient')), findsOneWidget);
+    expect(find.byKey(const ValueKey('publishing-person-id')), findsNothing);
+    expect(find.textContaining('提醒回覆：'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('publishing-preview')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('publishing-preview-result')),
+        findsOneWidget);
+    await tester.enterText(
+        find.byKey(const ValueKey('publishing-confirmation')), 'PUBLISH 1');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('publishing-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('通知已發布'), findsOneWidget);
+    expect(probe.unexpectedTransportCalls, 0);
+  });
+
+  testWidgets('a game reminder notification offers the reply inline', (
+    tester,
+  ) async {
+    final probe = ProductionDemoProbe();
+    await pumpDemo(tester, probe: probe);
+    await reveal(tester, find.byKey(const ValueKey('home-tab-notifications')));
+    await tester.tap(find.byKey(const ValueKey('home-tab-notifications')));
+    await tester.pumpAndSettle();
+
+    final inline =
+        find.byKey(const ValueKey('notification-game-notification_905'));
+    expect(inline, findsOneWidget);
+    expect(
+        find.descendant(
+            of: inline, matching: find.byType(NextAuthorizedGameCard)),
+        findsOneWidget);
+    // A notification without a game destination gets no inline card.
+    expect(find.byKey(const ValueKey('notification-game-notification_901')),
+        findsNothing);
     expect(probe.unexpectedTransportCalls, 0);
   });
 

@@ -914,6 +914,8 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
   Widget build(BuildContext context) => MaterialApp(
         navigatorKey: _navigatorKey,
         title: '臺大校友比賽報你知',
+        builder: (context, child) =>
+            ReportReminderHost(child: child ?? const SizedBox.shrink()),
         locale: const Locale('zh', 'TW'),
         supportedLocales: const [Locale('zh', 'TW')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -1490,10 +1492,98 @@ class _BasicGamesViewState extends State<BasicGamesView> {
     }
   }
 
+  ReminderLauncherSlot? _reminderHost;
+
+  void _syncReminderLauncher() {
+    final host = _reminderHost;
+    if (host == null) return;
+    final launcher = widget.online && widget.person.canPublishNotifications
+        ? _launchReminder
+        : null;
+    // Listeners rebuild, so never change the host while a frame is building.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) host.offer(launcher);
+    });
+  }
+
+  void _launchReminder(BuildContext context, ReminderRequest request) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => OfficerNotificationPublishingPage(
+        client: widget.publishingClient ??
+            OfficerNotificationPublisher(widget.api.session, widget.person),
+        games: widget.games,
+        reminder: request,
+      ),
+    ));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final host = ReportReminderHost.maybeOf(context);
+    if (!identical(host, _reminderHost)) {
+      _reminderHost = host;
+      _syncReminderLauncher();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant BasicGamesView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.online != widget.online ||
+        oldWidget.person != widget.person) {
+      _syncReminderLauncher();
+    }
+  }
+
   @override
   void dispose() {
+    final host = _reminderHost;
+    if (host != null) {
+      final launcher = _launchReminder;
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => host.withdraw(launcher));
+    }
     _scrollController.dispose();
     super.dispose();
+  }
+
+  /// A personal reminder about an upcoming game shows that game inline, so
+  /// the member can reply without leaving the notification list.
+  Widget? _notificationAttachment(MobileNotification item) {
+    if (!widget.online ||
+        item.destination.type != NotificationDestinationType.game) {
+      return null;
+    }
+    Game? game;
+    for (final candidate in widget.games) {
+      if (candidate.id == item.destination.id) game = candidate;
+    }
+    if (game == null) return null;
+    final target = game;
+    return Container(
+      key: ValueKey('notification-game-${item.id}'),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: context.appTokens.hero,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: NextAuthorizedGameCard(
+        api: widget.api,
+        game: target,
+        online: widget.online,
+        hero: true,
+        wrapInCard: false,
+        actionKey: ValueKey('notification-reply-${item.id}'),
+        onOpen: () => _openNotificationDestination(item),
+        onReplySaved: () async {
+          if (!item.isRead) {
+            await widget.notificationController
+                ?.markRead(item.id, online: widget.online);
+          }
+        },
+      ),
+    );
   }
 
   @override
@@ -1862,7 +1952,8 @@ class _BasicGamesViewState extends State<BasicGamesView> {
                     _HomeTab.notifications => NotificationCenter(
                         controller: widget.notificationController!,
                         online: widget.online,
-                        onOpen: _openNotificationDestination),
+                        onOpen: _openNotificationDestination,
+                        attachmentBuilder: _notificationAttachment),
                     _HomeTab.account => Material(
                         color: context.appTokens.canvas,
                         child: ListView(
@@ -2594,36 +2685,17 @@ class _EventDetailPageState extends State<EventDetailPage> {
               : ListView(
                   padding: const EdgeInsets.all(AppSpacing.regular),
                   children: [
-                    AppSurfaceCard(
-                      padding: const EdgeInsets.all(AppSpacing.generous),
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            AppPageTitle(title: event.title),
-                            const SizedBox(height: AppSpacing.regular),
-                            Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Icon(Icons.calendar_today_outlined,
-                                      size: 18),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                      child:
-                                          Text(_eventMetadata(context, event))),
-                                ]),
-                            const SizedBox(height: AppSpacing.compact),
-                            AppStatusBadge(
-                                label:
-                                    '受邀身分：${_participationCategoryLabel(event.participationCategory)}'),
-                            GameDayTools(
-                                id: event.id,
-                                title: event.title,
-                                start: event.startAt,
-                                end: event.endAt),
-                          ]),
+                    _EventHeader(event: event),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: GameDayTools(
+                          id: event.id,
+                          title: event.title,
+                          start: event.startAt,
+                          end: event.endAt),
                     ),
                     if (event.cancelled) ...[
-                      const SizedBox(height: AppSpacing.regular),
+                      const SizedBox(height: AppSpacing.compact),
                       const AppStatusPanel(
                         key: ValueKey('event-cancelled'),
                         icon: Icons.event_busy,
@@ -2633,167 +2705,329 @@ class _EventDetailPageState extends State<EventDetailPage> {
                     ],
                     if (event.attendance != null) ...[
                       const SizedBox(height: AppSpacing.compact),
-                      AppSurfaceCard(
-                          padding: const EdgeInsets.all(AppSpacing.regular),
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const AppPageTitle(title: '整體活動出席'),
-                                const SizedBox(height: AppSpacing.compact),
-                                _EventReplyBadge(
-                                    reply: event.attendance!.ownReply),
-                                const SizedBox(height: AppSpacing.compact),
-                                const Text('回覆整體活動；比賽出席請另行回覆。'),
-                                Wrap(
-                                  spacing: AppSpacing.compact,
-                                  runSpacing: 0,
-                                  children: [
-                                    for (final reply
-                                        in EventAttendanceReply.values)
-                                      FilledButton.tonal(
-                                        style: FilledButton.styleFrom(
-                                            visualDensity:
-                                                VisualDensity.compact),
-                                        key: ValueKey(
-                                            'event-reply-${reply.wire}'),
-                                        onPressed: _saving
-                                            ? null
-                                            : () => _replyEvent(reply, false),
-                                        child: Text(_eventReplyLabel(reply)),
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(height: AppSpacing.compact),
-                                Text('一併更新一般行程',
-                                    style:
-                                        Theme.of(context).textTheme.labelLarge),
-                                Wrap(
-                                    spacing: AppSpacing.compact,
-                                    runSpacing: 0,
-                                    children: [
-                                      for (final reply
-                                          in EventAttendanceReply.values)
-                                        OutlinedButton(
-                                          style: OutlinedButton.styleFrom(
-                                              visualDensity:
-                                                  VisualDensity.compact),
-                                          key: ValueKey(
-                                              'event-reply-${reply.wire}-apply-all'),
-                                          onPressed: _saving
-                                              ? null
-                                              : () => _replyEvent(reply, true),
-                                          child: Text(
-                                              '${_eventReplyLabel(reply)}並套用'),
-                                        ),
-                                    ]),
-                              ])),
+                      _eventReplyCard(context, event),
                     ],
                     if (_mutationMessage != null) ...[
                       const SizedBox(height: AppSpacing.compact),
-                      Text(
-                        _mutationMessage!,
+                      AppNoticePanel(
                         key: const ValueKey('event-mutation-message'),
+                        title: '出席回覆',
+                        message: _mutationMessage!,
                       ),
                     ],
-                    const SizedBox(height: AppSpacing.regular),
-                    Text('行程', style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: AppSpacing.generous),
+                    Row(children: [
+                      Text('行程',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w700)),
+                      const SizedBox(width: 8),
+                      if (event.activities.isNotEmpty)
+                        Text('${event.activities.length} 項',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(color: context.appTokens.muted)),
+                    ]),
                     const SizedBox(height: AppSpacing.compact),
                     if (event.activities.isEmpty)
-                      const AppStatusPanel(
-                        key: ValueKey('activities-empty'),
-                        icon: Icons.schedule_outlined,
-                        title: '尚無行程',
-                        message: '此活動目前沒有可顯示的行程項目。',
+                      Padding(
+                        key: const ValueKey('activities-empty'),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text('這個活動沒有分行程，回覆上面的整體活動即可。',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(color: context.appTokens.muted)),
                       ),
-                    for (final activity in event.activities)
+                    for (final activity in event.activities) ...[
                       _activityTile(context, activity),
+                      const SizedBox(height: AppSpacing.compact),
+                    ],
                   ],
                 ),
     );
   }
 
-  Widget _activityTile(BuildContext context, EventActivity activity) {
-    final game = visibleLinkedGame(activity.linkedGameId, widget.visibleGames);
+  bool _applyToActivities = false;
+
+  Widget _eventReplyCard(BuildContext context, TeamEvent event) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final ordinary = event.activities
+        .where((activity) =>
+            activity.attendance != null && activity.linkedGameId == null)
+        .length;
     return AppSurfaceCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ListTile(
-            key: ValueKey('activity-${activity.id}'),
-            leading: const Icon(Icons.schedule_outlined),
-            title: Text(activity.title,
-                style: Theme.of(context).textTheme.titleMedium),
-            subtitle: Text(_activityMetadata(context, activity,
-                eventDate: _event?.startAt)),
-            trailing: game == null ? null : const Icon(Icons.sports_basketball),
-            onTap: game == null
-                ? null
-                : () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => GameDetailPage(
-                          onOpenReport: widget.onOpenReport,
-                          api: widget.api,
-                          gameId: game.id,
-                        ),
-                      ),
-                    ),
+      padding: const EdgeInsets.all(AppSpacing.regular),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text('整體活動出席',
+                style: textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700)),
           ),
-          if (activity.attendance != null)
-            Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: AppSpacing.regular),
-              child: _EventReplyBadge(reply: activity.attendance!.ownReply),
+          _EventReplyBadge(reply: event.attendance!.ownReply),
+        ]),
+        if (event.activities
+            .any((activity) => activity.linkedGameId != null)) ...[
+          const SizedBox(height: 4),
+          Text('比賽出席請在下方行程另外回覆。',
+              style: textTheme.bodySmall?.copyWith(color: tokens.muted)),
+        ],
+        const SizedBox(height: 12),
+        _eventReplyOptions(
+          keyPrefix: 'event-reply',
+          selected: event.attendance!.ownReply,
+          onReply: _saving
+              ? null
+              : (reply) => _replyEvent(reply, _applyToActivities),
+        ),
+        if (ordinary > 0) ...[
+          const SizedBox(height: 4),
+          SwitchListTile(
+            key: const ValueKey('event-apply-all'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            value: _applyToActivities,
+            onChanged: _saving
+                ? null
+                : (value) => setState(() => _applyToActivities = value),
+            title: Text('同時套用到 $ordinary 個一般行程'),
+            subtitle: const Text('比賽不會被一起改。'),
+          ),
+        ],
+      ]),
+    );
+  }
+
+  Widget _activityTile(BuildContext context, EventActivity activity) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final game = visibleLinkedGame(activity.linkedGameId, widget.visibleGames);
+    final start = activity.startAt.toLocal();
+    void openGame() => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => GameDetailPage(
+              onOpenReport: widget.onOpenReport,
+              api: widget.api,
+              gameId: game!.id,
             ),
-          if (game != null)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: AppSpacing.regular),
-              child: Text('比賽出席請在下方另行回覆'),
+          ),
+        );
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(AppSpacing.regular),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            key: ValueKey('activity-${activity.id}'),
+            onTap: game == null ? null : openGame,
+            borderRadius: BorderRadius.circular(12),
+            child: Row(children: [
+              Container(
+                width: 56,
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: BoxDecoration(
+                  color: game == null ? tokens.canvas : tokens.hero,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(children: [
+                  Text(
+                      '${start.hour.toString().padLeft(2, '0')}:${start.minute.toString().padLeft(2, '0')}',
+                      style: appNumericStyle(
+                          size: 18,
+                          color: game == null ? tokens.text : Colors.white)),
+                  Icon(
+                      game == null
+                          ? Icons.schedule_outlined
+                          : Icons.sports_baseball_outlined,
+                      size: 16,
+                      color: game == null ? tokens.muted : appBrandGold),
+                ]),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(activity.title,
+                          style: textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 2),
+                      Text(
+                          _activityMetadata(context, activity,
+                              eventDate: _event?.startAt),
+                          style: textTheme.bodySmall
+                              ?.copyWith(color: tokens.muted)),
+                    ]),
+              ),
+              if (activity.attendance != null)
+                _EventReplyBadge(reply: activity.attendance!.ownReply)
+              else if (game != null)
+                Icon(Icons.chevron_right, color: tokens.muted),
+            ]),
+          ),
+          if (activity.attendance != null) ...[
+            const SizedBox(height: 12),
+            _eventReplyOptions(
+              keyPrefix: 'activity-${activity.id}-reply',
+              selected: activity.attendance!.ownReply,
+              compact: true,
+              onReply:
+                  _saving ? null : (reply) => _replyActivity(activity, reply),
             ),
-          if (activity.attendance != null)
-            Padding(
-              padding: const EdgeInsets.only(
-                left: AppSpacing.regular,
-                right: AppSpacing.regular,
-                bottom: AppSpacing.regular,
-              ),
-              child: Wrap(
-                spacing: AppSpacing.compact,
-                children: [
-                  for (final reply in EventAttendanceReply.values)
-                    OutlinedButton(
-                      key: ValueKey(
-                          'activity-${activity.id}-reply-${reply.wire}'),
-                      onPressed: _saving
-                          ? null
-                          : () => _replyActivity(activity, reply),
-                      child: Text(_eventReplyLabel(reply)),
-                    ),
-                ],
-              ),
+          ],
+          if (game != null) ...[
+            const SizedBox(height: 12),
+            Text('比賽出席（另外回覆）',
+                style: textTheme.labelMedium?.copyWith(color: tokens.muted)),
+            const SizedBox(height: 6),
+            _attendanceReplyOptions(
+              keyPrefix: 'activity-${activity.id}-game-reply',
+              selected: null,
+              onReply: (reply) {
+                if (!_saving) _replyLinkedGame(game, reply);
+              },
             ),
-          if (game != null)
-            Padding(
-              padding: const EdgeInsets.only(
-                left: AppSpacing.regular,
-                right: AppSpacing.regular,
-                bottom: AppSpacing.regular,
-              ),
-              child: Wrap(
-                spacing: AppSpacing.compact,
-                children: [
-                  for (final reply in AttendanceReply.values)
-                    OutlinedButton(
-                      key: ValueKey(
-                          'activity-${activity.id}-game-reply-${reply.wire}'),
-                      onPressed:
-                          _saving ? null : () => _replyLinkedGame(game, reply),
-                      child: Text(_replyLabel(reply)),
-                    ),
-                ],
-              ),
-            ),
+          ],
         ],
       ),
+    );
+  }
+}
+
+String _eventReplyEmoji(EventAttendanceReply reply) => switch (reply) {
+      EventAttendanceReply.attending => '⭕',
+      EventAttendanceReply.notAttending => '❌',
+      EventAttendanceReply.maybe => '🤔',
+    };
+
+Widget _eventReplyOptions({
+  required String keyPrefix,
+  required EventAttendanceReply? selected,
+  required ValueChanged<EventAttendanceReply>? onReply,
+  bool compact = false,
+}) =>
+    Builder(builder: (context) {
+      final tokens = context.appTokens;
+      final scheme = Theme.of(context).colorScheme;
+      return Row(children: [
+        for (final (index, reply) in EventAttendanceReply.values.indexed) ...[
+          if (index > 0) const SizedBox(width: 6),
+          Expanded(
+            child: ChoiceChip(
+              key: ValueKey('$keyPrefix-${reply.wire}'),
+              label: SizedBox(
+                width: double.infinity,
+                child: Text(
+                    '${_eventReplyLabel(reply)}${_eventReplyEmoji(reply)}',
+                    textAlign: TextAlign.center),
+              ),
+              labelStyle: TextStyle(
+                fontSize: compact ? 14 : 16,
+                fontWeight: FontWeight.w700,
+                color: selected == reply ? scheme.onPrimary : tokens.text,
+              ),
+              labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+              padding: EdgeInsets.symmetric(vertical: compact ? 6 : 10),
+              showCheckmark: false,
+              selectedColor: scheme.primary,
+              backgroundColor: tokens.surface,
+              side: BorderSide(
+                  color: selected == reply ? scheme.primary : tokens.border),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(compact ? 12 : 14)),
+              selected: selected == reply,
+              onSelected: onReply == null ? null : (_) => onReply(reply),
+            ),
+          ),
+        ],
+      ]);
+    });
+
+/// Navy event banner: name, when it happens and who is invited.
+class _EventHeader extends StatelessWidget {
+  const _EventHeader({required this.event});
+  final TeamEvent event;
+
+  static const _weekdays = ['一', '二', '三', '四', '五', '六', '日'];
+
+  static String _day(DateTime local) =>
+      '${local.month}/${local.day} 週${_weekdays[local.weekday - 1]}';
+
+  static String _clock(DateTime local) =>
+      '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final start = event.startAt.toLocal();
+    final end = event.endAt?.toLocal();
+    final sameDay = end == null || DateUtils.isSameDay(start, end);
+    final dayLine = sameDay ? _day(start) : '${_day(start)} → ${_day(end)}';
+    final timeLine = end == null
+        ? '${_clock(start)} 開始'
+        : sameDay
+            ? '${_clock(start)}–${_clock(end)}'
+            : '${_clock(start)} 開始・${_clock(end)} 結束';
+    return Container(
+      key: const ValueKey('event-header'),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: tokens.hero,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.groups_2_outlined, size: 16, color: appBrandGold),
+          const SizedBox(width: 6),
+          Text('球隊活動',
+              style: textTheme.labelMedium
+                  ?.copyWith(color: appBrandGold, fontWeight: FontWeight.w700)),
+        ]),
+        const SizedBox(height: 8),
+        Text(event.title,
+            style: textTheme.headlineSmall
+                ?.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 14),
+        Divider(height: 1, color: tokens.heroBorder),
+        const SizedBox(height: 12),
+        Semantics(
+          label: _eventMetadata(context, event),
+          excludeSemantics: true,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.calendar_today_outlined,
+                size: 18, color: appBrandGold),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(dayLine,
+                        style: appNumericStyle(size: 22, color: Colors.white)),
+                    Text(timeLine,
+                        style: textTheme.bodyMedium
+                            ?.copyWith(color: tokens.heroMuted)),
+                  ]),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: tokens.heroBorder),
+          ),
+          child: Text(
+              '受邀身分：${_participationCategoryLabel(event.participationCategory)}',
+              style: textTheme.labelMedium?.copyWith(color: Colors.white)),
+        ),
+      ]),
     );
   }
 }
@@ -4766,10 +5000,14 @@ class OfficerNotificationPublishingPage extends StatefulWidget {
     required this.client,
     required this.games,
     this.ids,
+    this.reminder,
   });
   final NotificationPublishingClient client;
   final List<Game> games;
   final SecureIds? ids;
+
+  /// Prefills a personal notification that opens [ReminderRequest.gameId].
+  final ReminderRequest? reminder;
   @override
   State<OfficerNotificationPublishingPage> createState() =>
       _OfficerNotificationPublishingPageState();
@@ -4783,6 +5021,9 @@ class _OfficerNotificationPublishingPageState
   final _confirmation = TextEditingController();
   PublishingAudience audience = PublishingAudience.team;
   String? gameId;
+
+  /// Game a personal notification opens; null opens the notification itself.
+  String? linkedGameId;
   Map<String, dynamic>? preview;
   Map<String, dynamic>? draft;
   String? commandKey;
@@ -4795,6 +5036,26 @@ class _OfficerNotificationPublishingPageState
     super.initState();
     _ids = widget.ids ?? SecureIds();
     if (widget.games.isNotEmpty) gameId = widget.games.first.id;
+    final reminder = widget.reminder;
+    if (reminder != null) {
+      audience = PublishingAudience.individual;
+      _personId.text = reminder.personId;
+      linkedGameId = reminder.gameId;
+      _title.text = _clip('提醒回覆：${reminder.gameLabel}', 120);
+      _body.text = _clip(
+          '${reminder.displayName}，${reminder.gameLabel} 還沒收到你的出席回覆，'
+          '點這則通知就能直接回覆。',
+          500);
+    }
+  }
+
+  static String _clip(String value, int max) =>
+      value.length <= max ? value : value.substring(0, max);
+
+  static String _gameOption(Game game) {
+    final local = game.startAt.toLocal();
+    return '${local.month}/${local.day} '
+        '${game.homeTeam ?? '主隊'} vs ${game.awayTeam ?? '客隊'}';
   }
 
   @override
@@ -4826,7 +5087,9 @@ class _OfficerNotificationPublishingPageState
       'audience': audienceValue,
       'destination': audience == PublishingAudience.game
           ? {'type': 'game', 'game_id': gameId}
-          : {'type': 'notification'},
+          : audience == PublishingAudience.individual && linkedGameId != null
+              ? {'type': 'game', 'game_id': linkedGameId}
+              : {'type': 'notification'},
     };
   }
 
@@ -4912,11 +5175,46 @@ class _OfficerNotificationPublishingPageState
                         preview = null;
                       }),
             ),
-            if (audience == PublishingAudience.individual)
+            if (audience == PublishingAudience.individual &&
+                widget.reminder != null)
+              ListTile(
+                key: const ValueKey('publishing-recipient'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.person_outline),
+                title: Text('收件人：${widget.reminder!.displayName}'),
+              )
+            else if (audience == PublishingAudience.individual)
               TextField(
                 key: const ValueKey('publishing-person-id'),
                 controller: _personId,
                 decoration: const InputDecoration(labelText: 'Person ID'),
+              ),
+            if (audience == PublishingAudience.individual)
+              const SizedBox(height: AppSpacing.compact),
+            if (audience == PublishingAudience.individual)
+              DropdownButtonFormField<String?>(
+                key: const ValueKey('publishing-linked-game'),
+                initialValue: linkedGameId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: '點開後前往'),
+                items: [
+                  const DropdownMenuItem<String?>(
+                      value: null, child: Text('通知內容')),
+                  if (linkedGameId != null &&
+                      !widget.games.any((game) => game.id == linkedGameId))
+                    DropdownMenuItem<String?>(
+                        value: linkedGameId,
+                        child: Text(widget.reminder?.gameLabel ?? '指定賽事')),
+                  for (final game in widget.games)
+                    DropdownMenuItem<String?>(
+                        value: game.id, child: Text(_gameOption(game))),
+                ],
+                onChanged: busy
+                    ? null
+                    : (value) => setState(() {
+                          linkedGameId = value;
+                          preview = null;
+                        }),
               ),
             if (audience == PublishingAudience.game)
               DropdownButtonFormField<String>(
@@ -4925,7 +5223,8 @@ class _OfficerNotificationPublishingPageState
                 decoration: const InputDecoration(labelText: '賽事'),
                 items: [
                   for (final game in widget.games)
-                    DropdownMenuItem(value: game.id, child: Text(game.id)),
+                    DropdownMenuItem(
+                        value: game.id, child: Text(_gameOption(game))),
                 ],
                 onChanged: busy
                     ? null
@@ -4934,6 +5233,7 @@ class _OfficerNotificationPublishingPageState
                           preview = null;
                         }),
               ),
+            const SizedBox(height: AppSpacing.regular),
             TextField(
               key: const ValueKey('publishing-title'),
               controller: _title,

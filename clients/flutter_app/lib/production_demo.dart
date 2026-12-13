@@ -59,6 +59,8 @@ class ProductionDemoApp extends DemoApp {
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: '虛構產品展示・${flavor.displayLabel}',
+        builder: (context, child) =>
+            ReportReminderHost(child: child ?? const SizedBox.shrink()),
         scrollBehavior: const MaterialScrollBehavior().copyWith(dragDevices: {
           ...const MaterialScrollBehavior().dragDevices,
           PointerDeviceKind.mouse,
@@ -142,6 +144,7 @@ class _ProductionDemoShellState extends State<ProductionDemoShell> {
         'attendance:reply:self',
         'attendance:report:read',
         'notifications:read',
+        'notifications:publish',
       ],
       accessLevel: AccessLevel.officer);
 
@@ -457,6 +460,7 @@ class _ProductionDemoShellState extends State<ProductionDemoShell> {
                         : PrincipalProvenance.offlineCache,
                     reportCache: _reportCache,
                     notificationController: _notificationController(person),
+                    publishingClient: const _DemoPublishingClient(),
                     onRefresh: () async => true,
                     deletionClient: _deletionClient(person),
                   ),
@@ -562,9 +566,41 @@ class _RejectingProductionDemoTransport implements ApiTransport {
   }
 }
 
+/// Publishes nothing: previews one fictional recipient and confirms locally.
+class _DemoPublishingClient implements NotificationPublishingClient {
+  const _DemoPublishingClient();
+
+  @override
+  Future<Map<String, dynamic>> preview(Map<String, dynamic> draft) async => {
+        'draft': draft,
+        'recipient_count': 1,
+        'revision': List.filled(64, 'd').join(),
+        'confirmation_text': 'PUBLISH 1',
+      };
+
+  @override
+  Future<Map<String, dynamic>> confirm(
+    Map<String, dynamic> draft,
+    Map<String, dynamic> preview,
+    String key,
+  ) async =>
+      {'notification_id': 'notification_demo', 'status': 'published'};
+}
+
 class _ProductionDemoNotificationClient
     implements NotificationClient, PagedNotificationClient {
   List<MobileNotification> values = [
+    MobileNotification.fromJson({
+      'id': 'notification_905',
+      'type': 'officer_personal',
+      'title': '提醒回覆：示意猛虎隊 vs 虛構校友隊',
+      'body': '12/5 的比賽還沒收到你的出席回覆，在這裡就能直接回覆。',
+      'created_at': '2026-10-27T01:00:00Z',
+      'visible_until': '2027-01-25T01:00:00Z',
+      // Read, so the unread badge and first page stay as before.
+      'read_at': '2026-10-27T01:05:00Z',
+      'destination': {'type': 'game', 'game_id': 'game_903'},
+    }),
     MobileNotification.fromJson({
       'id': 'notification_901',
       'type': 'game_reminder',
@@ -620,8 +656,8 @@ class _ProductionDemoNotificationClient
         unreadOnly ? values.where((item) => !item.isRead).toList() : values;
     final index = cursor == null ? 0 : int.parse(cursor);
     if (index >= filtered.length) return const NotificationPage([], null);
-    // Fictional pages hold three items so the demo still exercises paging.
-    const pageSize = 3;
+    // Fictional pages hold four items so the demo still exercises paging.
+    const pageSize = 4;
     final end =
         index + pageSize < filtered.length ? index + pageSize : filtered.length;
     return NotificationPage(

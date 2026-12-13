@@ -1031,6 +1031,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
+    expect(find.byKey(const ValueKey('event-header')), findsOneWidget);
     for (final reply in EventAttendanceReply.values) {
       expect(find.byKey(ValueKey('event-reply-${reply.wire}')), findsOneWidget);
       expect(

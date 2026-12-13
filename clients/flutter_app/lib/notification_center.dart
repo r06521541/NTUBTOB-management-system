@@ -384,11 +384,15 @@ class NotificationCenter extends StatelessWidget {
     required this.controller,
     required this.online,
     this.onOpen,
+    this.attachmentBuilder,
   });
 
   final NotificationCenterController controller;
   final bool online;
   final ValueChanged<MobileNotification>? onOpen;
+
+  /// Optional content under a notification, such as a game to reply to.
+  final Widget? Function(MobileNotification item)? attachmentBuilder;
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -556,6 +560,13 @@ class NotificationCenter extends StatelessWidget {
                                     }
                                   },
                           ),
+                          if (attachmentBuilder?.call(item)
+                              case final Widget attachment)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                  bottom: AppSpacing.regular),
+                              child: attachment,
+                            ),
                         ]);
                   },
                 ),
