@@ -100,9 +100,39 @@ class AttendanceNudgesTest(unittest.TestCase):
         self.assertEqual(alert["recipient_ids"], (90, 91))
         self.assertEqual(alert["game_id"], 1)
         self.assertEqual(
-            alert["title"], "人數警示：12/26（六） 11:00 vs Example Opponent"
+            alert["title"],
+            "人數警示（賽前 5 天）：12/26（六） 11:00 vs Example Opponent",
         )
         self.assertEqual(alert["body"], "目前能到 3 人，還有 1 人沒回覆。")
+
+    def test_short_game_alerts_once_at_five_three_and_one_day(self):
+        game = roster(1, 5, {10: 1, 11: None})
+        repository = FakeRepository([game])
+        sent = []
+        for day in range(6):
+            now = NOW + timedelta(days=day)
+            sent.append(
+                attendance_nudges.run(
+                    repository, now, TAIPEI, is_current_team, minimum_players=5
+                ).shorthanded_alerts
+            )
+        self.assertEqual(sent, [1, 0, 1, 0, 1, 0])
+        stages = [
+            n["title"].split("：")[0]
+            for n in repository.published
+            if n["title"].startswith("人數警示")
+        ]
+        self.assertEqual(
+            stages,
+            ["人數警示（賽前 5 天）", "人數警示（賽前 3 天）", "人數警示（賽前 1 天）"],
+        )
+
+    def test_missed_stage_is_not_sent_late(self):
+        repository = FakeRepository([roster(1, 2, {10: 1})])
+        self.run_nudges(repository, minimum=5)
+        titles = [n["title"] for n in repository.published]
+        self.assertEqual(len(titles), 1)
+        self.assertTrue(titles[0].startswith("人數警示（賽前 3 天）"))
 
     def test_enough_players_means_no_alert(self):
         repository = FakeRepository([roster(1, 1, {10: 1, 11: 1})])

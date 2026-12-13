@@ -2,19 +2,21 @@
 
 - Players who have not replied get one reminder per game, from three days
   before the game.
-- Officers get one alert per game, from five days before, when fewer players
-  than the minimum have replied that they can come.
+- Officers get an alert at each stage (five, three and one day before the
+  game) when fewer players than the minimum have replied that they can come.
+  A stage missed by the schedule is skipped, not sent late.
 
 The repository stores each notification once, so rerunning the job is safe.
 """
 
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta, tzinfo
+from datetime import date, datetime, time, timedelta, tzinfo
 from typing import Callable
 
 ATTENDING_REPLIES = frozenset({1, 3, 4})
 REPLY_REMINDER_DAYS = 3
-SHORTHANDED_ALERT_DAYS = 5
+SHORTHANDED_ALERT_STAGES = (1, 3, 5)
+SHORTHANDED_ALERT_DAYS = max(SHORTHANDED_ALERT_STAGES)
 DEFAULT_MINIMUM_PLAYERS = 10
 WEEKDAYS = "一二三四五六日"
 
@@ -61,8 +63,16 @@ def reply_reminder(roster, local_timezone, is_current_team):
     }
 
 
+def alert_stage(start: datetime, today: date):
+    """The alert stage a game is in: 5, 3 or 1 days before (game day counts as 1)."""
+    days_left = (start.date() - today).days
+    return next(
+        (stage for stage in SHORTHANDED_ALERT_STAGES if days_left <= stage), None
+    )
+
+
 def shorthanded_alert(
-    roster, officer_ids, minimum_players, local_timezone, is_current_team
+    roster, officer_ids, minimum_players, local_timezone, is_current_team, stage
 ):
     attending = sum(reply in ATTENDING_REPLIES for reply in roster.replies.values())
     if attending >= minimum_players or not officer_ids:
@@ -72,7 +82,7 @@ def shorthanded_alert(
     return {
         "notification_type": "attendance_reminder",
         "title": (
-            f"人數警示：{game_date(start, local_timezone)} "
+            f"人數警示（賽前 {stage} 天）：{game_date(start, local_timezone)} "
             f"{game_time(start, local_timezone)} vs "
             f"{opponent(roster, is_current_team)}"
         ),
@@ -102,12 +112,20 @@ def run(
             notification = reply_reminder(roster, local_timezone, is_current_team)
             if notification and repository.publish(**notification, now=now) is not None:
                 reminders += 1
-        if roster.start_datetime >= alert_end:
+        stage = alert_stage(
+            roster.start_datetime.astimezone(local_timezone), today.date()
+        )
+        if roster.start_datetime >= alert_end or stage is None:
             continue
         if officer_ids is None:
             officer_ids = repository.officer_recipient_ids()
         notification = shorthanded_alert(
-            roster, officer_ids, minimum_players, local_timezone, is_current_team
+            roster,
+            officer_ids,
+            minimum_players,
+            local_timezone,
+            is_current_team,
+            stage,
         )
         if notification and repository.publish(**notification, now=now) is not None:
             alerts += 1
