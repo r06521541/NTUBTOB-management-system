@@ -3,7 +3,12 @@ from datetime import datetime, timedelta, timezone
 import functions_framework
 import shared_module.settings as settings
 from game_filter import filter_games
-from schedule_sync import GAME_FIELDS, apply_plan, plan_schedule_sync
+from schedule_sync import (
+    GAME_FIELDS,
+    apply_plan,
+    plan_schedule_sync,
+    split_league_status,
+)
 from shared_module.games_crawler_client import CrawlerClient
 from shared_module.models.db import engine
 from shared_module.models.games import Game
@@ -44,6 +49,9 @@ class SyncActions:
     def cancel_game(self, game_id: int, now: datetime):
         Game.update_cancellation_time(game_id, now)
 
+    def mark_cancellation_announced(self, game_id: int, now: datetime):
+        Game.update_cancellation_announcement_time(game_id, now)
+
     def broadcast(self, message: str) -> bool:
         import shared_module.line_messaging_api as line_messaging_api
         from linebot.v3.messaging import TextMessage
@@ -77,8 +85,8 @@ def main(request):
         hour=0, minute=0, second=0, microsecond=0
     )
     end_time = now + timedelta(days=30)
-    games_after = game_crawl(team_name, today_begin, end_time)
-    if games_after is None:
+    crawled = game_crawl(team_name, today_begin, end_time)
+    if crawled is None:
         notify_alarm_log("賽程更新失敗 -- 爬蟲撈不到比賽")
         return ""
     games_before_update = Game.search_between(today_begin, end_time)
@@ -86,12 +94,15 @@ def main(request):
         notify_alarm_log("賽程更新失敗 -- 搜不到資料表中的比賽")
         return ""
 
+    scheduled, postponed, held = crawled
     plan = plan_schedule_sync(
         games_before_update,
-        games_after,
+        scheduled,
         now,
         settings.local_timezone,
         cancelled_games=cancelled_games_between(today_begin, end_time),
+        postponed_games=postponed,
+        held_games=held,
     )
 
     apply_plan(plan, now, SyncActions())
@@ -100,15 +111,24 @@ def main(request):
     return ""
 
 
-def game_crawl(team_name: str, start_time: datetime, end_time: datetime) -> list[Game]:
+def game_crawl(team_name: str, start_time: datetime, end_time: datetime):
+    """Return (scheduled, postponed, unknown-status) Game lists, or None."""
     games_crawler_client = CrawlerClient(envs.game_crawl_api)
     games = games_crawler_client.get_games()
     if games is None:
         return None
-    game_list = [Game.from_dict(data) for data in games]
     try:
-        return filter_games(game_list, team_name, start_time, end_time)
-
+        groups = []
+        for entries in split_league_status(games):
+            group = []
+            for fields, status_code, comment in entries:
+                game = Game.from_dict(fields)
+                # Plain attributes for messages; they are not mapped columns.
+                game.league_status_code = status_code
+                game.league_comment = comment
+                group.append(game)
+            groups.append(filter_games(group, team_name, start_time, end_time))
+        return tuple(groups)
     except Exception as e:
         notify_alarm_log(repr(e))
 

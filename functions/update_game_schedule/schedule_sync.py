@@ -23,6 +23,35 @@ class SyncPlan:
     # (cancelled stored game, crawled game) pairs: the crawler still lists a
     # game that is cancelled here, so it is not re-added.
     blocked: list = field(default_factory=list)
+    # (stored game, postponed league game) pairs: cancel with a postponement notice.
+    postponed: list = field(default_factory=list)
+    # (stored game or None, league game) pairs whose league status code is new
+    # to us; nothing is changed for that game until a person checks it.
+    held: list = field(default_factory=list)
+
+
+LEAGUE_STATUS_KEYS = ("league_status", "league_status_code", "league_comment")
+
+
+def split_league_status(records: Sequence[dict]) -> tuple[list, list, list]:
+    """Split crawler records into scheduled, postponed and unknown-status lists.
+
+    Each list holds ``(game_fields, status_code, comment)`` where
+    ``game_fields`` has only the seven ``Game`` fields. Records from the old
+    crawler carry no league status and count as scheduled.
+    """
+    scheduled, postponed, unknown = [], [], []
+    for record in records:
+        fields = {k: v for k, v in record.items() if k not in LEAGUE_STATUS_KEYS}
+        status = record.get("league_status", "scheduled")
+        entry = (fields, record.get("league_status_code"), record.get("league_comment"))
+        if status == "scheduled":
+            scheduled.append(entry)
+        elif status == "postponed":
+            postponed.append(entry)
+        else:
+            unknown.append(entry)
+    return scheduled, postponed, unknown
 
 
 def same_fields(stored, crawled) -> bool:
@@ -73,6 +102,8 @@ def plan_schedule_sync(
     now: datetime,
     local_timezone: tzinfo,
     cancelled_games: Sequence = (),
+    postponed_games: Sequence = (),
+    held_games: Sequence = (),
 ) -> SyncPlan:
     """Compare active stored games with crawled games, grouped by local date.
 
@@ -81,18 +112,43 @@ def plan_schedule_sync(
     A crawled game that matches a cancelled stored game (same day and teams,
     or the only game of a day with no active game) is blocked instead of
     added, because the league may cancel a game without updating its site.
+
+    ``postponed_games`` are league games marked postponed: the stored game
+    they match (same day and teams, or the only game of a day) is cancelled
+    with a postponement notice instead of a plain cancellation.
+    ``held_games`` have a league status code we do not know; the stored game
+    they match is left alone so a person can decide.
     """
-    stored_by_day = defaultdict(list)
+    plan = SyncPlan()
     crawled_by_day = defaultdict(list)
-    for game in stored_games:
-        stored_by_day[_local_date(game, local_timezone)].append(game)
     for game in crawled_games:
         crawled_by_day[_local_date(game, local_timezone)].append(game)
+    remaining = list(stored_games)
+
+    def take_match(league_game):
+        day = _local_date(league_game, local_timezone)
+        same_day = [g for g in remaining if _local_date(g, local_timezone) == day]
+        match = next((g for g in same_day if _teams(g) == _teams(league_game)), None)
+        if match is None and len(same_day) == 1 and not crawled_by_day.get(day):
+            match = same_day[0]
+        if match is not None:
+            remaining.remove(match)
+        return match
+
+    for game in held_games:
+        plan.held.append((take_match(game), game))
+    for game in postponed_games:
+        match = take_match(game)
+        if match is not None:
+            plan.postponed.append((match, game))
+
+    stored_by_day = defaultdict(list)
+    for game in remaining:
+        stored_by_day[_local_date(game, local_timezone)].append(game)
     cancelled_by_day = defaultdict(list)
     for game in cancelled_games:
         cancelled_by_day[_local_date(game, local_timezone)].append(game)
 
-    plan = SyncPlan()
     for day in sorted(set(stored_by_day) | set(crawled_by_day)):
         pairs, stored_left, crawled_left = _pair_day(
             stored_by_day.get(day, []), crawled_by_day.get(day, [])
@@ -149,6 +205,15 @@ def change_announcement(old_summary: str, new_summary: str) -> str:
     )
 
 
+def postponement_announcement(summary: str, comment) -> str:
+    return (
+        "⛈️ 延賽通知\n"
+        f"{summary}\n"
+        f"官方備註：{comment or '延賽'}\n"
+        "這個時段不比賽，補賽日期公布後會再通知。"
+    )
+
+
 def apply_plan(plan: SyncPlan, now: datetime, actions) -> None:
     """Run a sync plan through ``actions``, which owns DB writes and messages.
 
@@ -175,6 +240,29 @@ def apply_plan(plan: SyncPlan, now: datetime, actions) -> None:
     for game in plan.to_cancel:
         actions.cancel_game(game.id, now)
         actions.log(f"賽程更新 -- 已成功取消這場比賽\n{actions.summary(game)}")
+
+    for stored, league_game in plan.postponed:
+        notice = postponement_announcement(
+            actions.summary(stored), getattr(league_game, "league_comment", None)
+        )
+        actions.cancel_game(stored.id, now)
+        actions.manage(f"賽程更新 -- 官網標示延賽，已取消這場比賽\n{notice}")
+        if stored.invitation_time is None or stored.start_datetime < now:
+            continue
+        if actions.broadcast(notice):
+            # The cancellation trigger skips announced games, so members do
+            # not also get the generic "no longer on the league site" notice.
+            actions.mark_cancellation_announced(stored.id, now)
+        else:
+            actions.alarm(f"延賽通知發送失敗，之後會改發一般取消通知\n{notice}")
+
+    for stored, league_game in plan.held:
+        target = actions.summary(stored) if stored else actions.summary(league_game)
+        actions.alarm(
+            "賽程更新 -- 官網出現未知的比賽狀態"
+            f"「{getattr(league_game, 'league_status_code', None)}」，這場暫不更動\n"
+            f"{target}\n請確認官網並更新爬蟲的狀態代碼清單。"
+        )
 
     for cancelled, crawled in plan.blocked:
         actions.manage(

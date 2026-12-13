@@ -7,7 +7,7 @@ from types import SimpleNamespace
 PACKAGE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE_DIR))
 
-from cancelled_games import drop_cancelled_games
+from cancelled_games import announceable_game_fields, drop_cancelled_games
 
 TAIPEI = timezone(timedelta(hours=8))
 
@@ -44,6 +44,18 @@ class DropCancelledGamesTest(unittest.TestCase):
             away_team="Example Opponent A",
         )
         self.assertEqual(drop_cancelled_games([listed], [game(20, 9)], TAIPEI), [])
+
+
+class AnnounceableGameFieldsTest(unittest.TestCase):
+    def test_postponed_games_and_status_keys_are_removed(self):
+        base = {"year": 2027, "home_team": "Example Alumni"}
+        records = [
+            dict(base),
+            dict(base, league_status="scheduled", league_status_code=None),
+            dict(base, league_status="postponed", league_comment="因雨延賽"),
+            dict(base, league_status="unknown", league_status_code="cancel"),
+        ]
+        self.assertEqual(announceable_game_fields(records), [base, base, base])
 
 
 if __name__ == "__main__":
