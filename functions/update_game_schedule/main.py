@@ -1,65 +1,98 @@
-import functions_framework
 from datetime import datetime, timedelta, timezone
-from shared_module.models.games import Game
-from shared_module.games_crawler_client import CrawlerClient
+
+import functions_framework
 import shared_module.settings as settings
+from game_filter import filter_games
+from schedule_sync import GAME_FIELDS, apply_plan, plan_schedule_sync
+from shared_module.games_crawler_client import CrawlerClient
+from shared_module.models.db import engine
+from shared_module.models.games import Game
 from shared_module.notify.discord_notify import DiscordNotifyHelper
+from sqlalchemy import update
+from sqlalchemy.orm import Session
 
 import envs
-from game_filter import filter_games
-
 
 discord_notify_helper = DiscordNotifyHelper()
 
+
 def notify_successful_log(message: str):
     discord_notify_helper.notify_successful_log(message)
+
+
 def notify_alarm_log(message: str):
     discord_notify_helper.notify_alarm_log(message)
+
+
 def notify_management_message(message: str):
     discord_notify_helper.notify_management_message(message)
 
+
+class SyncActions:
+    def summary(self, game: Game) -> str:
+        return game.generate_short_summary_for_team()
+
+    def update_game(self, game_id: int, crawled: Game):
+        values = {name: getattr(crawled, name) for name in GAME_FIELDS}
+        with Session(engine) as session:
+            session.execute(update(Game).where(Game.id == game_id).values(**values))
+            session.commit()
+
+    def add_game(self, game: Game):
+        Game.add_game(game)
+
+    def cancel_game(self, game_id: int, now: datetime):
+        Game.update_cancellation_time(game_id, now)
+
+    def broadcast(self, message: str) -> bool:
+        import shared_module.line_messaging_api as line_messaging_api
+        from linebot.v3.messaging import TextMessage
+
+        return line_messaging_api.broadcast([TextMessage(text=message)])
+
+    log = staticmethod(notify_successful_log)
+    alarm = staticmethod(notify_alarm_log)
+    manage = staticmethod(notify_management_message)
+
+
 @functions_framework.http
-def main(request):    
+def main(request):
     team_name = settings.current_team
     now = datetime.now(timezone.utc)
+    # Compare whole local days so a moved game is still paired with the
+    # stored row after its original start time has passed.
+    today_begin = now.astimezone(settings.local_timezone).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
     end_time = now + timedelta(days=30)
-    games_after = game_crawl(team_name, now, end_time)
+    games_after = game_crawl(team_name, today_begin, end_time)
     if games_after is None:
         notify_alarm_log("賽程更新失敗 -- 爬蟲撈不到比賽")
-        return ''
-    games_before_update = Game.search_between(now, end_time)
+        return ""
+    games_before_update = Game.search_between(today_begin, end_time)
     if games_before_update is None:
         notify_alarm_log("賽程更新失敗 -- 搜不到資料表中的比賽")
-        return ''    
+        return ""
 
-    # 找到需要新增的比賽
-    games_to_add = [game for game in games_after if game not in games_before_update]
-    # 找到需要取消的比賽
-    games_to_cancel = [game for game in games_before_update if game not in games_after]
-    # 因為 Game 有實作 __eq__ 方法，所以可以用in來判斷
-    
-    is_successful = True
-    for game_to_add in games_to_add:
-        Game.add_game(game_to_add)
-        notify_successful_log(f"賽程更新 -- 已成功添加新比賽\n{game_to_add.generate_short_summary_for_team()}")
+    plan = plan_schedule_sync(
+        games_before_update, games_after, now, settings.local_timezone
+    )
 
-    for game_to_cancel in games_to_cancel:
-        if game_to_cancel.start_datetime < now:
-            continue        
-        Game.update_cancellation_time(game_to_cancel.id, now)
-        notify_successful_log(f"賽程更新 -- 已成功取消這場比賽\n{game_to_cancel.generate_short_summary_for_team()}")
+    apply_plan(plan, now, SyncActions())
 
-    if is_successful:
-        notify_successful_log("賽程更新 -- 已成功完成此次games資料表的更新")
-    return ''
+    notify_successful_log("賽程更新 -- 已成功完成此次games資料表的更新")
+    return ""
+
 
 def game_crawl(team_name: str, start_time: datetime, end_time: datetime) -> list[Game]:
     games_crawler_client = CrawlerClient(envs.game_crawl_api)
     games = games_crawler_client.get_games()
+    if games is None:
+        return None
     game_list = [Game.from_dict(data) for data in games]
     try:
         return filter_games(game_list, team_name, start_time, end_time)
-    
+
     except Exception as e:
         notify_alarm_log(repr(e))
 

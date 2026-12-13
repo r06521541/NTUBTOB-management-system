@@ -23,7 +23,7 @@ deploy-update-game-schedule:
 	gcloud functions deploy ${FUNCTION_NAME_UPDATE_GAME_SCHEDULE} \
 		--region asia-east1 \
 		--gen2 \
-        --set-secrets '${SECRET_STRING_DSN_PASSWORD}' \
+        --set-secrets '${SECRET_STRING_DSN_PASSWORD},${SECRET_STRING_CHANNEL_ACCESS_TOKEN}' \
 		--env-vars-file envs/${DIR_NAME_UPDATE_GAME_SCHEDULE}/.env.yaml \
 		--runtime python310 \
 		--trigger-http \
