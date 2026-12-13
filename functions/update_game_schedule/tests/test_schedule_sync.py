@@ -1,0 +1,224 @@
+import sys
+import unittest
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Optional
+
+FUNCTION_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(FUNCTION_DIR))
+
+from schedule_sync import SyncPlan, apply_plan, describe_change, plan_schedule_sync
+
+TAIPEI = timezone(timedelta(hours=8))
+TEAM = "Example Alumni"
+
+
+@dataclass
+class FakeGame:
+    start_datetime: datetime
+    away_team: str = "Example Opponent A"
+    home_team: str = TEAM
+    location: str = "Example Field 1"
+    duration: int = 150
+    year: int = 2026
+    season: int = 2
+    id: Optional[int] = None
+    invitation_time: Optional[datetime] = None
+
+
+def at(day, hour, minute=0):
+    return datetime(2026, 12, day, hour, minute, tzinfo=TAIPEI)
+
+
+class PlanScheduleSyncTest(unittest.TestCase):
+    def setUp(self):
+        self.now = at(13, 8)
+
+    def plan(self, stored, crawled, now=None):
+        return plan_schedule_sync(stored, crawled, now or self.now, TAIPEI)
+
+    def test_unchanged_games_produce_no_actions(self):
+        stored = [FakeGame(at(20, 9), id=1)]
+        plan = self.plan(stored, [FakeGame(at(20, 9))])
+        self.assertEqual((plan.to_add, plan.to_cancel, plan.to_update), ([], [], []))
+
+    def test_time_change_updates_the_stored_game(self):
+        stored = FakeGame(at(20, 9), id=1)
+        crawled = FakeGame(at(20, 13))
+        plan = self.plan([stored], [crawled])
+        self.assertEqual(plan.to_update, [(stored, crawled)])
+        self.assertEqual((plan.to_add, plan.to_cancel), ([], []))
+        self.assertEqual(describe_change(stored, crawled), ["時間"])
+
+    def test_only_game_of_the_day_matches_even_with_new_opponent_and_field(self):
+        stored = FakeGame(at(20, 9), id=1)
+        crawled = FakeGame(
+            at(20, 11), away_team="Example Opponent B", location="Example Field 2"
+        )
+        plan = self.plan([stored], [crawled])
+        self.assertEqual(plan.to_update, [(stored, crawled)])
+        self.assertEqual(describe_change(stored, crawled), ["時間", "場地", "客隊"])
+
+    def test_home_and_away_swap_on_the_only_game_is_an_update(self):
+        stored = FakeGame(at(20, 9), id=1)
+        crawled = replace(stored, home_team=stored.away_team, away_team=TEAM, id=None)
+        plan = self.plan([stored], [crawled])
+        self.assertEqual(plan.to_update, [(stored, crawled)])
+
+    def test_moving_to_another_day_is_cancel_and_add(self):
+        stored = FakeGame(at(20, 9), id=1)
+        crawled = FakeGame(at(21, 9))
+        plan = self.plan([stored], [crawled])
+        self.assertEqual(plan.to_cancel, [stored])
+        self.assertEqual(plan.to_add, [crawled])
+        self.assertEqual(plan.to_update, [])
+
+    def test_doubleheader_pairs_by_opponent(self):
+        first = FakeGame(at(20, 9), id=1)
+        second = FakeGame(at(20, 13), away_team="Example Opponent B", id=2)
+        moved_second = replace(second, start_datetime=at(20, 15), id=None)
+        plan = self.plan([first, second], [replace(first, id=None), moved_second])
+        self.assertEqual(plan.to_update, [(second, moved_second)])
+        self.assertEqual((plan.to_add, plan.to_cancel), ([], []))
+
+    def test_doubleheader_against_same_opponent_keeps_exact_match_and_updates_other(
+        self,
+    ):
+        first = FakeGame(at(20, 9), id=1)
+        second = FakeGame(at(20, 13), id=2)
+        moved_second = replace(second, start_datetime=at(20, 15), id=None)
+        plan = self.plan([first, second], [replace(first, id=None), moved_second])
+        self.assertEqual(plan.to_update, [(second, moved_second)])
+        self.assertEqual((plan.to_add, plan.to_cancel), ([], []))
+
+    def test_ambiguous_doubleheader_falls_back_to_cancel_and_add(self):
+        first = FakeGame(at(20, 9), id=1)
+        second = FakeGame(at(20, 13), id=2)
+        crawled = [FakeGame(at(20, 10)), FakeGame(at(20, 14))]
+        plan = self.plan([first, second], crawled)
+        self.assertEqual(plan.to_update, [])
+        self.assertEqual(plan.to_cancel, [first, second])
+        self.assertEqual(plan.to_add, crawled)
+
+    def test_second_game_added_to_a_day_is_added_not_matched(self):
+        stored = FakeGame(at(20, 9), id=1)
+        extra = FakeGame(at(20, 13), away_team="Example Opponent B")
+        plan = self.plan([stored], [replace(stored, id=None), extra])
+        self.assertEqual(plan.to_add, [extra])
+        self.assertEqual((plan.to_cancel, plan.to_update), ([], []))
+
+    def test_game_moved_later_after_original_start_is_updated_not_duplicated(self):
+        stored = FakeGame(at(13, 9), id=1)
+        crawled = FakeGame(at(13, 14))
+        plan = self.plan([stored], [crawled], now=at(13, 10))
+        self.assertEqual(plan.to_update, [(stored, crawled)])
+        self.assertEqual((plan.to_add, plan.to_cancel), ([], []))
+
+    def test_started_games_are_not_cancelled_added_or_changed(self):
+        now = at(13, 12)
+        started = FakeGame(at(13, 9), id=1)
+        plan = self.plan([started], [], now=now)
+        self.assertEqual(plan.to_cancel, [])
+        past_crawled = FakeGame(at(13, 10), away_team="Example Opponent B")
+        plan = self.plan([], [past_crawled], now=now)
+        self.assertEqual(plan.to_add, [])
+        plan = self.plan(
+            [started], [replace(started, start_datetime=at(13, 10))], now=now
+        )
+        self.assertEqual(plan.to_update, [])
+
+    def test_disappeared_future_game_is_cancelled(self):
+        stored = FakeGame(at(20, 9), id=1)
+        plan = self.plan([stored], [])
+        self.assertEqual(plan.to_cancel, [stored])
+
+    def test_days_use_taipei_time_not_utc(self):
+        # 07:00 Taipei is 23:00 UTC on the previous day.
+        stored = FakeGame(at(20, 7), id=1)
+        crawled = FakeGame(datetime(2026, 12, 20, 1, 0, tzinfo=timezone.utc))
+        plan = self.plan([stored], [crawled])
+        self.assertEqual(plan.to_update, [(stored, crawled)])
+
+
+class RecordingActions:
+    def __init__(self, broadcast_ok=True):
+        self.calls = []
+        self.broadcast_ok = broadcast_ok
+
+    def summary(self, game):
+        return f"{game.start_datetime:%m/%d %H:%M} vs {game.away_team} @{game.location}"
+
+    def update_game(self, game_id, crawled):
+        self.calls.append(("update", game_id, crawled.start_datetime))
+
+    def add_game(self, game):
+        self.calls.append(("add", game.start_datetime))
+
+    def cancel_game(self, game_id, now):
+        self.calls.append(("cancel", game_id))
+
+    def broadcast(self, message):
+        self.calls.append(("broadcast", message))
+        return self.broadcast_ok
+
+    def log(self, message):
+        self.calls.append(("log", message))
+
+    def alarm(self, message):
+        self.calls.append(("alarm", message))
+
+    def manage(self, message):
+        self.calls.append(("manage", message))
+
+    def kinds(self):
+        return [call[0] for call in self.calls]
+
+
+class ApplyPlanTest(unittest.TestCase):
+    now = at(13, 8)
+
+    def test_invited_game_change_is_written_then_broadcast(self):
+        stored = FakeGame(at(20, 9), id=7, invitation_time=at(10, 12))
+        crawled = FakeGame(at(20, 13), location="Example Field 2")
+        actions = RecordingActions()
+        apply_plan(SyncPlan(to_update=[(stored, crawled)]), self.now, actions)
+
+        self.assertEqual(actions.kinds(), ["update", "manage", "broadcast"])
+        self.assertEqual(actions.calls[0], ("update", 7, at(20, 13)))
+        message = actions.calls[2][1]
+        self.assertIn("賽程異動", message)
+        self.assertIn("原：12/20 09:00 vs Example Opponent A @Example Field 1", message)
+        self.assertIn("新：12/20 13:00 vs Example Opponent A @Example Field 2", message)
+        self.assertIn("時間、場地異動，出席回覆保留", actions.calls[1][1])
+
+    def test_uninvited_game_change_is_not_broadcast(self):
+        stored = FakeGame(at(20, 9), id=7)
+        actions = RecordingActions()
+        apply_plan(
+            SyncPlan(to_update=[(stored, FakeGame(at(20, 13)))]), self.now, actions
+        )
+        self.assertEqual(actions.kinds(), ["update", "manage"])
+
+    def test_failed_broadcast_raises_an_alarm_with_the_message(self):
+        stored = FakeGame(at(20, 9), id=7, invitation_time=at(10, 12))
+        actions = RecordingActions(broadcast_ok=False)
+        apply_plan(
+            SyncPlan(to_update=[(stored, FakeGame(at(20, 13)))]), self.now, actions
+        )
+        self.assertEqual(actions.kinds(), ["update", "manage", "broadcast", "alarm"])
+        self.assertIn("請幹部手動通知", actions.calls[3][1])
+        self.assertIn("新：12/20 13:00", actions.calls[3][1])
+
+    def test_adds_and_cancels_are_applied_and_logged(self):
+        actions = RecordingActions()
+        plan = SyncPlan(
+            to_add=[FakeGame(at(21, 9))], to_cancel=[FakeGame(at(22, 9), id=3)]
+        )
+        apply_plan(plan, self.now, actions)
+        self.assertEqual(actions.kinds(), ["add", "log", "cancel", "log"])
+        self.assertEqual(actions.calls[2], ("cancel", 3))
+
+
+if __name__ == "__main__":
+    unittest.main()
