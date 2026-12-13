@@ -781,6 +781,42 @@ class MobileApiRouteTest(unittest.TestCase):
             idempotency_key="publish-command-0001",
         )
 
+    def test_push_permission_routes_pass_through_to_publishing(self):
+        headers = {"Authorization": "Bearer token"}
+        self.publishing.report_push_permission = Mock(return_value={"status": "denied"})
+        self.publishing.push_permission_overview = Mock(
+            return_value={
+                "generated_at": "2026-08-22T12:00:00+00:00",
+                "counts": {},
+                "players": [],
+            }
+        )
+        reported = self.client.put(
+            "/api/v1/devices/current/push-permission",
+            headers=headers,
+            json={
+                "installation_id": "fictional-installation-001",
+                "platform": "ios",
+                "status": "denied",
+            },
+        )
+        overview = self.client.get("/api/v1/officer/push-permissions", headers=headers)
+        rejected = self.client.put(
+            "/api/v1/devices/current/push-permission",
+            headers=headers,
+            json={"status": "denied", "token": "private"},
+        )
+        self.assertEqual(reported.get_json(), {"status": "denied"})
+        self.assertEqual(overview.get_json()["players"], [])
+        self.assertEqual(rejected.status_code, 422)
+        self.publishing.report_push_permission.assert_called_once_with(
+            self.principal,
+            installation_id="fictional-installation-001",
+            platform="ios",
+            status="denied",
+        )
+        self.publishing.push_permission_overview.assert_called_once_with(self.principal)
+
     def test_publish_transport_rejects_unknown_fields_before_service(self):
         response = self.client.post(
             "/api/v1/officer/notifications/preview",

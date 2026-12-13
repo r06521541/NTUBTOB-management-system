@@ -77,6 +77,10 @@ class PushDrainTest(unittest.TestCase):
             self.assertEqual(repository.drained, 0)
             self.assertNotIn(KEY, "\n".join(logs.output))
 
+    def test_permission_report_revision_still_drains(self):
+        result, _repository = self.run_drain(CONFIG, ("0015_push_permission_reports",))
+        self.assertEqual(result["status"], "completed")
+
     def test_wrong_database_revision_sends_nothing(self):
         for revisions in (("0013_account_deletion_requests",), (), ("a", "b")):
             with self.assertLogs("mobile_push_drain", "ERROR"):

@@ -617,6 +617,22 @@ def create_app(dependencies: Dependencies) -> Flask:
         )
         return jsonify(result)
 
+    @app.put("/api/v1/devices/current/push-permission")
+    def report_push_permission():
+        body = json_body({"installation_id", "platform", "status"})
+        return jsonify(
+            dependencies.publishing.report_push_permission(
+                authenticate(),
+                installation_id=body.get("installation_id"),
+                platform=body.get("platform"),
+                status=body.get("status"),
+            )
+        )
+
+    @app.get("/api/v1/officer/push-permissions")
+    def push_permission_overview():
+        return jsonify(dependencies.publishing.push_permission_overview(authenticate()))
+
     @app.delete("/api/v1/devices/current")
     def revoke_device():
         body = json_body({"installation_id"})

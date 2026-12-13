@@ -61,6 +61,7 @@ AUTHORITY_REVISIONS = frozenset(
         CURRENT_AUTHORITY_REVISION,
         "0013_account_deletion_requests",
         "0014_mobile_push_fcm",
+        "0015_push_permission_reports",
     }
 )
 PRE_AUTHORITY_REVISIONS = frozenset(

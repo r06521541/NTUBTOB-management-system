@@ -15,6 +15,8 @@ from typing import Callable, Mapping, Optional
 from sqlalchemy import text
 
 REQUIRED_REVISION = "0014_mobile_push_fcm"
+# Later additive revisions keep the push tables unchanged.
+ACCEPTED_REVISIONS = frozenset({REQUIRED_REVISION, "0015_push_permission_reports"})
 FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
@@ -76,7 +78,7 @@ def run(engine, repository, environ: Mapping[str, str], **kwargs) -> dict:
     except (DrainConfigurationError, PushConfigurationError) as error:
         logger.error("mobile_push_drain_configuration_invalid reason=%s", error)
         return {"status": "configuration_invalid"}
-    if database_revision(engine) != REQUIRED_REVISION:
+    if database_revision(engine) not in ACCEPTED_REVISIONS:
         logger.error("mobile_push_drain_revision_mismatch")
         return {"status": "revision_mismatch"}
     summary = dispatcher.drain(limit=limit)

@@ -17,6 +17,7 @@ from shared_module.mobile_api import (
     Conflict,
     IdempotencyConflict,
     IdentityPending,
+    MobileApiError,
     MobilePrincipal,
     TokenPair,
 )
@@ -42,6 +43,7 @@ from .models import (
     MobileNotificationRecipientRecord,
     MobileNotificationRecord,
     MobilePushAttemptRecord,
+    MobilePushPermissionReportRecord,
     MobileRefreshAttemptRecord,
     MobileRefreshTokenRecord,
     MobileSessionRecord,
@@ -1453,6 +1455,78 @@ class MobileRepository:
                 }
         except IntegrityError:
             raise Conflict("device registration is unavailable") from None
+
+    @staticmethod
+    def _require_permission_reports(session: Session) -> None:
+        # The table arrives in 0015; services also run against 0014 during rollout.
+        if not session.scalar(
+            text(
+                "SELECT to_regclass('ntubtob.mobile_push_permission_reports') "
+                "IS NOT NULL"
+            )
+        ):
+            raise MobileApiError("push permission reports are unavailable")
+
+    def record_push_permission(self, **values) -> dict:
+        with Session(self.engine) as session, session.begin():
+            self._require_permission_reports(session)
+            self._lock_current_device_session(session, values, verify_platform=True)
+            report = session.scalar(
+                select(MobilePushPermissionReportRecord)
+                .where(
+                    MobilePushPermissionReportRecord.person_id == values["person_id"],
+                    MobilePushPermissionReportRecord.installation_id_hash
+                    == values["installation_id_hash"],
+                )
+                .with_for_update()
+            )
+            if report is None:
+                session.add(
+                    MobilePushPermissionReportRecord(
+                        person_id=values["person_id"],
+                        installation_id_hash=values["installation_id_hash"],
+                        platform=values["platform"],
+                        status=values["status"],
+                        reported_at=values["now"],
+                    )
+                )
+            else:
+                report.platform = values["platform"]
+                report.status = values["status"]
+                report.reported_at = values["now"]
+            return {"status": values["status"]}
+
+    def push_permission_overview(self, now: datetime) -> list[dict]:
+        """Active team players with every installation's latest report."""
+        with Session(self.engine) as session:
+            self._require_permission_reports(session)
+            person_ids = self._active_team_recipient_ids(session, now)
+            if not person_ids:
+                return []
+            names = dict(
+                session.execute(
+                    select(PersonRecord.id, PersonRecord.display_name).where(
+                        PersonRecord.id.in_(person_ids)
+                    )
+                ).all()
+            )
+            reports: dict[int, list[tuple[str, datetime]]] = {}
+            for person_id, status, reported_at in session.execute(
+                select(
+                    MobilePushPermissionReportRecord.person_id,
+                    MobilePushPermissionReportRecord.status,
+                    MobilePushPermissionReportRecord.reported_at,
+                ).where(MobilePushPermissionReportRecord.person_id.in_(person_ids))
+            ):
+                reports.setdefault(person_id, []).append((status, reported_at))
+            return [
+                {
+                    "person_id": person_id,
+                    "display_name": names[person_id],
+                    "reports": reports.get(person_id, []),
+                }
+                for person_id in person_ids
+            ]
 
     def revoke_fake_device(self, **values) -> bool:
         with Session(self.engine) as session, session.begin():

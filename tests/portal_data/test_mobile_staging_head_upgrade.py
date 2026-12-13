@@ -70,12 +70,16 @@ class HeadUpgradeGuardTests(unittest.TestCase):
                 upgrade._upgrade(connection, Path.cwd())
         alembic_upgrade.assert_not_called()
 
-    def test_target_tables_add_only_the_0009_to_0014_tables(self):
+    def test_target_tables_add_only_the_0009_to_0015_tables(self):
         self.assertEqual(
             upgrade.STEP_TABLES - upgrade.EXPECTED_TABLES, upgrade.HEAD_TABLES
         )
         self.assertEqual(
-            upgrade.TARGET_TABLES - upgrade.STEP_TABLES, upgrade.PUSH_TABLES
+            upgrade.PUSH_STEP_TABLES - upgrade.STEP_TABLES, upgrade.PUSH_TABLES
+        )
+        self.assertEqual(
+            upgrade.TARGET_TABLES - upgrade.PUSH_STEP_TABLES,
+            upgrade.PERMISSION_TABLES,
         )
         self.assertTrue(upgrade.EXPECTED_TABLES <= upgrade.TARGET_TABLES)
 
@@ -146,7 +150,31 @@ class HeadUpgradeIntegrationTest(unittest.TestCase):
         with self.assertRaisesRegex(StagingContractError, "already completed"):
             upgrade.execute(self.approval, DATABASE_URL, Path.cwd())
 
-    def test_used_0013_staging_upgrades_to_0014_keeping_every_row(self):
+    def test_used_0014_staging_upgrades_to_0015_keeping_every_row(self):
+        from tools.mobile_staging_data import execute as execute_staging_data
+
+        execute_staging_data(
+            self.approval, DATABASE_URL, "fake-private-tester-subject", Path.cwd()
+        )
+        command.upgrade(Config("alembic.ini"), upgrade.PUSH_STEP_REVISION)
+        people = self._people_count()
+        before = upgrade.inventory(self.approval, DATABASE_URL)
+        self.assertEqual(before["outcome"], "upgrade_pending")
+        self.assertEqual(before["revision"], upgrade.PUSH_STEP_REVISION)
+
+        result = upgrade.execute(self.approval, DATABASE_URL, Path.cwd())
+
+        self.assertEqual(result["revision"], upgrade.TARGET_REVISION)
+        self.assertEqual(self._people_count(), people)
+        with self.engine.connect() as connection:
+            self.assertEqual(
+                connection.scalar(
+                    text("SELECT count(*) FROM ntubtob.mobile_push_permission_reports")
+                ),
+                0,
+            )
+
+    def test_used_0013_staging_upgrades_to_0015_keeping_every_row(self):
         from tools.mobile_staging_data import execute as execute_staging_data
 
         execute_staging_data(

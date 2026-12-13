@@ -1,11 +1,11 @@
-"""Controlled forward upgrade (0008 or 0013 -> 0014) for the mobile staging DB.
+"""Controlled forward upgrade (0008, 0013 or 0014 -> 0015) for the mobile staging DB.
 
 The general Alembic CLI stays localhost-only. This operator reuses the staging
 approval artifact and database identity gate from ``mobile_staging_data`` and
 runs the forward migrations through one injected connection inside one
 PostgreSQL transaction. Without ``--execute`` it only performs a read-only
-precheck. From 0008 the data must be the completed fixture; from 0013 the
-table set must be exact and every existing row count must stay unchanged.
+precheck. From 0008 the data must be the completed fixture; from 0013 or 0014
+the table set must be exact and every existing row count must stay unchanged.
 Downgrade and fixture changes are out of scope.
 """
 
@@ -42,7 +42,8 @@ except ImportError:  # pragma: no cover
     from mobile_staging_data import EXPECTED_TABLES, _alembic_config, _database_state
 
 STEP_REVISION = "0013_account_deletion_requests"
-TARGET_REVISION = "0014_mobile_push_fcm"
+PUSH_STEP_REVISION = "0014_mobile_push_fcm"
+TARGET_REVISION = "0015_push_permission_reports"
 HEAD_TABLES = frozenset(
     {
         "account_deletion_requests",
@@ -56,7 +57,11 @@ HEAD_TABLES = frozenset(
 )
 STEP_TABLES = frozenset(EXPECTED_TABLES) | HEAD_TABLES
 PUSH_TABLES = frozenset({"mobile_push_attempts"})
-TARGET_TABLES = STEP_TABLES | PUSH_TABLES
+PUSH_STEP_TABLES = STEP_TABLES | PUSH_TABLES
+PERMISSION_TABLES = frozenset({"mobile_push_permission_reports"})
+TARGET_TABLES = PUSH_STEP_TABLES | PERMISSION_TABLES
+# Used staging databases that may upgrade, with their exact table sets.
+STEP_STATES = {STEP_REVISION: STEP_TABLES, PUSH_STEP_REVISION: PUSH_STEP_TABLES}
 # 0012 seeds exactly one singleton row; every other new table starts empty.
 SEEDED_HEAD_ROWS = {"portal_authority_state": 1}
 _TABLE_NAME = re.compile(r"[a-z_][a-z0-9_]*")
@@ -113,18 +118,19 @@ def _state(connection) -> dict:
     if revision == TARGET_REVISION:
         if _tables(connection) != TARGET_TABLES:
             raise StagingContractError(
-                "Remote staging 0014 schema is partial or drifted; do not retry"
+                "Remote staging 0015 schema is partial or drifted; do not retry"
             )
         return {"outcome": "completed", "revision": revision}
-    if revision == STEP_REVISION:
-        if _tables(connection) != STEP_TABLES:
+    if revision in STEP_STATES:
+        if _tables(connection) != STEP_STATES[revision]:
             raise StagingContractError(
-                "Remote staging 0013 schema is partial or drifted; do not upgrade"
+                f"Remote staging {revision[:4]} schema is partial or drifted; "
+                "do not upgrade"
             )
         return {"outcome": "upgrade_pending", "revision": revision}
     if revision != REVISION:
         raise StagingContractError(
-            "Remote staging head upgrade requires exact revision 0008 or 0013"
+            "Remote staging head upgrade requires exact revision 0008, 0013 or 0014"
         )
     before = _database_state(connection)
     if before["database_state"] != "ready" or before["fixture_state"] != "seeded":
@@ -160,7 +166,7 @@ def _upgrade(connection, root: Path) -> None:
     state = _state(connection)
     if state["outcome"] != "upgrade_pending":
         raise StagingContractError("Remote staging head upgrade precheck drifted")
-    start_tables = STEP_TABLES if state["revision"] == STEP_REVISION else None
+    start_tables = STEP_STATES.get(state["revision"])
     before_counts = _row_counts(connection, start_tables or EXPECTED_TABLES)
     command.upgrade(_alembic_config(root, connection), TARGET_REVISION)
     if _revision(connection) != TARGET_REVISION:

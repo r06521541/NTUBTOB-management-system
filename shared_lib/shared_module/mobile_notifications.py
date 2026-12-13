@@ -24,6 +24,16 @@ PUBLISH_TYPES = {
     "team": "officer_team_broadcast",
 }
 MAX_RECIPIENTS = 500
+# Most reachable first: one granted installation means the player gets pushes.
+PUSH_PERMISSION_STATUSES = ("granted", "denied", "not_determined", "unsupported")
+# Officer list order: who needs follow-up first, reachable players last.
+PUSH_PERMISSION_ORDER = (
+    "denied",
+    "not_determined",
+    "unreported",
+    "unsupported",
+    "granted",
+)
 
 
 class RejectingDeliveryAdapter:
@@ -332,6 +342,57 @@ class NotificationPublishingService:
             now=self.clock(),
         )
         return {"status": "revoked", "changed": changed}
+
+    def report_push_permission(
+        self, principal: MobilePrincipal, *, installation_id, platform, status
+    ) -> dict:
+        if (
+            not isinstance(installation_id, str)
+            or not 16 <= len(installation_id) <= 200
+            or platform not in {"ios", "android"}
+            or status not in PUSH_PERMISSION_STATUSES
+        ):
+            raise InvalidArgument("push permission report is malformed")
+        return self.repository.record_push_permission(
+            person_id=principal.person_id,
+            session_id=principal.session_id,
+            installation_id_hash=secret_hash(installation_id),
+            platform=platform,
+            status=status,
+            now=self.clock(),
+        )
+
+    def push_permission_overview(self, principal: MobilePrincipal) -> dict:
+        """Who on the team can receive pushes, for officer follow-up."""
+        self._authorize(principal)
+        now = self.clock()
+        players = []
+        for row in self.repository.push_permission_overview(now):
+            statuses = {status for status, _reported_at in row["reports"]}
+            summary = next(
+                (s for s in PUSH_PERMISSION_STATUSES if s in statuses), "unreported"
+            )
+            reported = [reported_at for _status, reported_at in row["reports"]]
+            players.append(
+                {
+                    "person_id": f"person_{row['person_id']}",
+                    "display_name": row["display_name"],
+                    "status": summary,
+                    "last_reported_at": (
+                        max(reported).isoformat() if reported else None
+                    ),
+                }
+            )
+        players.sort(
+            key=lambda player: (
+                PUSH_PERMISSION_ORDER.index(player["status"]),
+                player["display_name"],
+            )
+        )
+        counts = {status: 0 for status in PUSH_PERMISSION_ORDER}
+        for player in players:
+            counts[player["status"]] += 1
+        return {"generated_at": now.isoformat(), "counts": counts, "players": players}
 
     def reject_delivery(self, delivery_id: int) -> dict:
         if type(delivery_id) is not int or delivery_id <= 0:
