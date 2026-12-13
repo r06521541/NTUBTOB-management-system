@@ -24,6 +24,8 @@ PUBLISH_TYPES = {
     "team": "officer_team_broadcast",
 }
 MAX_RECIPIENTS = 500
+# Reply rate for the individual picker uses the same window as the report.
+RECIPIENT_HISTORY_GAMES = 12
 # Statuses an installation may report.
 PUSH_PERMISSION_STATUSES = ("granted", "denied", "not_determined", "unsupported")
 # Officer list order: who needs follow-up first, reachable players last.
@@ -361,6 +363,32 @@ class NotificationPublishingService:
             status=status,
             now=self.clock(),
         )
+
+    def recipient_directory(self, principal: MobilePrincipal) -> dict:
+        """People an officer can notify one by one, most responsive first."""
+        self._authorize(principal)
+        directory = self.repository.notification_recipient_directory(
+            self.clock(), RECIPIENT_HISTORY_GAMES
+        )
+        total = directory["history_games"]
+        players = [
+            {
+                "person_id": f"person_{row['person_id']}",
+                "display_name": row["name"],
+                "observed_replies": row["replied"],
+                "observed_games": total,
+                "response_rate": round(row["replied"] * 100 / total) if total else None,
+            }
+            for row in directory["players"]
+        ]
+        players.sort(
+            key=lambda player: (
+                -(player["response_rate"] or 0),
+                player["display_name"].casefold(),
+                player["person_id"],
+            )
+        )
+        return {"history_games": total, "players": players}
 
     def push_permission_overview(self, principal: MobilePrincipal) -> dict:
         """Each player's most recently active phone, for officer follow-up."""

@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:ntubtob_portal/app_theme.dart';
 import 'package:ntubtob_portal/integration.dart';
+import 'package:ntubtob_portal/local_preferences.dart';
 import 'package:ntubtob_portal/push_permission.dart';
 
 const _envelope = SessionEnvelope(
@@ -255,5 +256,20 @@ void main() {
     );
     expect(find.text('裝置不支援推播'), findsOneWidget);
     expect(client.loads, 2);
+  });
+
+  testWidgets('onboarding explains notifications before sign-in',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: appTheme(Brightness.light),
+      home: OnboardingPage(onComplete: () async {}),
+    ));
+    await tester.tap(find.byKey(const ValueKey('next-onboarding')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('next-onboarding')));
+    await tester.pumpAndSettle();
+    expect(find.text('開啟通知，不漏接'), findsOneWidget);
+    // Explaining only: the system prompt waits for a tap after sign-in.
+    expect(find.textContaining('登入後會詢問一次'), findsOneWidget);
   });
 }

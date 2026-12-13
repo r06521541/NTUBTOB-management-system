@@ -25,6 +25,7 @@ from sqlalchemy import Engine, and_, func, insert, literal, or_, select, text, u
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .domain import is_qualification_active
 from .identity_lifecycle import AUTHORITY_REVISIONS, IdentityLifecycleRepository
 from .models import (
     AccessAuditRecord,
@@ -32,6 +33,7 @@ from .models import (
     AppleProviderCredentialRecord,
     AppleProviderNotificationRecord,
     AuthIdentityRecord,
+    LegacyGameAttendanceReplyRecord,
     LegacyGameRecord,
     LegacyLineUserRecord,
     LegacyMemberRecord,
@@ -1495,6 +1497,86 @@ class MobileRepository:
                 report.status = values["status"]
                 report.reported_at = values["now"]
             return {"status": values["status"]}
+
+    def notification_recipient_directory(
+        self, now: datetime, history_limit: int
+    ) -> dict:
+        """Active team players with replies over the last invited games.
+
+        Same counting as the attendance report: a reply is any latest
+        attending or not-attending answer to an invited, not cancelled game
+        that has already started.
+        """
+        with Session(self.engine) as session:
+            games = session.scalars(
+                select(LegacyGameRecord.id)
+                .where(
+                    LegacyGameRecord.invitation_time.is_not(None),
+                    LegacyGameRecord.cancellation_time.is_(None),
+                    LegacyGameRecord.start_datetime.is_not(None),
+                    LegacyGameRecord.start_datetime < now,
+                )
+                .order_by(LegacyGameRecord.start_datetime.desc())
+                .limit(history_limit)
+            ).all()
+            people = session.execute(
+                select(PersonRecord, LegacyMemberRecord, PersonQualificationRecord)
+                .outerjoin(
+                    LegacyMemberRecord,
+                    LegacyMemberRecord.person_id == PersonRecord.id,
+                )
+                .join(
+                    PersonQualificationRecord,
+                    PersonQualificationRecord.person_id == PersonRecord.id,
+                )
+                .where(
+                    PersonRecord.portal_status == "active",
+                    PersonQualificationRecord.qualification == "team_player",
+                )
+                .order_by(PersonRecord.id)
+            ).all()
+            active = [
+                (person, member)
+                for person, member, qualification in people
+                if is_qualification_active(
+                    qualification.status,
+                    qualification.valid_from,
+                    qualification.valid_until,
+                    now,
+                )
+            ]
+            by_member = {
+                member.id: person.id for person, member in active if member is not None
+            }
+            latest: dict[tuple[int, int], int] = {}
+            if games:
+                for reply in session.scalars(
+                    select(LegacyGameAttendanceReplyRecord)
+                    .where(LegacyGameAttendanceReplyRecord.game_id.in_(games))
+                    .order_by(
+                        LegacyGameAttendanceReplyRecord.game_id,
+                        LegacyGameAttendanceReplyRecord.updated_at.desc(),
+                        LegacyGameAttendanceReplyRecord.id.desc(),
+                    )
+                ):
+                    person_id = reply.person_id or by_member.get(reply.member_id)
+                    if person_id is not None:
+                        latest.setdefault((reply.game_id, person_id), reply.reply)
+            return {
+                "history_games": len(games),
+                "players": [
+                    {
+                        "person_id": person.id,
+                        "name": (member.name if member else person.formal_name)
+                        or person.display_name,
+                        "replied": sum(
+                            latest.get((game_id, person.id)) in (1, 2, 3, 4, 5)
+                            for game_id in games
+                        ),
+                    }
+                    for person, member in active
+                ],
+            }
 
     def push_permission_overview(self, now: datetime) -> list[dict]:
         """Active team players with every installation's latest report."""

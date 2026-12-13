@@ -49,6 +49,17 @@ class FakePublishingRepository:
         self.registrations.append(values)
         return True
 
+    def notification_recipient_directory(self, now, history_limit):
+        self.directory_window = history_limit
+        return {
+            "history_games": 4,
+            "players": [
+                {"person_id": 5, "name": "乙", "replied": 1},
+                {"person_id": 6, "name": "甲", "replied": 4},
+                {"person_id": 7, "name": "丙", "replied": 1},
+            ],
+        }
+
     def record_push_permission(self, **values):
         self.registrations.append(values)
         return {"status": values["status"]}
@@ -291,3 +302,25 @@ class PushPermissionTrackingTest(unittest.TestCase):
             overview["players"][4]["last_reported_at"], "2026-08-23T00:00:00+00:00"
         )
         self.assertEqual(overview["players"][0]["person_id"], "person_40")
+
+
+class RecipientDirectoryTest(unittest.TestCase):
+    def setUp(self):
+        self.repository = FakePublishingRepository()
+        self.service = NotificationPublishingService(self.repository, clock=lambda: NOW)
+
+    def test_directory_needs_the_publishing_capability(self):
+        with self.assertRaises(PermissionDenied):
+            self.service.recipient_directory(BASIC)
+
+    def test_directory_sorts_by_reply_rate_then_name(self):
+        directory = self.service.recipient_directory(OFFICER)
+        self.assertEqual(self.repository.directory_window, 12)
+        self.assertEqual(directory["history_games"], 4)
+        self.assertEqual(
+            [
+                (p["display_name"], p["response_rate"], p["person_id"])
+                for p in directory["players"]
+            ],
+            [("甲", 100, "person_6"), ("丙", 25, "person_7"), ("乙", 25, "person_5")],
+        )

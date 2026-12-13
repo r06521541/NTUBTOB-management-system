@@ -801,6 +801,14 @@ class MobileApiRouteTest(unittest.TestCase):
             },
         )
         overview = self.client.get("/api/v1/officer/push-permissions", headers=headers)
+        self.publishing.recipient_directory = Mock(
+            return_value={"history_games": 0, "players": []}
+        )
+        directory = self.client.get(
+            "/api/v1/officer/notification-recipients", headers=headers
+        )
+        self.assertEqual(directory.get_json(), {"history_games": 0, "players": []})
+        self.publishing.recipient_directory.assert_called_once_with(self.principal)
         rejected = self.client.put(
             "/api/v1/devices/current/push-permission",
             headers=headers,

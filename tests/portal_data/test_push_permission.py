@@ -21,6 +21,8 @@ from shared_lib.shared_module.portal_data.local_database import (
 from shared_lib.shared_module.portal_data.mobile_repository import MobileRepository
 from shared_lib.shared_module.portal_data.models import (
     AuthIdentityRecord,
+    LegacyGameAttendanceReplyRecord,
+    LegacyGameRecord,
     MobilePushPermissionReportRecord,
     MobileSessionRecord,
     PersonQualificationRecord,
@@ -175,3 +177,46 @@ class PushPermissionPostgresTests(unittest.TestCase):
             self.service.push_permission_overview(OFFICER)
         command.upgrade(self.config, PERMISSION_REVISION)
         self.assertEqual(self._report(player, "denied"), {"status": "denied"})
+
+    def test_recipient_directory_counts_recent_replies_by_name(self):
+        steady = self._player("虛構常回")[0]
+        rare = self._player("虛構少回")[0]
+        self._player("虛構非球員", team=False)
+        with Session(self.engine) as session, session.begin():
+            games = []
+            for days, cancelled in ((1, False), (2, False), (3, True)):
+                game = LegacyGameRecord(
+                    start_datetime=NOW - timedelta(days=days),
+                    home_team="臺大",
+                    away_team="虛構對手",
+                    invitation_time=NOW - timedelta(days=days + 7),
+                    cancellation_time=(
+                        NOW - timedelta(days=days + 1) if cancelled else None
+                    ),
+                )
+                session.add(game)
+                session.flush()
+                games.append(game.id)
+            for game_id, person_id in (
+                (games[0], steady.person_id),
+                (games[1], steady.person_id),
+                (games[1], rare.person_id),
+                (games[2], rare.person_id),  # cancelled: never counted
+            ):
+                session.add(
+                    LegacyGameAttendanceReplyRecord(
+                        game_id=game_id,
+                        person_id=person_id,
+                        reply=1,
+                        updated_at=NOW - timedelta(days=4),
+                    )
+                )
+
+        directory = self.service.recipient_directory(OFFICER)
+        names = [player["display_name"] for player in directory["players"]]
+        self.assertLess(names.index("虛構常回"), names.index("虛構少回"))
+        self.assertNotIn("虛構非球員", names)
+        by_name = {player["display_name"]: player for player in directory["players"]}
+        self.assertEqual(by_name["虛構常回"]["observed_replies"], 2)
+        self.assertEqual(by_name["虛構少回"]["observed_replies"], 1)
+        self.assertGreaterEqual(directory["history_games"], 2)

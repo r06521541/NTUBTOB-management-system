@@ -629,6 +629,10 @@ def create_app(dependencies: Dependencies) -> Flask:
             )
         )
 
+    @app.get("/api/v1/officer/notification-recipients")
+    def notification_recipients():
+        return jsonify(dependencies.publishing.recipient_directory(authenticate()))
+
     @app.get("/api/v1/officer/push-permissions")
     def push_permission_overview():
         return jsonify(dependencies.publishing.push_permission_overview(authenticate()))

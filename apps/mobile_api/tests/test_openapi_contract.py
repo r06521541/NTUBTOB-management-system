@@ -48,6 +48,7 @@ class OpenApiContractTest(unittest.TestCase):
                 "/devices/current",
                 "/devices/current/push-permission",
                 "/officer/push-permissions",
+                "/officer/notification-recipients",
             },
         )
 

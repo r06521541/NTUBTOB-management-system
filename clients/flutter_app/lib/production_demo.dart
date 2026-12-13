@@ -494,6 +494,7 @@ class _ProductionDemoShellState extends State<ProductionDemoShell> {
                     pushPermission: _pushPermission,
                     onEnablePush: () => _enableDemoPush(context),
                     pushPermissionClient: const _DemoPushPermissionClient(),
+                    recipientDirectory: const _DemoRecipientDirectory(),
                     onRefresh: () async => true,
                     deletionClient: _deletionClient(person),
                   ),
@@ -600,6 +601,38 @@ class _RejectingProductionDemoTransport implements ApiTransport {
 }
 
 /// Publishes nothing: previews one fictional recipient and confirms locally.
+class _DemoRecipientDirectory implements NotificationRecipientDirectory {
+  const _DemoRecipientDirectory();
+
+  @override
+  Future<List<NotificationRecipient>> load() async => const [
+        NotificationRecipient(
+            personId: 'person_9105',
+            displayName: '鄭宇翔',
+            observedReplies: 12,
+            observedGames: 12,
+            responseRate: 100),
+        NotificationRecipient(
+            personId: 'person_9102',
+            displayName: '劉品安',
+            observedReplies: 10,
+            observedGames: 12,
+            responseRate: 83),
+        NotificationRecipient(
+            personId: 'person_9101',
+            displayName: '謝明哲',
+            observedReplies: 6,
+            observedGames: 12,
+            responseRate: 50),
+        NotificationRecipient(
+            personId: 'person_9103',
+            displayName: '王示範',
+            observedReplies: 0,
+            observedGames: 12,
+            responseRate: 0),
+      ];
+}
+
 class _DemoPushPermissionClient implements PushPermissionOverviewClient {
   const _DemoPushPermissionClient();
 

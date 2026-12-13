@@ -196,6 +196,12 @@
         "responses": {"200": {"description": "Recorded status", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["status"], "properties": {"status": {"enum": ["granted", "denied", "not_determined", "unsupported"]}}}}}}, "401": {"$ref": "#/components/responses/Unauthenticated"}, "409": {"$ref": "#/components/responses/Conflict"}, "422": {"$ref": "#/components/responses/Validation"}, "503": {"$ref": "#/components/responses/Unavailable"}}
       }
     },
+    "/officer/notification-recipients": {
+      "get": {
+        "description": "Requires notifications:publish. Active team players an officer can notify individually, with replies over the last 12 invited, not cancelled, already started games; sorted by response_rate (null counts as 0) descending, then name.",
+        "responses": {"200": {"description": "Individual notification recipients", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["history_games", "players"], "properties": {"history_games": {"type": "integer", "minimum": 0, "maximum": 12}, "players": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["person_id", "display_name", "observed_replies", "observed_games", "response_rate"], "properties": {"person_id": {"type": "string"}, "display_name": {"type": "string"}, "observed_replies": {"type": "integer", "minimum": 0}, "observed_games": {"type": "integer", "minimum": 0}, "response_rate": {"type": ["integer", "null"], "minimum": 0, "maximum": 100}}}}}}}}}, "401": {"$ref": "#/components/responses/Unauthenticated"}, "403": {"$ref": "#/components/responses/Forbidden"}, "503": {"$ref": "#/components/responses/Unavailable"}}
+      }
+    },
     "/officer/push-permissions": {
       "get": {
         "description": "Requires notifications:publish. Lists active team players by the notification permission of their most recently reporting installation (the app reports on sign-in and every resume); players with no report are unreported. Follow-up first: denied, not_determined, unreported, unsupported, granted.",

@@ -2619,6 +2619,64 @@ abstract interface class NotificationPublishingClient {
   );
 }
 
+/// A teammate an officer can notify individually.
+class NotificationRecipient {
+  const NotificationRecipient({
+    required this.personId,
+    required this.displayName,
+    required this.observedReplies,
+    required this.observedGames,
+    this.responseRate,
+  });
+
+  final String personId;
+  final String displayName;
+  final int observedReplies;
+  final int observedGames;
+
+  /// Null when there were no recent games to reply to.
+  final int? responseRate;
+}
+
+abstract interface class NotificationRecipientDirectory {
+  /// Most responsive first, as the backend sorts it.
+  Future<List<NotificationRecipient>> load();
+}
+
+class SessionNotificationRecipientDirectory
+    implements NotificationRecipientDirectory {
+  const SessionNotificationRecipientDirectory(this.session);
+  final SessionController session;
+
+  @override
+  Future<List<NotificationRecipient>> load() async {
+    final response =
+        await session.authorized('GET', '/officer/notification-recipients');
+    final body = response.body;
+    if (response.status != 200 || body == null) {
+      if (body != null) throw ApiError.fromJson(body);
+      throw const ContractException('notification recipients missing');
+    }
+    final players = body['players'];
+    if (players is! List) {
+      throw const ContractException('invalid notification recipients');
+    }
+    return [
+      for (final raw in players)
+        if (raw is Map<String, dynamic>)
+          NotificationRecipient(
+            personId: _required<String>(raw, 'person_id'),
+            displayName: _required<String>(raw, 'display_name'),
+            observedReplies: _required<int>(raw, 'observed_replies'),
+            observedGames: _required<int>(raw, 'observed_games'),
+            responseRate: raw['response_rate'] as int?,
+          )
+        else
+          throw const ContractException('invalid notification recipient'),
+    ];
+  }
+}
+
 class OfficerNotificationPublisher implements NotificationPublishingClient {
   const OfficerNotificationPublisher(this.session, this.principal);
   final SessionController session;

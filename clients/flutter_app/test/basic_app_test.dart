@@ -296,6 +296,14 @@ class ObservationFailingMemoryStore extends MemoryStore {
   }
 }
 
+class _FakeRecipients implements NotificationRecipientDirectory {
+  _FakeRecipients(this.recipients);
+  final List<NotificationRecipient>? recipients;
+  @override
+  Future<List<NotificationRecipient>> load() async =>
+      recipients ?? (throw const ContractException('offline'));
+}
+
 class FakePublishingClient implements NotificationPublishingClient {
   FakePublishingClient({this.confirmFailuresRemaining = 0});
   int confirmFailuresRemaining;
@@ -2000,6 +2008,84 @@ void main() {
     await tester.pumpAndSettle();
     expect(fake.previews.single['title'], '12/5（六）19:00 vs 虛構猛虎隊');
     expect(fake.previews.single['body'], '記得帶手套。');
+  });
+
+  testWidgets(
+      'individual notices pick a teammate by name, most responsive first',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 2600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final fake = FakePublishingClient();
+    await tester.pumpWidget(MaterialApp(
+      home: OfficerNotificationPublishingPage(
+        client: fake,
+        games: const [],
+        recipients: _FakeRecipients([
+          const NotificationRecipient(
+              personId: 'person_2',
+              displayName: '虛構常回',
+              observedReplies: 12,
+              observedGames: 12,
+              responseRate: 100),
+          const NotificationRecipient(
+              personId: 'person_3',
+              displayName: '虛構新人',
+              observedReplies: 0,
+              observedGames: 0),
+        ]),
+      ),
+    ));
+    await tester.tap(find.text('個人'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('publishing-person-id')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('publishing-recipient-picker')));
+    await tester.pumpAndSettle();
+    expect(find.text('回覆率 100%'), findsOneWidget);
+    expect(find.text('尚無紀錄'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('recipient-person_2'))).dy,
+      lessThan(tester
+          .getTopLeft(find.byKey(const ValueKey('recipient-person_3')))
+          .dy),
+    );
+    await tester.enterText(
+        find.byKey(const ValueKey('recipient-search')), '新人');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('recipient-person_2')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('recipient-person_3')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+          of: find.byKey(const ValueKey('publishing-recipient-picker')),
+          matching: find.text('虛構新人')),
+      findsOneWidget,
+    );
+    await tester.enterText(
+        find.byKey(const ValueKey('publishing-title')), '提醒');
+    await tester.enterText(
+        find.byKey(const ValueKey('publishing-body')), '記得回覆。');
+    await tester.tap(find.byKey(const ValueKey('publishing-preview')));
+    await tester.pumpAndSettle();
+    expect(fake.previews.single['audience'],
+        {'type': 'individual', 'person_id': 'person_3'});
+  });
+
+  testWidgets('an unreadable teammate list falls back to typing Person ID',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: OfficerNotificationPublishingPage(
+        client: FakePublishingClient(),
+        games: const [],
+        recipients: _FakeRecipients(null),
+      ),
+    ));
+    await tester.tap(find.text('個人'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('publishing-recipient-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('recipient-manual')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('publishing-person-id')), findsOneWidget);
   });
 
   testWidgets('uncertain publishing retry retains the random intent key', (

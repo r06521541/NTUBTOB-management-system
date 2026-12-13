@@ -1476,6 +1476,7 @@ class BasicGamesView extends StatefulWidget {
     this.pushPermission,
     this.onEnablePush,
     this.pushPermissionClient,
+    this.recipientDirectory,
   });
   final BasicApi api;
   final Person person;
@@ -1498,6 +1499,7 @@ class BasicGamesView extends StatefulWidget {
   final PushPermissionStatus? pushPermission;
   final Future<void> Function()? onEnablePush;
   final PushPermissionOverviewClient? pushPermissionClient;
+  final NotificationRecipientDirectory? recipientDirectory;
 
   /// Test injection can disable the diagnostic, but cannot enable it in a
   /// release build because rendering is always additionally gated by
@@ -1600,6 +1602,27 @@ class _BasicGamesViewState extends State<BasicGamesView> {
     });
   }
 
+  NotificationRecipientDirectory get _recipientDirectory =>
+      widget.recipientDirectory ??
+      SessionNotificationRecipientDirectory(widget.api.session);
+
+  void _openPublishing() => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => OfficerNotificationPublishingPage(
+          client: widget.publishingClient ??
+              OfficerNotificationPublisher(widget.api.session, widget.person),
+          games: widget.games,
+          recipients: _recipientDirectory,
+        ),
+      ));
+
+  void _openPushPermissions() =>
+      Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => PushPermissionOverviewPage(
+          client: widget.pushPermissionClient ??
+              SessionPushPermissionOverviewClient(widget.api.session),
+        ),
+      ));
+
   void _launchReminder(BuildContext context, ReminderRequest request) {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => OfficerNotificationPublishingPage(
@@ -1607,6 +1630,7 @@ class _BasicGamesViewState extends State<BasicGamesView> {
             OfficerNotificationPublisher(widget.api.session, widget.person),
         games: widget.games,
         reminder: request,
+        recipients: _recipientDirectory,
       ),
     ));
   }
@@ -1907,44 +1931,9 @@ class _BasicGamesViewState extends State<BasicGamesView> {
               ),
             ),
           if (widget.online && widget.person.canPublishNotifications)
-            AppSurfaceCard(
-              child: Column(children: [
-                ListTile(
-                  key: const ValueKey('notification-publishing-entry'),
-                  leading: const Icon(Icons.campaign_outlined),
-                  title: const Text('發布隊務通知'),
-                  subtitle: const Text('先預覽收件人，再輸入確認文字發布'),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => OfficerNotificationPublishingPage(
-                        client: widget.publishingClient ??
-                            OfficerNotificationPublisher(
-                              widget.api.session,
-                              widget.person,
-                            ),
-                        games: widget.games,
-                      ),
-                    ),
-                  ),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  key: const ValueKey('push-permission-overview-entry'),
-                  leading: const Icon(Icons.notifications_off_outlined),
-                  title: const Text('通知開啟狀況'),
-                  subtitle: const Text('看誰還收不到推播，出賽前提醒他'),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => PushPermissionOverviewPage(
-                        client: widget.pushPermissionClient ??
-                            SessionPushPermissionOverviewClient(
-                              widget.api.session,
-                            ),
-                      ),
-                    ),
-                  ),
-                ),
-              ]),
+            _OfficerNotificationEntries(
+              onPublish: _openPublishing,
+              onPushPermissions: _openPushPermissions,
             ),
           for (final day in ScheduleCalendarProjection.groupByLocalDay(
               orderedGames.skipWhile((game) => DateUtils.isSameDay(
@@ -5195,6 +5184,118 @@ class _GameReplyHeading extends StatelessWidget {
 
 enum PublishingAudience { individual, game, team }
 
+/// Searchable teammate list, most responsive first.  Pops the chosen
+/// [NotificationRecipient], or `false` to fall back to typing an ID.
+class _RecipientPickerSheet extends StatefulWidget {
+  const _RecipientPickerSheet({required this.load, required this.rateLabel});
+
+  final Future<List<NotificationRecipient>> Function() load;
+  final String Function(NotificationRecipient) rateLabel;
+
+  @override
+  State<_RecipientPickerSheet> createState() => _RecipientPickerSheetState();
+}
+
+class _RecipientPickerSheetState extends State<_RecipientPickerSheet> {
+  late final Future<List<NotificationRecipient>> _recipients = widget.load();
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.75,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+            16, 0, 16, MediaQuery.viewInsetsOf(context).bottom),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('選擇隊員',
+              style:
+                  textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Text('依近 12 場比賽的回覆率排序，常回覆的在前面。',
+              style: textTheme.bodySmall?.copyWith(color: tokens.muted)),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('recipient-search'),
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: '搜尋名字',
+              isDense: true,
+            ),
+            onChanged: (value) => setState(() => _query = value.trim()),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: FutureBuilder<List<NotificationRecipient>>(
+              future: _recipients,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return Column(children: [
+                    const SizedBox(height: 24),
+                    const Text('讀不到隊員名單。'),
+                    TextButton(
+                      key: const ValueKey('recipient-manual'),
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('改為輸入 Person ID'),
+                    ),
+                  ]);
+                }
+                final all = snapshot.data;
+                if (all == null) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final shown = _query.isEmpty
+                    ? all
+                    : all
+                        .where((recipient) => recipient.displayName
+                            .toLowerCase()
+                            .contains(_query.toLowerCase()))
+                        .toList();
+                if (shown.isEmpty) {
+                  return const Center(child: Text('沒有符合的隊員'));
+                }
+                return ListView.separated(
+                  itemCount: shown.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final recipient = shown[index];
+                    return ListTile(
+                      key: ValueKey('recipient-${recipient.personId}'),
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        radius: 18,
+                        backgroundColor: tokens.hero,
+                        child: Text(
+                            recipient.displayName.isEmpty
+                                ? '?'
+                                : recipient.displayName.characters.first,
+                            style: const TextStyle(
+                                color: appBrandGold,
+                                fontWeight: FontWeight.w700)),
+                      ),
+                      title: Text(recipient.displayName),
+                      subtitle: recipient.observedGames == 0
+                          ? null
+                          : Text('近 ${recipient.observedGames} 場回 '
+                              '${recipient.observedReplies} 場'),
+                      trailing: Text(widget.rateLabel(recipient),
+                          style: textTheme.labelLarge
+                              ?.copyWith(fontWeight: FontWeight.w700)),
+                      onTap: () => Navigator.pop(context, recipient),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 class OfficerNotificationPublishingPage extends StatefulWidget {
   const OfficerNotificationPublishingPage({
     super.key,
@@ -5202,10 +5303,14 @@ class OfficerNotificationPublishingPage extends StatefulWidget {
     required this.games,
     this.ids,
     this.reminder,
+    this.recipients,
   });
   final NotificationPublishingClient client;
   final List<Game> games;
   final SecureIds? ids;
+
+  /// Lets officers pick a teammate by name; without it, Person ID is typed.
+  final NotificationRecipientDirectory? recipients;
 
   /// Prefills a personal notification that opens [ReminderRequest.gameId].
   final ReminderRequest? reminder;
@@ -5249,6 +5354,8 @@ class _OfficerNotificationPublishingPageState
 
   /// Game a personal notification opens; null opens the notification itself.
   String? linkedGameId;
+  NotificationRecipient? _recipient;
+  bool _manualPersonId = false;
   Map<String, dynamic>? preview;
   Map<String, dynamic>? draft;
   String? commandKey;
@@ -5425,6 +5532,90 @@ class _OfficerNotificationPublishingPageState
     );
   }
 
+  static String _rateLabel(NotificationRecipient recipient) =>
+      recipient.responseRate == null
+          ? '尚無紀錄'
+          : '回覆率 ${recipient.responseRate}%';
+
+  Widget _recipientPicker() {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final selected = _recipient;
+    return Material(
+      key: const ValueKey('publishing-recipient-picker'),
+      color: tokens.canvas,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: tokens.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: busy ? null : _pickRecipient,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(children: [
+            CircleAvatar(
+              radius: 18,
+              backgroundColor: tokens.hero,
+              child: selected == null
+                  ? const Icon(Icons.person_search_outlined,
+                      color: appBrandGold, size: 20)
+                  : Text(
+                      selected.displayName.isEmpty
+                          ? '?'
+                          : selected.displayName.characters.first,
+                      style: const TextStyle(
+                          color: appBrandGold, fontWeight: FontWeight.w700)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: selected == null
+                  ? Text('選擇隊員',
+                      style:
+                          textTheme.titleSmall?.copyWith(color: tokens.muted))
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                          Text(selected.displayName,
+                              style: textTheme.titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w700)),
+                          Text(_rateLabel(selected),
+                              style: textTheme.bodySmall
+                                  ?.copyWith(color: tokens.muted)),
+                        ]),
+            ),
+            Icon(Icons.unfold_more, color: tokens.muted),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickRecipient() async {
+    final directory = widget.recipients;
+    if (directory == null) return;
+    final picked = await showModalBottomSheet<Object>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _RecipientPickerSheet(
+        load: directory.load,
+        rateLabel: _rateLabel,
+      ),
+    );
+    if (!mounted || picked == null) return;
+    setState(() {
+      preview = null;
+      if (picked is NotificationRecipient) {
+        _recipient = picked;
+        _personId.text = picked.personId;
+      } else {
+        // The list could not load; let the officer type a Person ID.
+        _manualPersonId = true;
+      }
+    });
+  }
+
   Widget _pushPreview() {
     final tokens = context.appTokens;
     final textTheme = Theme.of(context).textTheme;
@@ -5548,6 +5739,10 @@ class _OfficerNotificationPublishingPageState
                   ),
                 ]),
               )
+            else if (audience == PublishingAudience.individual &&
+                widget.recipients != null &&
+                !_manualPersonId)
+              _recipientPicker()
             else if (audience == PublishingAudience.individual)
               TextField(
                 key: const ValueKey('publishing-person-id'),
@@ -6141,6 +6336,111 @@ class _GameOfficerPanel extends StatelessWidget {
 }
 
 /// Home card that takes officers to the attendance reports tab.
+/// Two officer shortcuts side by side, in the report entry's style.
+class _OfficerNotificationEntries extends StatelessWidget {
+  const _OfficerNotificationEntries({
+    required this.onPublish,
+    required this.onPushPermissions,
+  });
+
+  final VoidCallback onPublish;
+  final VoidCallback onPushPermissions;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.compact),
+      child: IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(
+            child: _tile(
+              context,
+              key: const ValueKey('notification-publishing-entry'),
+              icon: Icons.campaign_outlined,
+              iconColor: appBrandGold,
+              iconBackground: appBrandNavy,
+              title: '發布通知',
+              subtitle: '寄給個人、某場或全隊',
+              onTap: onPublish,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.compact),
+          Expanded(
+            child: _tile(
+              context,
+              key: const ValueKey('push-permission-overview-entry'),
+              icon: Icons.notifications_off_outlined,
+              iconColor: tokens.danger,
+              iconBackground: tokens.dangerSoft,
+              title: '通知開啟狀況',
+              subtitle: '誰還收不到推播',
+              onTap: onPushPermissions,
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _tile(
+    BuildContext context, {
+    required Key key,
+    required IconData icon,
+    required Color iconColor,
+    required Color iconBackground,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    return Semantics(
+      key: key,
+      button: true,
+      label: '$title，$subtitle',
+      excludeSemantics: true,
+      child: Material(
+        color: tokens.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: tokens.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: iconBackground,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, color: iconColor),
+                ),
+                const Spacer(),
+                Icon(Icons.chevron_right, color: tokens.muted),
+              ]),
+              const SizedBox(height: 12),
+              Text(title,
+                  style: textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 2),
+              Text(subtitle,
+                  style: textTheme.bodySmall?.copyWith(color: tokens.muted)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _OfficerReportEntry extends StatelessWidget {
   const _OfficerReportEntry({
     super.key,
