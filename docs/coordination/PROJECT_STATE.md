@@ -37,6 +37,10 @@
   與 `notify-cronjob-service`，最後 `game-crawl`。
 - Web Portal 比賽頁的「手動取消／恢復比賽」（未來場次、幹部限定），不需 migration；只寫既有的
   `cancellation_time`，取消者記在 Discord 管理訊息。
+- App 自動通知（不需 migration，寫入既有通知表、由推播 drain 送出）：notify cron `POST /run-attendance-nudges`
+  （開賽前 3 天內提醒未回覆者、前 5、3、1 天能到少於 10 人時各警示幹部一次）、game broadcast `POST /rain-advisory/trigger`
+  （比賽日早上降雨機率 ≥50% 發 App＋LINE）。上線需部署兩個服務並各建一個 Scheduler（Owner 核准）；文字待與
+  Owner 修訂定稿後再上線。
 
 ## App
 
@@ -65,3 +69,9 @@
    - 手動建立的「聯盟臨時賽」之後出現在官網時併入原紀錄（保留出席回覆、補上聯盟 `id`）：同一天同隊伍只有一個候選就併入，
      時段不同視為改時間並發異動通知；同隊伍同一天有多個候選時依時間順序配對，數量不符就不自動處理、通知幹部。
      友誼賽等非聯盟比賽永不自動併入。
+7. 帳號開通通知（E4，Owner 2026-12-13 核定；待 #306 那串合併後做，需 migration）：不經 LINE。
+   - 進入等待核可就請使用者允許通知，推播 token 存在新的小表，綁待核可的登入身分（不建 Person、不給工作階段，
+     只能收「帳號開通」這一則）。核可時寫入開通通知、由推播 drain 送出後刪除；不核可、封鎖或逾期也刪除。
+   - 不論是否允許通知，App 回到前景時自動檢查核可狀態，核可後直接進入，不必再登入一次。
+8. 刪除完成通知（E6）：申請刪除時說明「30 天內完成、完成後自動登出」，並要求填 email，完成後寄信、寄出即刪。
+   待 Owner 選寄信服務（Gmail API 或 SendGrid 等，需新 Secret）；需 migration 與隱私說明更新。
