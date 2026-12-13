@@ -789,7 +789,12 @@ void main() {
     expect(find.byType(OfficerNotificationPublishingPage), findsOneWidget);
     expect(find.byKey(const ValueKey('publishing-recipient')), findsOneWidget);
     expect(find.byKey(const ValueKey('publishing-person-id')), findsNothing);
-    expect(find.textContaining('提醒回覆：'), findsOneWidget);
+    expect(find.textContaining('提醒回覆：'), findsWidgets);
+    expect(
+        find.byKey(const ValueKey('publishing-push-preview')), findsOneWidget);
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('publishing-preview')), 200,
+        scrollable: find.byType(Scrollable).last);
     await tester.tap(find.byKey(const ValueKey('publishing-preview')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('publishing-preview-result')),
@@ -797,6 +802,9 @@ void main() {
     await tester.enterText(
         find.byKey(const ValueKey('publishing-confirmation')), 'PUBLISH 1');
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('publishing-confirm')), 200,
+        scrollable: find.byType(Scrollable).last);
     await tester.tap(find.byKey(const ValueKey('publishing-confirm')));
     await tester.pumpAndSettle();
     expect(find.text('通知已發布'), findsOneWidget);

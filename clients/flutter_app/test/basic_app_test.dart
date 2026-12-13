@@ -1870,6 +1870,8 @@ void main() {
   testWidgets('authorized Officer previews typed count then confirms', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 2600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final fake = FakePublishingClient();
     final api = await apiFor(QueueTransport(), MemoryStore());
     await tester.pumpWidget(
@@ -1907,9 +1909,18 @@ void main() {
       find.byKey(const ValueKey('publishing-body')),
       '請準時抵達。',
     );
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('publishing-preview')), 200,
+        scrollable: find.byType(Scrollable).last);
     await tester.tap(find.byKey(const ValueKey('publishing-preview')));
     await tester.pumpAndSettle();
-    expect(find.text('預覽收件人：2 人'), findsOneWidget);
+    expect(
+        tester
+            .widget<Semantics>(
+                find.byKey(const ValueKey('publishing-preview-result')))
+            .properties
+            .label,
+        '預覽收件人 2 人');
     expect(fake.previews.single['audience'], {'type': 'team'});
     await tester.enterText(
       find.byKey(const ValueKey('publishing-confirmation')),
@@ -1923,6 +1934,9 @@ void main() {
     expect(fake.confirms, hasLength(1));
     expect(find.text('通知已發布'), findsOneWidget);
 
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('publishing-preview')), 200,
+        scrollable: find.byType(Scrollable).last);
     await tester.tap(find.byKey(const ValueKey('publishing-preview')));
     await tester.pumpAndSettle();
     await tester.enterText(
@@ -1941,6 +1955,8 @@ void main() {
   testWidgets('uncertain publishing retry retains the random intent key', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 2600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final fake = FakePublishingClient(confirmFailuresRemaining: 1);
     final api = await apiFor(QueueTransport(), MemoryStore());
     await tester.pumpWidget(
@@ -1978,6 +1994,9 @@ void main() {
       find.byKey(const ValueKey('publishing-body')),
       '請準時抵達。',
     );
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('publishing-preview')), 200,
+        scrollable: find.byType(Scrollable).last);
     await tester.tap(find.byKey(const ValueKey('publishing-preview')));
     await tester.pumpAndSettle();
     await tester.enterText(

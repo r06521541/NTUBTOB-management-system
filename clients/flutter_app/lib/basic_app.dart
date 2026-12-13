@@ -1561,18 +1561,13 @@ class _BasicGamesViewState extends State<BasicGamesView> {
     }
     if (game == null) return null;
     final target = game;
-    return Container(
+    return KeyedSubtree(
       key: ValueKey('notification-game-${item.id}'),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        color: context.appTokens.hero,
-        borderRadius: BorderRadius.circular(16),
-      ),
       child: NextAuthorizedGameCard(
         api: widget.api,
         game: target,
         online: widget.online,
-        hero: true,
+        inline: true,
         wrapInCard: false,
         actionKey: ValueKey('notification-reply-${item.id}'),
         onOpen: () => _openNotificationDestination(item),
@@ -4493,6 +4488,7 @@ class NextAuthorizedGameCard extends StatefulWidget {
       this.onReplySaved,
       this.replyOverride,
       this.hero = false,
+      this.inline = false,
       this.sameDay = const []});
   final BasicApi api;
   final Game game;
@@ -4507,6 +4503,9 @@ class NextAuthorizedGameCard extends StatefulWidget {
 
   /// Renders on the navy next-game-day card with inline reply options.
   final bool hero;
+
+  /// Light date-and-reply block, used inside a notification card.
+  final bool inline;
 
   /// Other games on the same day, named in the reply confirmation.
   final List<Game> sameDay;
@@ -4712,9 +4711,92 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
     });
   }
 
+  Widget _buildInline(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final start = widget.game.startAt.toLocal();
+    final location = widget.game.location?.trim();
+    const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
+    final clock =
+        '${start.hour.toString().padLeft(2, '0')}:${start.minute.toString().padLeft(2, '0')}';
+    return _withReply((known, reply, pending) {
+      final badge = pending != null
+          ? AppStatusBadge(label: pending)
+          : KeyedSubtree(
+              key: widget.actionKey ?? ValueKey('home-reply-${widget.game.id}'),
+              child: _replyBadge(reply),
+            );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            key: widget.tileKey ?? ValueKey('game-${widget.game.id}'),
+            borderRadius: BorderRadius.circular(12),
+            onTap: widget.online || widget.allowOfflineOpen ? _open : null,
+            child: Row(children: [
+              Container(
+                width: 58,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                decoration: BoxDecoration(
+                  color: tokens.hero,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(children: [
+                  Text('${start.month}/${start.day}',
+                      style: appNumericStyle(size: 20, color: Colors.white)),
+                  Text('週${weekdays[start.weekday - 1]}',
+                      style: textTheme.labelSmall
+                          ?.copyWith(color: tokens.heroMuted)),
+                ]),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        '${widget.game.homeTeam ?? '主隊'} vs ${widget.game.awayTeam ?? '客隊'}',
+                        style: textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    Text(
+                        [
+                          clock,
+                          location == null || location.isEmpty
+                              ? '場地未定'
+                              : location,
+                        ].join('・'),
+                        style:
+                            textTheme.bodySmall?.copyWith(color: tokens.muted)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: badge,
+                ),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 12),
+          _attendanceReplyOptions(
+            keyPrefix: 'home-option-${widget.game.id}',
+            selected: reply,
+            isEnabled: (_) => widget.online && known && !_replyBusy,
+            onReply: (option) => _replyFromHome(option),
+          ),
+        ],
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     if (widget.hero) return _buildHero(context);
+    if (widget.inline) return _buildInline(context);
     final tile = ListTile(
       key: widget.tileKey ?? ValueKey('game-${widget.game.id}'),
       contentPadding: widget.showDate
@@ -5146,81 +5228,176 @@ class _OfficerNotificationPublishingPageState
     }
   }
 
+  InputDecoration _field(String label, {String? hint}) {
+    final tokens = context.appTokens;
+    OutlineInputBorder border(Color color) => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: color));
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      filled: true,
+      fillColor: tokens.canvas,
+      border: border(tokens.border),
+      enabledBorder: border(tokens.border),
+      focusedBorder: border(Theme.of(context).colorScheme.primary),
+    );
+  }
+
+  Widget _section(String title, List<Widget> children, {String? note}) {
+    final textTheme = Theme.of(context).textTheme;
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(title,
+            style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+        if (note != null) ...[
+          const SizedBox(height: 2),
+          Text(note,
+              style: textTheme.bodySmall
+                  ?.copyWith(color: context.appTokens.muted)),
+        ],
+        const SizedBox(height: 12),
+        ...children,
+      ]),
+    );
+  }
+
+  Widget _pushPreview() {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final title = _title.text.trim();
+    final body = _body.text.trim();
+    return Container(
+      key: const ValueKey('publishing-push-preview'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: tokens.hero,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const AppTeamLogo(size: 36),
+        const SizedBox(width: 10),
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(
+                child: Text('臺大校友比賽報你知',
+                    style: textTheme.labelSmall
+                        ?.copyWith(color: tokens.heroMuted)),
+              ),
+              Text('現在',
+                  style:
+                      textTheme.labelSmall?.copyWith(color: tokens.heroMuted)),
+            ]),
+            const SizedBox(height: 2),
+            Text(title.isEmpty ? '標題' : title,
+                style: textTheme.titleSmall?.copyWith(
+                    color: title.isEmpty ? tokens.heroMuted : Colors.white,
+                    fontWeight: FontWeight.w700)),
+            const SizedBox(height: 2),
+            Text(body.isEmpty ? '通知內容會顯示在這裡' : body,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodySmall?.copyWith(
+                    color: body.isEmpty ? tokens.heroMuted : Colors.white)),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  void _setAudience(PublishingAudience value) => setState(() {
+        audience = value;
+        preview = null;
+      });
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('發布隊務通知')),
-        body: ListView(
-          padding: const EdgeInsets.all(AppSpacing.regular),
-          children: [
-            DropdownButtonFormField<PublishingAudience>(
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    final reminder = widget.reminder;
+    final confirmationText = preview?['confirmation_text'] as String?;
+    return Scaffold(
+      backgroundColor: tokens.canvas,
+      appBar: AppBar(
+        title: Text(reminder == null ? '發布隊務通知' : '提醒回覆'),
+        backgroundColor: tokens.canvas,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(AppSpacing.regular),
+        children: [
+          _section('寄給誰', [
+            SegmentedButton<PublishingAudience>(
               key: const ValueKey('publishing-audience'),
-              initialValue: audience,
-              decoration: const InputDecoration(labelText: '收件範圍'),
-              items: const [
-                DropdownMenuItem(
-                  value: PublishingAudience.individual,
-                  child: Text('個人'),
-                ),
-                DropdownMenuItem(
-                  value: PublishingAudience.game,
-                  child: Text('賽事成員'),
-                ),
-                DropdownMenuItem(
-                    value: PublishingAudience.team, child: Text('全隊')),
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(
+                    value: PublishingAudience.individual,
+                    icon: Icon(Icons.person_outline),
+                    label: Text('個人')),
+                ButtonSegment(
+                    value: PublishingAudience.game,
+                    icon: Icon(Icons.sports_baseball_outlined),
+                    label: Text('賽事成員')),
+                ButtonSegment(
+                    value: PublishingAudience.team,
+                    icon: Icon(Icons.groups_outlined),
+                    label: Text('全隊')),
               ],
-              onChanged: busy
-                  ? null
-                  : (value) => setState(() {
-                        audience = value ?? PublishingAudience.team;
-                        preview = null;
-                      }),
+              selected: {audience},
+              onSelectionChanged:
+                  busy ? null : (value) => _setAudience(value.single),
             ),
-            if (audience == PublishingAudience.individual &&
-                widget.reminder != null)
-              ListTile(
+            const SizedBox(height: 12),
+            if (audience == PublishingAudience.individual && reminder != null)
+              Container(
                 key: const ValueKey('publishing-recipient'),
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.person_outline),
-                title: Text('收件人：${widget.reminder!.displayName}'),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: tokens.canvas,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: tokens.border),
+                ),
+                child: Row(children: [
+                  CircleAvatar(
+                    radius: 18,
+                    backgroundColor: tokens.hero,
+                    child: Text(
+                        reminder.displayName.isEmpty
+                            ? '?'
+                            : reminder.displayName.characters.first,
+                        style: const TextStyle(
+                            color: appBrandGold, fontWeight: FontWeight.w700)),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(reminder.displayName,
+                              style: textTheme.titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w700)),
+                          Text('這場還沒回覆',
+                              style: textTheme.bodySmall
+                                  ?.copyWith(color: tokens.muted)),
+                        ]),
+                  ),
+                ]),
               )
             else if (audience == PublishingAudience.individual)
               TextField(
                 key: const ValueKey('publishing-person-id'),
                 controller: _personId,
-                decoration: const InputDecoration(labelText: 'Person ID'),
-              ),
-            if (audience == PublishingAudience.individual)
-              const SizedBox(height: AppSpacing.compact),
-            if (audience == PublishingAudience.individual)
-              DropdownButtonFormField<String?>(
-                key: const ValueKey('publishing-linked-game'),
-                initialValue: linkedGameId,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: '點開後前往'),
-                items: [
-                  const DropdownMenuItem<String?>(
-                      value: null, child: Text('通知內容')),
-                  if (linkedGameId != null &&
-                      !widget.games.any((game) => game.id == linkedGameId))
-                    DropdownMenuItem<String?>(
-                        value: linkedGameId,
-                        child: Text(widget.reminder?.gameLabel ?? '指定賽事')),
-                  for (final game in widget.games)
-                    DropdownMenuItem<String?>(
-                        value: game.id, child: Text(_gameOption(game))),
-                ],
-                onChanged: busy
-                    ? null
-                    : (value) => setState(() {
-                          linkedGameId = value;
-                          preview = null;
-                        }),
-              ),
-            if (audience == PublishingAudience.game)
+                decoration: _field('Person ID', hint: 'person_123'),
+              )
+            else if (audience == PublishingAudience.game)
               DropdownButtonFormField<String>(
                 key: const ValueKey('publishing-game-id'),
                 initialValue: gameId,
-                decoration: const InputDecoration(labelText: '賽事'),
+                isExpanded: true,
+                decoration: _field('賽事'),
                 items: [
                   for (final game in widget.games)
                     DropdownMenuItem(
@@ -5232,59 +5409,141 @@ class _OfficerNotificationPublishingPageState
                           gameId = value;
                           preview = null;
                         }),
+              )
+            else
+              Text('所有可收通知的隊員。',
+                  style: textTheme.bodyMedium?.copyWith(color: tokens.muted)),
+            if (audience == PublishingAudience.individual) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String?>(
+                key: const ValueKey('publishing-linked-game'),
+                initialValue: linkedGameId,
+                isExpanded: true,
+                decoration: _field('點開後前往'),
+                items: [
+                  const DropdownMenuItem<String?>(
+                      value: null, child: Text('通知內容')),
+                  if (linkedGameId != null &&
+                      !widget.games.any((game) => game.id == linkedGameId))
+                    DropdownMenuItem<String?>(
+                        value: linkedGameId,
+                        child: Text(reminder?.gameLabel ?? '指定賽事')),
+                  for (final game in widget.games)
+                    DropdownMenuItem<String?>(
+                        value: game.id, child: Text(_gameOption(game))),
+                ],
+                onChanged: busy
+                    ? null
+                    : (value) => setState(() {
+                          linkedGameId = value;
+                          preview = null;
+                        }),
               ),
-            const SizedBox(height: AppSpacing.regular),
+            ],
+          ]),
+          const SizedBox(height: AppSpacing.compact),
+          _section('內容', [
             TextField(
               key: const ValueKey('publishing-title'),
               controller: _title,
               maxLength: 120,
-              decoration: const InputDecoration(labelText: '標題'),
+              onChanged: (_) => setState(() => preview = null),
+              decoration: _field('標題'),
             ),
+            const SizedBox(height: 4),
             TextField(
               key: const ValueKey('publishing-body'),
               controller: _body,
               maxLength: 500,
-              maxLines: 5,
-              decoration: const InputDecoration(labelText: '純文字內容'),
+              minLines: 3,
+              maxLines: 6,
+              onChanged: (_) => setState(() => preview = null),
+              decoration: _field('內容', hint: '純文字，最多 500 字'),
             ),
-            FilledButton(
-              key: const ValueKey('publishing-preview'),
-              onPressed: busy ? null : _preview,
-              child: const Text('預覽收件人'),
+            const SizedBox(height: 4),
+            Text('推播看起來會像這樣',
+                style: textTheme.labelMedium?.copyWith(color: tokens.muted)),
+            const SizedBox(height: 6),
+            _pushPreview(),
+          ]),
+          const SizedBox(height: AppSpacing.regular),
+          FilledButton.icon(
+            key: const ValueKey('publishing-preview'),
+            style:
+                FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            onPressed: busy ? null : _preview,
+            icon: const Icon(Icons.groups_outlined),
+            label: const Text('預覽收件人'),
+          ),
+          if (preview != null) ...[
+            const SizedBox(height: AppSpacing.regular),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: tokens.warningSoft,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: tokens.warning),
+              ),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Semantics(
+                      key: const ValueKey('publishing-preview-result'),
+                      liveRegion: true,
+                      label: '預覽收件人 ${preview!['recipient_count']} 人',
+                      child: ExcludeSemantics(
+                        child: Text.rich(
+                            TextSpan(children: [
+                              const TextSpan(text: '將寄給 '),
+                              TextSpan(
+                                  text: '${preview!['recipient_count']}',
+                                  style: appNumericStyle(
+                                      size: 26, color: tokens.text)),
+                              const TextSpan(text: ' 人'),
+                            ]),
+                            style: textTheme.titleMedium),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text('發出後無法收回。確認無誤請輸入 $confirmationText',
+                        style: textTheme.bodySmall),
+                    const SizedBox(height: 12),
+                    TextField(
+                      key: const ValueKey('publishing-confirmation'),
+                      controller: _confirmation,
+                      onChanged: (_) => setState(() {}),
+                      decoration: _field('請輸入 $confirmationText'),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      key: const ValueKey('publishing-confirm'),
+                      style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48)),
+                      onPressed: !busy && _confirmation.text == confirmationText
+                          ? _confirm
+                          : null,
+                      child: const Text('確認發布'),
+                    ),
+                  ]),
             ),
-            if (preview != null) ...[
-              Semantics(
-                key: const ValueKey('publishing-preview-result'),
-                liveRegion: true,
-                label: '預覽收件人 ${preview!['recipient_count']} 人',
-                child: Text('預覽收件人：${preview!['recipient_count']} 人'),
-              ),
-              TextField(
-                key: const ValueKey('publishing-confirmation'),
-                controller: _confirmation,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  labelText: '請輸入 ${preview!['confirmation_text']}',
-                ),
-              ),
-              FilledButton.tonal(
-                key: const ValueKey('publishing-confirm'),
-                onPressed:
-                    !busy && _confirmation.text == preview!['confirmation_text']
-                        ? _confirm
-                        : null,
-                child: const Text('確認發布'),
-              ),
-            ],
-            if (outcome != null)
-              Semantics(
-                key: const ValueKey('publishing-outcome'),
-                liveRegion: true,
-                child: Text(outcome!),
-              ),
           ],
-        ),
-      );
+          if (outcome != null) ...[
+            const SizedBox(height: AppSpacing.regular),
+            Semantics(
+              key: const ValueKey('publishing-outcome'),
+              liveRegion: true,
+              child: AppStatusBadge(
+                label: outcome!,
+                tone: outcome == '通知已發布'
+                    ? AppStatusTone.success
+                    : AppStatusTone.danger,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 String _formatGameMetadata(MaterialLocalizations localizations, Game game,
