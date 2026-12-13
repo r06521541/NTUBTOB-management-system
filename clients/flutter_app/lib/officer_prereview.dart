@@ -217,16 +217,10 @@ class LineupDraft {
   List<ReportParticipantUiModel> get fineEligiblePlayers =>
       _pool.where((player) => player.fineEligible).toList(growable: false);
 
-  /// An unpositioned player may bat only while there is no DH and the
-  /// pitcher has no batting slot; batting them makes them the DH.
-  bool get canBatAsDesignatedHitter {
-    if (fieldAssignments.containsKey(LineupFieldPosition.designatedHitter)) {
-      return false;
-    }
-    final pitcher = fieldAssignments[LineupFieldPosition.pitcher];
-    return pitcher == null ||
-        !battingOrder.values.any((player) => player.id == pitcher.id);
-  }
+  /// An unpositioned player may bat while there is no DH yet; batting them
+  /// makes them the DH and moves a batting pitcher out of the order.
+  bool get canBatAsDesignatedHitter =>
+      !fieldAssignments.containsKey(LineupFieldPosition.designatedHitter);
 
   bool wouldBatAsDesignatedHitter(ReportParticipantUiModel player) =>
       canBatAsDesignatedHitter &&
@@ -513,7 +507,7 @@ class DeterministicFakeOfficerReportRepository
     generatedAt: DateTime.utc(2026, 8, 19),
     historyGames: 8,
     historyLimit: 12,
-    minimumResponseRate: 60,
+    minimumResponseRate: 0,
     attending: [
       ReportParticipantUiModel(
         id: 'fictional-replied',
@@ -1157,7 +1151,7 @@ class _OverviewStats extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Semantics(
-          label: '尚未回覆 $unanswered 人',
+          label: '待追蹤 $unanswered 人',
           excludeSemantics: true,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -1167,8 +1161,8 @@ class _OverviewStats extends StatelessWidget {
             ),
             child: Text(
               unanswered > 0
-                  ? '${attendanceReplyEmoji(null)} $unanswered 未回覆'
-                  : '全員已回覆',
+                  ? '${attendanceReplyEmoji(null)} $unanswered 待追蹤'
+                  : '無待追蹤',
               style: label?.copyWith(
                 color: unanswered > 0 ? tokens.danger : tokens.success,
                 fontWeight: FontWeight.w700,
@@ -1416,7 +1410,7 @@ class _GameAttendanceTrackingState extends State<GameAttendanceTracking> {
             padding: const EdgeInsets.all(16),
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('追蹤待回覆',
+              Text('待追蹤',
                   style: Theme.of(context)
                       .textTheme
                       .titleMedium
@@ -1745,8 +1739,8 @@ class _ReportContents extends StatefulWidget {
 
 class _ReportContentsState extends State<_ReportContents> {
   late LineupDraft _draft;
-  int _historyLimit = 12, _minimumRate = 60;
-  int _appliedHistory = 12, _appliedRate = 60;
+  int _historyLimit = 12, _minimumRate = 0;
+  int _appliedHistory = 12, _appliedRate = 0;
 
   NotYetRepliedUiModel _observedPerson(NotYetRepliedUiModel person) {
     final history = widget.report.demoHistories[person.id];
@@ -1879,29 +1873,29 @@ class _ReportContentsState extends State<_ReportContents> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(
-            child: Text('追蹤待回覆',
+            child: Text('待追蹤',
                 style: textTheme.titleMedium
                     ?.copyWith(fontWeight: FontWeight.w700)),
           ),
           insights.unanswered > 0
               ? AppStatusBadge(
-                  label: '${insights.unanswered} 人未回覆',
+                  label: '${insights.unanswered} 人待追蹤',
                   tone: AppStatusTone.danger)
               : const AppStatusBadge(
-                  label: '全員已回覆', tone: AppStatusTone.success),
+                  label: '無待追蹤', tone: AppStatusTone.success),
         ]),
         const SizedBox(height: 4),
-        Text('本場未回覆 ${insights.unanswered} 人・符合篩選 ${unanswered.length} 人',
+        Text('本場待追蹤 ${insights.unanswered} 人・符合篩選 ${unanswered.length} 人',
             style: muted),
         const SizedBox(height: 12),
         if (report.demoHistories.isNotEmpty)
           _filterPanel(context)
         else
           Text(
-              '觀察近 ${report.historyGames} / ${report.historyLimit} 場・最低回覆率 ${report.minimumResponseRate}%',
+              '觀察近 ${report.historyGames} / ${report.historyLimit} 場・${_rateLabel(report.minimumResponseRate)}',
               style: textTheme.bodyMedium),
         const SizedBox(height: 8),
-        Text('依回覆率由高到低排列，只計算系統裡有紀錄的賽事。', style: muted),
+        Text('待追蹤：本場還沒回覆，但近期至少回過 1 場。依回覆率由高到低排列，只計算系統裡有紀錄的賽事。', style: muted),
         if (unanswered.isEmpty)
           Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
@@ -1953,7 +1947,7 @@ class _ReportContentsState extends State<_ReportContents> {
           childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           leading: Icon(Icons.tune, size: 20, color: tokens.muted),
           title: Text('歷史篩選條件', style: textTheme.titleSmall),
-          subtitle: Text('觀察前 $_appliedHistory 場・最低回覆率 $_appliedRate%',
+          subtitle: Text('觀察前 $_appliedHistory 場・${_rateLabel(_appliedRate)}',
               style: textTheme.bodySmall?.copyWith(color: tokens.muted)),
           children: [
             Row(children: [
@@ -2219,7 +2213,7 @@ class _ReportHeader extends StatelessWidget {
         Row(children: [
           stat('可出席', '${insights.attending}'),
           stat('不出席・未定', '${insights.unavailable}'),
-          stat('未回覆', '${insights.unanswered}',
+          stat('待追蹤', '${insights.unanswered}',
               color: insights.unanswered > 0 ? appBrandGold : null),
           stat('回覆率', '${insights.responsePercent}%'),
         ]),
@@ -3210,7 +3204,7 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
         hint: (player) =>
             _draft.wouldBatAsDesignatedHitter(player) ? '排為 DH' : null,
         note: _draft.canBatAsDesignatedHitter
-            ? '還沒有守位的球員排進棒次後會成為 DH，投手不列入打序。'
+            ? '還沒有守位的球員排進棒次後會成為 DH，投手移出打序。'
             : null,
         emptyLabel: '目前沒有已安排守位且符合細排資格的球員。',
       ),
@@ -3218,11 +3212,15 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
     if (!mounted || selected == null) return;
     final becomesDh = selected is ReportParticipantUiModel &&
         _draft.wouldBatAsDesignatedHitter(selected);
+    final pitcher = _draft.fieldAssignments[LineupFieldPosition.pitcher];
+    final pitcherSlot = pitcher == null ? null : _battingSlotFor(pitcher);
     _change(
         () => _draft.assignBattingSlot(slot,
             selected == false ? null : selected as ReportParticipantUiModel),
         becomesDh
-            ? '已排入第 $slot 棒並安排為 DH；投手不列入打序。'
+            ? pitcherSlot != null && pitcherSlot != slot
+                ? '已排入第 $slot 棒並安排為 DH；投手移出第 $pitcherSlot 棒。'
+                : '已排入第 $slot 棒並安排為 DH；投手不列入打序。'
             : '已更新第 $slot 棒；球員原棒次與摘要已同步。');
   }
 
@@ -3752,6 +3750,8 @@ Offset _fieldPoint(LineupFieldPosition position) => switch (position) {
       LineupFieldPosition.designatedHitter => const Offset(.85, .88),
     };
 
+String _rateLabel(int rate) => rate == 0 ? '至少回覆 1 場' : '最低回覆率 $rate%';
+
 String _fieldLabel(LineupFieldPosition position) => switch (position) {
       LineupFieldPosition.pitcher => '投手',
       LineupFieldPosition.catcher => '捕手',
@@ -3762,7 +3762,7 @@ String _fieldLabel(LineupFieldPosition position) => switch (position) {
       LineupFieldPosition.leftField => '左外',
       LineupFieldPosition.centerField => '中外',
       LineupFieldPosition.rightField => '右外',
-      LineupFieldPosition.designatedHitter => '指定',
+      LineupFieldPosition.designatedHitter => 'DH',
     };
 
 class _BaseballFieldPainter extends CustomPainter {

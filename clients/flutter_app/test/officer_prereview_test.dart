@@ -580,9 +580,7 @@ void main() {
         find.byKey(const ValueKey('lineup-batting-select-1')), findsOneWidget);
   });
 
-  test(
-      'an unpositioned batter becomes the DH only while no DH and pitcher bats',
-      () {
+  test('an unpositioned batter becomes the DH while no DH is set', () {
     final draft = LineupDraft.fromReport(
       lineupReport(attending: 4, unanswered: 0),
     );
@@ -607,14 +605,15 @@ void main() {
     final [ace, _, spare] = batting.pool;
     batting.assignFieldPosition(LineupFieldPosition.pitcher, ace);
     batting.assignBattingSlot(1, ace);
-    expect(batting.canBatAsDesignatedHitter, isFalse);
-    expect(batting.battingCandidates, isNot(contains(spare)));
+    expect(batting.canBatAsDesignatedHitter, isTrue);
+    expect(batting.battingCandidates, contains(spare));
     batting.assignBattingSlot(2, spare);
-    expect(batting.battingOrder[2], isNull);
+    expect(batting.battingOrder[2], spare);
     expect(
-        batting.fieldAssignments
-            .containsKey(LineupFieldPosition.designatedHitter),
-        isFalse);
+        batting.fieldAssignments[LineupFieldPosition.designatedHitter], spare);
+    expect(batting.battingOrder[1], isNull);
+    expect(batting.nonBattingPitcher, ace);
+    expect(batting.canBatAsDesignatedHitter, isFalse);
   });
 
   test('coarse fine and all resets have isolated Web parity boundaries', () {
@@ -823,7 +822,7 @@ void main() {
         .ensureVisible(find.byKey(const ValueKey('lineup-batting-select-1')));
     await tester.tap(find.byKey(const ValueKey('lineup-batting-select-1')));
     await tester.pumpAndSettle();
-    expect(find.text('還沒有守位的球員排進棒次後會成為 DH，投手不列入打序。'), findsOneWidget);
+    expect(find.text('還沒有守位的球員排進棒次後會成為 DH，投手移出打序。'), findsOneWidget);
     expect(find.widgetWithText(ActionChip, 'Quality 1（排為 DH）'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('lineup-batting-clear-1')));
     await tester.pumpAndSettle();
@@ -1035,7 +1034,7 @@ void main() {
     expect(transport.calls, [
       (
         'GET',
-        '/games/game_44/attendance-report?history_limit=12&minimum_response_rate=60'
+        '/games/game_44/attendance-report?history_limit=12&minimum_response_rate=0'
       )
     ]);
     expect(report.attending.single.displayName, '已出席');
@@ -1674,10 +1673,10 @@ void main() {
     await controller.loadSingleGame('fictional-game', online: true);
     await tester.pump();
     expect(find.text('已回覆'), findsOneWidget);
-    expect(find.text('追蹤待回覆'), findsOneWidget);
-    expect(find.text('本場未回覆 1 人・符合篩選 1 人'), findsOneWidget);
+    expect(find.text('待追蹤'), findsWidgets);
+    expect(find.text('本場待追蹤 1 人・符合篩選 1 人'), findsOneWidget);
     expect(find.text('88%'), findsOneWidget);
-    expect(find.text('觀察近 8 / 12 場・最低回覆率 60%'), findsOneWidget);
+    expect(find.text('觀察近 8 / 12 場・至少回覆 1 場'), findsOneWidget);
     expect(find.textContaining('更新時間：'), findsOneWidget);
     expect(find.byKey(const ValueKey('debug-officer-report-projection')),
         findsNothing);

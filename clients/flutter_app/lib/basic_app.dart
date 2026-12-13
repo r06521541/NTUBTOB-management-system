@@ -5250,7 +5250,7 @@ class _GameOfficerPanel extends StatelessWidget {
                   Icons.how_to_reg_outlined, '已回覆', onTap),
             if (onShowTracking case final onTap?)
               jump(const ValueKey('game-officer-jump-tracking'),
-                  Icons.person_search_outlined, '追蹤待回覆', onTap),
+                  Icons.person_search_outlined, '待追蹤', onTap),
           ]),
         ],
       ]),
