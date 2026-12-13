@@ -40,7 +40,7 @@ it needs Owner approval).
 
 - Players with no reply get one reminder per invited game, from three days
   before the game.
-- Officers and admins get one alert per game, from two days before, when fewer
+- Officers and admins get one alert per game, from five days before, when fewer
   players than `ATTENDANCE_ALERT_MIN_PLAYERS` (default 10) replied that they
   can come.
 

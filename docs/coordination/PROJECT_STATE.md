@@ -38,7 +38,7 @@
 - Web Portal 比賽頁的「手動取消／恢復比賽」（未來場次、幹部限定），不需 migration；只寫既有的
   `cancellation_time`，取消者記在 Discord 管理訊息。
 - App 自動通知（不需 migration，寫入既有通知表、由推播 drain 送出）：notify cron `POST /run-attendance-nudges`
-  （開賽前 3 天內提醒未回覆者、前 2 天內能到少於 10 人時警示幹部）、game broadcast `POST /rain-advisory/trigger`
+  （開賽前 3 天內提醒未回覆者、前 5 天內能到少於 10 人時警示幹部）、game broadcast `POST /rain-advisory/trigger`
   （比賽日早上降雨機率 ≥50% 發 App＋LINE）。上線需部署兩個服務並各建一個 Scheduler（Owner 核准）；文字待與
   Owner 修訂定稿後再上線。
 

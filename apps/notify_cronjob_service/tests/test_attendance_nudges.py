@@ -75,7 +75,7 @@ class AttendanceNudgesTest(unittest.TestCase):
         self.assertEqual(reminder["title"], "12/24（四）的比賽還沒收到你的回覆")
         self.assertIn("11:00 vs Example Opponent @Example Park", reminder["body"])
         self.assertEqual(
-            repository.windows[0][1], datetime(2026, 12, 25, tzinfo=TAIPEI)
+            repository.windows[0][1], datetime(2026, 12, 27, tzinfo=TAIPEI)
         )
 
     def test_rerun_sends_nothing_new(self):
@@ -89,9 +89,9 @@ class AttendanceNudgesTest(unittest.TestCase):
         repository = FakeRepository([roster(1, 3, {10: 1, 11: 2})])
         self.assertEqual(self.run_nudges(repository, minimum=1).reply_reminders, 0)
 
-    def test_officers_are_alerted_when_short_within_two_days(self):
+    def test_officers_are_alerted_when_short_within_five_days(self):
         replies = {10: 1, 11: 3, 12: 4, 13: 2, 14: None, 15: 5}
-        repository = FakeRepository([roster(1, 2, replies), roster(2, 3, replies)])
+        repository = FakeRepository([roster(1, 5, replies), roster(2, 6, replies)])
         summary = self.run_nudges(repository, minimum=4)
         self.assertEqual(summary.shorthanded_alerts, 1)
         (alert,) = [
@@ -100,7 +100,7 @@ class AttendanceNudgesTest(unittest.TestCase):
         self.assertEqual(alert["recipient_ids"], (90, 91))
         self.assertEqual(alert["game_id"], 1)
         self.assertEqual(
-            alert["title"], "人數警示：12/23（三） 11:00 vs Example Opponent"
+            alert["title"], "人數警示：12/26（六） 11:00 vs Example Opponent"
         )
         self.assertEqual(alert["body"], "目前能到 3 人，還有 1 人沒回覆。")
 

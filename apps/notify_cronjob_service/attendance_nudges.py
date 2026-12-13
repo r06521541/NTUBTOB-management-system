@@ -2,7 +2,7 @@
 
 - Players who have not replied get one reminder per game, from three days
   before the game.
-- Officers get one alert per game, from two days before, when fewer players
+- Officers get one alert per game, from five days before, when fewer players
   than the minimum have replied that they can come.
 
 The repository stores each notification once, so rerunning the job is safe.
@@ -14,7 +14,7 @@ from typing import Callable
 
 ATTENDING_REPLIES = frozenset({1, 3, 4})
 REPLY_REMINDER_DAYS = 3
-SHORTHANDED_ALERT_DAYS = 2
+SHORTHANDED_ALERT_DAYS = 5
 DEFAULT_MINIMUM_PLAYERS = 10
 WEEKDAYS = "一二三四五六日"
 
@@ -92,15 +92,16 @@ def run(
     today = datetime.combine(
         now.astimezone(local_timezone).date(), time.min, tzinfo=local_timezone
     )
-    window_end = today + timedelta(days=REPLY_REMINDER_DAYS + 1)
+    reminder_end = today + timedelta(days=REPLY_REMINDER_DAYS + 1)
     alert_end = today + timedelta(days=SHORTHANDED_ALERT_DAYS + 1)
-    rosters = repository.invited_game_rosters(now, window_end)
+    rosters = repository.invited_game_rosters(now, max(reminder_end, alert_end))
     officer_ids = None
     reminders = alerts = 0
     for roster in rosters:
-        notification = reply_reminder(roster, local_timezone, is_current_team)
-        if notification and repository.publish(**notification, now=now) is not None:
-            reminders += 1
+        if roster.start_datetime < reminder_end:
+            notification = reply_reminder(roster, local_timezone, is_current_team)
+            if notification and repository.publish(**notification, now=now) is not None:
+                reminders += 1
         if roster.start_datetime >= alert_end:
             continue
         if officer_ids is None:
