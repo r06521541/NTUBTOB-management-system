@@ -74,6 +74,7 @@ class ChangeClassifierTests(unittest.TestCase):
             ("apps/game_broadcast_service/main.py", "game_broadcast"),
             ("apps/notify_cronjob_service/tests/test_health.py", "notify_cron"),
             ("functions/update_game_schedule/tests/test_filter.py", "update_schedule"),
+            ("functions/game_crawl/league_schedule.py", "update_schedule"),
             ("functions/line_webhook_handler/main.py", "line_webhook"),
             ("tools/deploy_web_portal.py", "deployment_tools"),
         )

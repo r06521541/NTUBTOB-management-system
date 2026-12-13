@@ -322,6 +322,7 @@ jobs:
         with:
           python-version: "3.10"
       - run: python -m unittest discover -s functions/update_game_schedule/tests -v
+      - run: python -m unittest discover -s functions/game_crawl/tests -v
 
   line_webhook:
     name: LINE webhook tests

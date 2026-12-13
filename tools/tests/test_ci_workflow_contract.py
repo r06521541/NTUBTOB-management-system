@@ -158,6 +158,9 @@ class WorkflowContractTests(unittest.TestCase):
                 self.assertIn(f"needs.classify.outputs.{job} == 'true'", block)
                 self.assertIn(command, block)
                 self.assertNotIn("services:", block)
+        self.assertIn(
+            "functions/game_crawl/tests", job_block(self.source, "update_schedule")
+        )
         deployment = job_block(self.source, "deployment_tools")
         self.assertIn("tools.tests.test_ios_candidate_inspector", deployment)
         self.assertIn("os: [ubuntu-latest, windows-latest]", deployment)

@@ -33,6 +33,26 @@ deploy-update-game-schedule:
     	--clear-labels
 
 
+DIR_NAME_GAME_CRAWL = game_crawl
+FUNCTION_NAME_GAME_CRAWL = game-crawl
+
+# Reads the league's public schedule JSON; needs no shared_lib and no secrets.
+# SCHEDULE_WEBSITE_URL and TEAM_NAME come from envs/game_crawl/.env.yaml.
+deploy-game-crawl:
+	gcloud functions deploy ${FUNCTION_NAME_GAME_CRAWL} \
+		--region asia-east1 \
+		--gen2 \
+		--env-vars-file envs/${DIR_NAME_GAME_CRAWL}/.env.yaml \
+		--runtime python310 \
+		--trigger-http \
+		--no-allow-unauthenticated \
+		--entry-point get_games \
+		--memory 512Mi \
+		--timeout 60s \
+		--source functions/${DIR_NAME_GAME_CRAWL}/ \
+		--clear-labels
+
+
 DIR_NAME_LINE_WEBHOOK_HANDLER = line_webhook_handler
 FUNCTION_NAME_LINE_WEBHOOK_HANDLER = line-webhook-handler
 
