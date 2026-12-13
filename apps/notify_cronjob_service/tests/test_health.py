@@ -3,9 +3,9 @@ import os
 import sys
 import types
 import unittest
+from datetime import timedelta, timezone
 from pathlib import Path
 from unittest.mock import Mock, call, patch
-
 
 SERVICE_DIR = Path(__file__).resolve().parents[1]
 
@@ -48,7 +48,14 @@ def load_isolated_service_app():
         (),
         {"__init__": lambda self, url: None, "get_games": fail("crawler")},
     )
-    game = type("Game", (), {"search_for_invited": fail("database query")})
+    game = type(
+        "Game",
+        (),
+        {
+            "search_for_invited": fail("database query"),
+            "search_games": Mock(return_value=[]),
+        },
+    )
 
     health = load_module("notify_cron_health", SERVICE_DIR / "health.py")
     stubs = {
@@ -58,12 +65,8 @@ def load_isolated_service_app():
             "shared_module.games_crawler_client", CrawlerClient=crawler
         ),
         "shared_module.models": module("shared_module.models"),
-        "shared_module.models.games": module(
-            "shared_module.models.games", Game=game
-        ),
-        "shared_module.message_templates": module(
-            "shared_module.message_templates"
-        ),
+        "shared_module.models.games": module("shared_module.models.games", Game=game),
+        "shared_module.message_templates": module("shared_module.message_templates"),
         "shared_module.message_templates.linebot_game_message": module(
             "shared_module.message_templates.linebot_game_message"
         ),
@@ -89,6 +92,9 @@ def load_isolated_service_app():
         "shared_module.message_templates.linebot_attendance_message": module(
             "shared_module.message_templates.linebot_attendance_message",
             produce_attendance_message_text=fail("attendance template"),
+        ),
+        "shared_module.settings": module(
+            "shared_module.settings", local_timezone=timezone(timedelta(hours=8))
         ),
         "shared_module.portal_data": module("shared_module.portal_data"),
         "shared_module.portal_data.runtime": module(
@@ -185,23 +191,28 @@ class HealthRouteTests(unittest.TestCase):
     def test_freeze_does_not_block_non_attendance_announcement_route(self):
         crawler = Mock()
         crawler.get_games.return_value = []
-        with patch.dict(
-            os.environ,
-            {"PORTAL_DATA_ROLLOUT_FREEZE_ENABLED": "true"},
-            clear=False,
-        ), patch.object(
-            self.app_module, "CrawlerClient", return_value=crawler
-        ), patch.object(
-            self.app_module, "generate_schedule_message_for_team", return_value="safe"
-        ), patch.object(
-            self.app_module, "announce"
-        ) as announce, patch.object(
-            self.app_module, "notify_successful_log"
-        ) as notify_success:
+        with (
+            patch.dict(
+                os.environ,
+                {"PORTAL_DATA_ROLLOUT_FREEZE_ENABLED": "true"},
+                clear=False,
+            ),
+            patch.object(self.app_module, "CrawlerClient", return_value=crawler),
+            patch.object(
+                self.app_module,
+                "generate_schedule_message_for_team",
+                return_value="safe",
+            ),
+            patch.object(self.app_module, "announce") as announce,
+            patch.object(self.app_module, "notify_successful_log") as notify_success,
+        ):
             response = self.app.test_client().post("/run-future-game-announcement")
 
         self.assertEqual(response.status_code, 200)
         crawler.get_games.assert_called_once_with()
+        cancelled_lookups = self.app_module.Game.search_games.call_args_list
+        self.assertEqual(len(cancelled_lookups), 4)
+        self.assertTrue(all(c.kwargs["has_cancelled"] for c in cancelled_lookups))
         announce.assert_called_once_with("safe")
         notify_success.assert_called_once_with(
             self.app_module.message_templates.run_future_game_announcement_successful
