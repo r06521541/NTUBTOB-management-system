@@ -15,6 +15,7 @@ import 'identity_link.dart';
 import 'local_preferences.dart';
 import 'notification_center.dart';
 import 'pending_review.dart';
+import 'push_permission.dart';
 import 'push_registration.dart';
 import 'support_app_info.dart';
 import 'officer_prereview.dart';
@@ -312,6 +313,7 @@ class BasicBootstrapApp extends StatefulWidget {
     this.crashQueue,
     this.permissionPort = const UnsupportedNotificationPermissionPort(),
     this.pushMessaging,
+    this.pushPermissionProbe,
     this.httpClient,
   });
   final AppConfig config;
@@ -321,13 +323,16 @@ class BasicBootstrapApp extends StatefulWidget {
   final NotificationPermissionPort permissionPort;
   // When present, the permission tap also registers this device for push.
   final PushMessagingPort? pushMessaging;
+  // Reads OS permission for the home banner and officer follow-up.
+  final PushPermissionProbe? pushPermissionProbe;
   // The root owns and closes even an injected client; never reuse it elsewhere.
   final http.Client? httpClient;
   @override
   State<BasicBootstrapApp> createState() => _BasicBootstrapAppState();
 }
 
-class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
+class _BasicBootstrapAppState extends State<BasicBootstrapApp>
+    with WidgetsBindingObserver {
   late final DurableStore _store;
   final _ids = SecureIds();
   AuthViewState state = AuthViewState.booting;
@@ -361,10 +366,66 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
   LocalThemePreference _themePreference = LocalThemePreference.system;
   bool? _onboardingComplete;
   AnonymousCrashQueue? _crashQueue;
+  PushPermissionStatus? _pushPermission;
+  bool _pushPromptShown = false;
+  final _permissionReporter = PushPermissionReporter(
+    platform: nativePlatformName(defaultTargetPlatform) ?? '',
+  );
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
+    // Settings-app changes are only visible when the app comes back.
+    if (lifecycle == AppLifecycleState.resumed &&
+        state == AuthViewState.authenticated) {
+      unawaited(_refreshPushPermission());
+    }
+  }
+
+  /// Reads permission, reports it, and on the first signed-in screen of
+  /// this launch asks once while notifications are off.
+  Future<void> _refreshPushPermission({bool prompt = false}) async {
+    final push = _push;
+    final status = push == null
+        ? PushPermissionStatus.unsupported
+        : await widget.pushPermissionProbe?.status();
+    if (!mounted || status == null) return;
+    if (status != _pushPermission) setState(() => _pushPermission = status);
+    final session = _session;
+    if (session != null &&
+        state == AuthViewState.authenticated &&
+        _permissionReporter.platform.isNotEmpty) {
+      unawaited(_permissionReporter.report(session, status));
+    }
+    if (status == PushPermissionStatus.granted && push != null) {
+      // Allowed from the Settings app: register without another tap.
+      await _preferences?.enablePush();
+      unawaited(push.sync());
+    }
+    if (!prompt || _pushPromptShown || !status.needsAttention) return;
+    final overlayContext = _navigatorKey.currentState?.overlay?.context;
+    if (overlayContext == null || !overlayContext.mounted) return;
+    _pushPromptShown = true;
+    if (await showPushPermissionPrompt(overlayContext, status)) {
+      await _enablePush();
+    }
+  }
+
+  Future<void> _enablePush() async {
+    final push = _push;
+    if (push == null) return;
+    if (_pushPermission == PushPermissionStatus.denied) {
+      // iOS shows the system prompt only once; after that only Settings can.
+      await widget.pushPermissionProbe?.openSystemSettings();
+      return;
+    }
+    await push.requestPermission();
+    await _refreshPushPermission();
+  }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _store = widget.store ?? SecureStore();
     _http = widget.httpClient ?? http.Client();
     final pushMessaging = widget.pushMessaging;
@@ -785,6 +846,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
       final push = _push;
       final session = _session;
       if (push != null && session != null) unawaited(push.attach(session));
+      unawaited(_refreshPushPermission(prompt: true));
       return true;
     } on Object catch (error) {
       if (epoch != _authEpoch) return false;
@@ -899,6 +961,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _login?.removeListener(_onLoginStateChanged);
     _login?.dispose();
     _googleLogin?.removeListener(_onGoogleLoginStateChanged);
@@ -956,6 +1019,8 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
                             nativePlatformName(Theme.of(context).platform),
                         deletionClient: _deletionClientFor(),
                         onLogout: _logout,
+                        pushPermission: _pushPermission,
+                        onEnablePush: _push == null ? null : _enablePush,
                       ),
                     ),
                   )
@@ -1007,7 +1072,17 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp> {
         preferences: _preferences!,
         crashQueue: _crashQueue,
         permissions: NotificationPermissionActions(
-          _push ?? widget.permissionPort,
+          _push == null
+              ? widget.permissionPort
+              : _RootPermissionPort(
+                  request: () async {
+                    final granted = await _push!.requestPermission();
+                    await _refreshPushPermission();
+                    return granted;
+                  },
+                  open: () async =>
+                      widget.pushPermissionProbe?.openSystemSettings(),
+                ),
         ),
         pushAvailable: _push != null,
         onThemeChanged: (value) => setState(() => _themePreference = value),
@@ -1363,6 +1438,19 @@ class _DisplayNamePageState extends State<DisplayNamePage> {
       );
 }
 
+class _RootPermissionPort implements NotificationPermissionPort {
+  const _RootPermissionPort({required this.request, required this.open});
+
+  final Future<bool> Function() request;
+  final Future<void> Function() open;
+
+  @override
+  Future<bool> requestPermission() => request();
+
+  @override
+  Future<void> openSystemSettings() => open();
+}
+
 class BasicGamesView extends StatefulWidget {
   const BasicGamesView({
     super.key,
@@ -1385,6 +1473,9 @@ class BasicGamesView extends StatefulWidget {
     this.deletionClient,
     this.memberActionClock,
     this.onLogout,
+    this.pushPermission,
+    this.onEnablePush,
+    this.pushPermissionClient,
   });
   final BasicApi api;
   final Person person;
@@ -1404,6 +1495,9 @@ class BasicGamesView extends StatefulWidget {
   final AccountDeletionPort? deletionClient;
   final DateTime Function()? memberActionClock;
   final Future<void> Function()? onLogout;
+  final PushPermissionStatus? pushPermission;
+  final Future<void> Function()? onEnablePush;
+  final PushPermissionOverviewClient? pushPermissionClient;
 
   /// Test injection can disable the diagnostic, but cannot enable it in a
   /// release build because rendering is always additionally gated by
@@ -1755,6 +1849,12 @@ class _BasicGamesViewState extends State<BasicGamesView> {
             ],
           ),
           const SizedBox(height: AppSpacing.regular),
+          if (widget.onEnablePush != null &&
+              widget.pushPermission?.needsAttention == true)
+            PushPermissionBanner(
+              status: widget.pushPermission!,
+              onEnable: () => widget.onEnablePush!(),
+            ),
           if (widget.person.canReadAttendanceReport) ...[
             _OfficerReportEntry(
               key: const ValueKey('management-report-entry'),
@@ -1808,24 +1908,43 @@ class _BasicGamesViewState extends State<BasicGamesView> {
             ),
           if (widget.online && widget.person.canPublishNotifications)
             AppSurfaceCard(
-              child: ListTile(
-                key: const ValueKey('notification-publishing-entry'),
-                leading: const Icon(Icons.campaign_outlined),
-                title: const Text('發布隊務通知'),
-                subtitle: const Text('先預覽收件人，再輸入確認文字發布'),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => OfficerNotificationPublishingPage(
-                      client: widget.publishingClient ??
-                          OfficerNotificationPublisher(
-                            widget.api.session,
-                            widget.person,
-                          ),
-                      games: widget.games,
+              child: Column(children: [
+                ListTile(
+                  key: const ValueKey('notification-publishing-entry'),
+                  leading: const Icon(Icons.campaign_outlined),
+                  title: const Text('發布隊務通知'),
+                  subtitle: const Text('先預覽收件人，再輸入確認文字發布'),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => OfficerNotificationPublishingPage(
+                        client: widget.publishingClient ??
+                            OfficerNotificationPublisher(
+                              widget.api.session,
+                              widget.person,
+                            ),
+                        games: widget.games,
+                      ),
                     ),
                   ),
                 ),
-              ),
+                const Divider(height: 1),
+                ListTile(
+                  key: const ValueKey('push-permission-overview-entry'),
+                  leading: const Icon(Icons.notifications_off_outlined),
+                  title: const Text('通知開啟狀況'),
+                  subtitle: const Text('看誰還收不到推播，出賽前提醒他'),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => PushPermissionOverviewPage(
+                        client: widget.pushPermissionClient ??
+                            SessionPushPermissionOverviewClient(
+                              widget.api.session,
+                            ),
+                      ),
+                    ),
+                  ),
+                ),
+              ]),
             ),
           for (final day in ScheduleCalendarProjection.groupByLocalDay(
               orderedGames.skipWhile((game) => DateUtils.isSameDay(

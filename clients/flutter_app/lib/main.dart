@@ -9,6 +9,7 @@ import 'basic_app.dart';
 import 'foundation.dart';
 import 'integration.dart';
 import 'production_demo.dart';
+import 'push_permission.dart';
 import 'push_registration.dart';
 
 void registerBundledFontLicenses() {
@@ -68,6 +69,9 @@ Future<void> main() async {
             store: store,
             crashQueue: queue,
             pushMessaging: pushMessagingFor(defaultTargetPlatform),
+            pushPermissionProbe: defaultTargetPlatform == TargetPlatform.iOS
+                ? const MethodChannelPushPermissionProbe()
+                : null,
           ));
         },
         (error, stackTrace) {

@@ -13,6 +13,7 @@ import 'local_preferences.dart';
 import 'officer_prereview.dart';
 import 'notification_center.dart';
 import 'pending_review.dart';
+import 'push_permission.dart';
 
 enum ProductionDemoPersona { basic, officer }
 
@@ -160,6 +161,20 @@ class _ProductionDemoShellState extends State<ProductionDemoShell> {
   ProductionDemoConnectivity _connectivity = ProductionDemoConnectivity.online;
   ProductionDemoDataState _dataState = ProductionDemoDataState.populated;
   int _scenarioRevision = 0;
+  // Granted by default so the other scenarios keep their usual home.
+  PushPermissionStatus _pushPermission = PushPermissionStatus.granted;
+
+  Future<void> _enableDemoPush(BuildContext context) async {
+    if (_pushPermission == PushPermissionStatus.denied) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('示範模式不會開啟系統設定。')));
+      return;
+    }
+    // Stands in for the system prompt the person accepts.
+    setState(() => _pushPermission = PushPermissionStatus.granted);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('已開啟通知')));
+  }
 
   @override
   void initState() {
@@ -427,6 +442,21 @@ class _ProductionDemoShellState extends State<ProductionDemoShell> {
                 child: const Text('登入畫面情境'),
               ),
               TextButton(
+                key: const ValueKey('demo-push-off'),
+                onPressed: () async {
+                  setState(() {
+                    _pushPermission = PushPermissionStatus.notDetermined;
+                    _controlsExpanded = false;
+                  });
+                  if (await showPushPermissionPrompt(
+                          context, PushPermissionStatus.notDetermined) &&
+                      context.mounted) {
+                    await _enableDemoPush(context);
+                  }
+                },
+                child: const Text('通知未開啟情境'),
+              ),
+              TextButton(
                 key: const ValueKey('demo-onboarding'),
                 onPressed: () =>
                     Navigator.of(context).push(MaterialPageRoute<void>(
@@ -461,6 +491,9 @@ class _ProductionDemoShellState extends State<ProductionDemoShell> {
                     reportCache: _reportCache,
                     notificationController: _notificationController(person),
                     publishingClient: const _DemoPublishingClient(),
+                    pushPermission: _pushPermission,
+                    onEnablePush: () => _enableDemoPush(context),
+                    pushPermissionClient: const _DemoPushPermissionClient(),
                     onRefresh: () async => true,
                     deletionClient: _deletionClient(person),
                   ),
@@ -567,6 +600,34 @@ class _RejectingProductionDemoTransport implements ApiTransport {
 }
 
 /// Publishes nothing: previews one fictional recipient and confirms locally.
+class _DemoPushPermissionClient implements PushPermissionOverviewClient {
+  const _DemoPushPermissionClient();
+
+  @override
+  Future<PushPermissionOverview> load() async => const PushPermissionOverview([
+        PushPermissionPlayer(
+            personId: 'person_9101',
+            displayName: '謝明哲',
+            status: PushReachability.denied),
+        PushPermissionPlayer(
+            personId: 'person_9102',
+            displayName: '劉品安',
+            status: PushReachability.notDetermined),
+        PushPermissionPlayer(
+            personId: 'person_9103',
+            displayName: '王示範',
+            status: PushReachability.unreported),
+        PushPermissionPlayer(
+            personId: 'person_9104',
+            displayName: '林虛構',
+            status: PushReachability.unsupported),
+        PushPermissionPlayer(
+            personId: 'person_9105',
+            displayName: '鄭宇翔',
+            status: PushReachability.granted),
+      ]);
+}
+
 class _DemoPublishingClient implements NotificationPublishingClient {
   const _DemoPublishingClient();
 
