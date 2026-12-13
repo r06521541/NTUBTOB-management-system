@@ -3047,6 +3047,8 @@ def game_command_detail(game_id):
     return render_template(
         "game_command_detail.html",
         game=game,
+        can_change_cancellation=game.start_datetime.astimezone(local_timezone) > now,
+        csrf_token=get_or_create_csrf_token(),
         snapshot=snapshot,
         name_style=name_style,
         role=role,
@@ -3054,6 +3056,65 @@ def game_command_detail(game_id):
         can_manage_games=True,
         reply_text_mapping=reply_text_mapping,
     )
+
+
+def _future_managed_game(game_id, now):
+    try:
+        game = _bounded_game(game_id, now)
+    except Exception:
+        abort(503)
+    if game is None:
+        abort(404)
+    if game.start_datetime.astimezone(local_timezone) <= now:
+        abort(409)
+    return game
+
+
+@app.post("/manage/games/<int:game_id>/cancel")
+@game_management_required
+def cancel_managed_game(game_id):
+    """Cancel a game the league announced off-site; the crawler won't re-add it."""
+    require_valid_csrf()
+    if request.form.get("confirm") != "cancel":
+        abort(400)
+    _, principal, role = g.game_management_context
+    now = datetime.now(local_timezone)
+    game = _future_managed_game(game_id, now)
+    if game.cancellation_time is not None:
+        abort(409)
+    Game.update_cancellation_time(game.id, now)
+    notify_management_message(
+        f"賽程更新 -- 幹部手動取消比賽（{role} person {principal.person.id}）\n"
+        f"{game.generate_short_summary_for_team()}\n"
+        "已發過邀請的比賽，排程會照常發出 LINE 取消通知。"
+    )
+    return redirect(url_for("game_command_detail", game_id=game.id))
+
+
+@app.post("/manage/games/<int:game_id>/restore")
+@game_management_required
+def restore_managed_game(game_id):
+    require_valid_csrf()
+    if request.form.get("confirm") != "restore":
+        abort(400)
+    _, principal, role = g.game_management_context
+    now = datetime.now(local_timezone)
+    game = _future_managed_game(game_id, now)
+    if game.cancellation_time is None:
+        abort(409)
+    announced = game.cancellation_announcement_time is not None
+    Game.update_time_field(game.id, None, "cancellation_time")
+    Game.update_time_field(game.id, None, "cancellation_announcement_time")
+    notify_management_message(
+        f"賽程更新 -- 幹部恢復比賽（{role} person {principal.person.id}）\n"
+        f"{game.generate_short_summary_for_team()}\n"
+        + (
+            "LINE 已發過取消通知，請自行通知隊友比賽照常進行。"
+            if announced
+            else "尚未發出取消通知，不需另外通知。"
+        )
+    )
+    return redirect(url_for("game_command_detail", game_id=game.id))
 
 
 @app.get("/people/<int:person_id>/game-insights")

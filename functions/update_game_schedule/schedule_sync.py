@@ -20,6 +20,9 @@ class SyncPlan:
     to_cancel: list = field(default_factory=list)
     # (stored game, crawled game) pairs that describe the same game.
     to_update: list = field(default_factory=list)
+    # (cancelled stored game, crawled game) pairs: the crawler still lists a
+    # game that is cancelled here, so it is not re-added.
+    blocked: list = field(default_factory=list)
 
 
 def same_fields(stored, crawled) -> bool:
@@ -69,11 +72,15 @@ def plan_schedule_sync(
     crawled_games: Sequence,
     now: datetime,
     local_timezone: tzinfo,
+    cancelled_games: Sequence = (),
 ) -> SyncPlan:
     """Compare active stored games with crawled games, grouped by local date.
 
     Games that already started are never added or cancelled, and a change is
     only applied when the old or the new start time is still in the future.
+    A crawled game that matches a cancelled stored game (same day and teams,
+    or the only game of a day with no active game) is blocked instead of
+    added, because the league may cancel a game without updating its site.
     """
     stored_by_day = defaultdict(list)
     crawled_by_day = defaultdict(list)
@@ -81,6 +88,9 @@ def plan_schedule_sync(
         stored_by_day[_local_date(game, local_timezone)].append(game)
     for game in crawled_games:
         crawled_by_day[_local_date(game, local_timezone)].append(game)
+    cancelled_by_day = defaultdict(list)
+    for game in cancelled_games:
+        cancelled_by_day[_local_date(game, local_timezone)].append(game)
 
     plan = SyncPlan()
     for day in sorted(set(stored_by_day) | set(crawled_by_day)):
@@ -94,7 +104,22 @@ def plan_schedule_sync(
                 continue
             plan.to_update.append((stored, crawled))
         plan.to_cancel.extend(g for g in stored_left if g.start_datetime >= now)
-        plan.to_add.extend(g for g in crawled_left if g.start_datetime >= now)
+        cancelled = cancelled_by_day.get(day, [])
+        only_game = (
+            len(cancelled) == 1
+            and not stored_by_day.get(day)
+            and len(crawled_by_day.get(day, [])) == 1
+        )
+        for game in crawled_left:
+            if game.start_datetime < now:
+                continue
+            match = next((c for c in cancelled if _teams(c) == _teams(game)), None)
+            if match is None and only_game:
+                match = cancelled[0]
+            if match is None:
+                plan.to_add.append(game)
+            else:
+                plan.blocked.append((match, game))
     return plan
 
 
@@ -150,3 +175,11 @@ def apply_plan(plan: SyncPlan, now: datetime, actions) -> None:
     for game in plan.to_cancel:
         actions.cancel_game(game.id, now)
         actions.log(f"賽程更新 -- 已成功取消這場比賽\n{actions.summary(game)}")
+
+    for cancelled, crawled in plan.blocked:
+        actions.manage(
+            "賽程更新 -- 官網仍列出一場已取消的比賽，未重新加入\n"
+            f"已取消：{actions.summary(cancelled)}\n"
+            f"官網：{actions.summary(crawled)}\n"
+            "若比賽確實取消可忽略；若照常進行，請到 Web Portal 比賽頁按「恢復比賽」。"
+        )

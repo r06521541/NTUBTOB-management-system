@@ -8,7 +8,7 @@ from shared_module.games_crawler_client import CrawlerClient
 from shared_module.models.db import engine
 from shared_module.models.games import Game
 from shared_module.notify.discord_notify import DiscordNotifyHelper
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 import envs
@@ -55,6 +55,18 @@ class SyncActions:
     manage = staticmethod(notify_management_message)
 
 
+def cancelled_games_between(start_time: datetime, end_time: datetime) -> list[Game]:
+    with Session(engine) as session:
+        return list(
+            session.scalars(
+                select(Game).where(
+                    Game.start_datetime.between(start_time, end_time),
+                    Game.cancellation_time.is_not(None),
+                )
+            )
+        )
+
+
 @functions_framework.http
 def main(request):
     team_name = settings.current_team
@@ -75,7 +87,11 @@ def main(request):
         return ""
 
     plan = plan_schedule_sync(
-        games_before_update, games_after, now, settings.local_timezone
+        games_before_update,
+        games_after,
+        now,
+        settings.local_timezone,
+        cancelled_games=cancelled_games_between(today_begin, end_time),
     )
 
     apply_plan(plan, now, SyncActions())

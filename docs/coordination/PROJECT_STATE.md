@@ -29,6 +29,10 @@
 - 帳號刪除（DEC-116）：App 內申請、Portal「帳號刪除申請」頁由管理員執行、App 告知 30 天內完成。
 - Apple 首次登入與 Portal 人工核可（DEC-112），預設關閉。
 - Event 通知與 guest-player 生命週期、持久管理員權限（尚未 cutover）。
+- 賽程同步（`update-game-schedule`）：同一天的比賽改時間、對手或場地時原地更新並保留出席回覆，已邀請的場次發
+  LINE 異動群發（部署時需掛 `CHANNEL_ACCESS_TOKEN` secret）；官網仍列出已取消的場次時不再加回，改通知幹部。
+- Web Portal 比賽頁的「手動取消／恢復比賽」（未來場次、幹部限定），不需 migration；只寫既有的
+  `cancellation_time`，取消者記在 Discord 管理訊息。
 
 ## App
 
@@ -50,3 +54,5 @@
    各自需要 Owner 核准；Officer 發布 → 預覽 → 確認這段只能在正式環境首次驗收。
 4. 持久管理員權限 cutover、Event 功能上線，依需要另排。
 5. iOS 上傳前改用 Xcode 27（Apple 2027-04 起要求）。
+6. 比賽來源欄位（待做，需 migration）：在 `games` 記錄聯盟／手動來源、取消者與原因，讓同步只跳過手動取消的
+   場次，也作為手動新增比賽的基礎。編號排在 App 推播權限回報的 `0015` 之後。
