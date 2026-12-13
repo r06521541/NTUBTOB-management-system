@@ -38,6 +38,10 @@ Cron job triggers a POST request:
    broadcast raises a Discord alarm instead of being repeated.
 6. Add unpaired crawled games and cancel unpaired stored games. Games that already started are
    never added or cancelled.
+   A crawled game that matches a cancelled game (same day and teams, or the only game of a day
+   with no active game) is not re-added; officers get a Discord message and can restore it from
+   the Web Portal game page. Officers use the same page to cancel a game the league announced
+   off-site.
 7. Notify success or failure.
 
 ## Errors

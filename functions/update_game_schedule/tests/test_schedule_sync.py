@@ -141,6 +141,52 @@ class PlanScheduleSyncTest(unittest.TestCase):
         self.assertEqual(plan.to_update, [(stored, crawled)])
 
 
+class CancelledGameSyncTest(unittest.TestCase):
+    now = at(13, 8)
+
+    def plan(self, stored, crawled, cancelled):
+        return plan_schedule_sync(
+            stored, crawled, self.now, TAIPEI, cancelled_games=cancelled
+        )
+
+    def test_manually_cancelled_game_still_on_the_site_is_not_re_added(self):
+        cancelled = FakeGame(at(20, 9), id=1)
+        crawled = FakeGame(at(20, 9))
+        plan = self.plan([], [crawled], [cancelled])
+        self.assertEqual(plan.to_add, [])
+        self.assertEqual(plan.blocked, [(cancelled, crawled)])
+
+    def test_cancelled_only_game_blocks_a_moved_listing_on_that_day(self):
+        cancelled = FakeGame(at(20, 9), id=1)
+        crawled = FakeGame(at(20, 13), away_team="Example Opponent B")
+        plan = self.plan([], [crawled], [cancelled])
+        self.assertEqual(plan.blocked, [(cancelled, crawled)])
+        self.assertEqual(plan.to_add, [])
+
+    def test_doubleheader_blocks_only_the_cancelled_opponent(self):
+        active = FakeGame(at(20, 9), id=1)
+        cancelled = FakeGame(at(20, 13), away_team="Example Opponent B", id=2)
+        crawled = [replace(active, id=None), replace(cancelled, id=None)]
+        plan = self.plan([active], crawled, [cancelled])
+        self.assertEqual(plan.blocked, [(cancelled, crawled[1])])
+        self.assertEqual((plan.to_add, plan.to_update, plan.to_cancel), ([], [], []))
+
+    def test_new_opponent_beside_an_active_game_is_still_added(self):
+        active = FakeGame(at(20, 9), id=1)
+        cancelled = FakeGame(at(20, 13), away_team="Example Opponent B", id=2)
+        extra = FakeGame(at(20, 16), away_team="Example Opponent C")
+        plan = self.plan([active], [replace(active, id=None), extra], [cancelled])
+        self.assertEqual(plan.to_add, [extra])
+        self.assertEqual(plan.blocked, [])
+
+    def test_cancellation_on_another_day_does_not_block(self):
+        cancelled = FakeGame(at(20, 9), id=1)
+        crawled = FakeGame(at(21, 9))
+        plan = self.plan([], [crawled], [cancelled])
+        self.assertEqual(plan.to_add, [crawled])
+        self.assertEqual(plan.blocked, [])
+
+
 class RecordingActions:
     def __init__(self, broadcast_ok=True):
         self.calls = []
@@ -209,6 +255,15 @@ class ApplyPlanTest(unittest.TestCase):
         self.assertEqual(actions.kinds(), ["update", "manage", "broadcast", "alarm"])
         self.assertIn("請幹部手動通知", actions.calls[3][1])
         self.assertIn("新：12/20 13:00", actions.calls[3][1])
+
+    def test_blocked_game_tells_officers_how_to_restore(self):
+        actions = RecordingActions()
+        cancelled = FakeGame(at(20, 9), id=1)
+        plan = SyncPlan(blocked=[(cancelled, FakeGame(at(20, 9)))])
+        apply_plan(plan, self.now, actions)
+        self.assertEqual(actions.kinds(), ["manage"])
+        self.assertIn("未重新加入", actions.calls[0][1])
+        self.assertIn("恢復比賽", actions.calls[0][1])
 
     def test_adds_and_cancels_are_applied_and_logged(self):
         actions = RecordingActions()
