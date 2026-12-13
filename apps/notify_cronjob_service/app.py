@@ -1,6 +1,7 @@
 import logging
 from datetime import datetime, timedelta
 
+import attendance_nudges
 import message_templates
 import shared_module.attendance_analyzer as attendance_analyzer
 import shared_module.message_templates.linebot_attendance_message as linebot_attendance_message
@@ -19,7 +20,7 @@ from shared_module.notify.discord_notify import DiscordNotifyHelper
 from shared_module.portal_data.runtime import is_rollout_freeze_enabled
 from shared_module.settings import local_timezone
 
-from envs import game_crawl_api
+from envs import attendance_nudges_minimum_players, game_crawl_api
 
 # 設置日誌記錄器
 logging.basicConfig(level=logging.INFO)
@@ -118,6 +119,40 @@ def run_game_attendance_count():
         )
 
     return ""
+
+
+@app.route("/run-attendance-nudges", methods=["POST"])
+def run_attendance_nudges():
+    if is_rollout_freeze_enabled():
+        return jsonify(status="ok", classification="rollout_freeze")
+    try:
+        from shared_module.models.db import engine
+        from shared_module.portal_data.system_notifications import (
+            SystemNotificationRepository,
+        )
+        from shared_module.settings import is_current_team
+
+        summary = attendance_nudges.run(
+            SystemNotificationRepository(engine),
+            datetime.now(local_timezone),
+            local_timezone,
+            is_current_team,
+            minimum_players=attendance_nudges_minimum_players(),
+        )
+    except Exception as e:
+        logging.error("Attendance nudges failed: %s", type(e).__name__)
+        notify_alarm_log(message_templates.run_attendance_nudges.format(result=repr(e)))
+        return jsonify(status="error"), 500
+    notify_successful_log(
+        message_templates.run_attendance_nudges_successful.format(
+            reminders=summary.reply_reminders, alerts=summary.shorthanded_alerts
+        )
+    )
+    return jsonify(
+        status="ok",
+        reply_reminders=summary.reply_reminders,
+        shorthanded_alerts=summary.shorthanded_alerts,
+    )
 
 
 if __name__ == "__main__":

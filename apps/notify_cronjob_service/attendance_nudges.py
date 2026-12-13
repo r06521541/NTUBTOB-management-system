@@ -1,0 +1,113 @@
+"""Daily App nudges about game attendance.
+
+- Players who have not replied get one reminder per game, from three days
+  before the game.
+- Officers get one alert per game, from two days before, when fewer players
+  than the minimum have replied that they can come.
+
+The repository stores each notification once, so rerunning the job is safe.
+"""
+
+from dataclasses import dataclass
+from datetime import datetime, time, timedelta, tzinfo
+from typing import Callable
+
+ATTENDING_REPLIES = frozenset({1, 3, 4})
+REPLY_REMINDER_DAYS = 3
+SHORTHANDED_ALERT_DAYS = 2
+DEFAULT_MINIMUM_PLAYERS = 10
+WEEKDAYS = "一二三四五六日"
+
+
+@dataclass(frozen=True)
+class NudgeSummary:
+    reply_reminders: int = 0
+    shorthanded_alerts: int = 0
+
+
+def game_date(start: datetime, local_timezone: tzinfo) -> str:
+    local = start.astimezone(local_timezone)
+    return f"{local.month}/{local.day}（{WEEKDAYS[local.weekday()]}）"
+
+
+def game_time(start: datetime, local_timezone: tzinfo) -> str:
+    return start.astimezone(local_timezone).strftime("%H:%M")
+
+
+def opponent(roster, is_current_team: Callable[[str], bool]) -> str:
+    if roster.home_team and is_current_team(roster.home_team):
+        return roster.away_team or "對手未定"
+    return roster.home_team or "對手未定"
+
+
+def reply_reminder(roster, local_timezone, is_current_team):
+    unanswered = tuple(
+        person_id for person_id, reply in roster.replies.items() if reply is None
+    )
+    if not unanswered:
+        return None
+    start = roster.start_datetime
+    place = f" @{roster.location}" if roster.location else ""
+    return {
+        "notification_type": "attendance_reminder",
+        "title": f"{game_date(start, local_timezone)}的比賽還沒收到你的回覆",
+        "body": (
+            f"{game_time(start, local_timezone)} vs "
+            f"{opponent(roster, is_current_team)}{place}，"
+            "能不能來都點一下，幫幹部一個忙🙏"
+        ),
+        "game_id": roster.game_id,
+        "recipient_ids": unanswered,
+    }
+
+
+def shorthanded_alert(
+    roster, officer_ids, minimum_players, local_timezone, is_current_team
+):
+    attending = sum(reply in ATTENDING_REPLIES for reply in roster.replies.values())
+    if attending >= minimum_players or not officer_ids:
+        return None
+    unanswered = sum(reply is None for reply in roster.replies.values())
+    start = roster.start_datetime
+    return {
+        "notification_type": "attendance_reminder",
+        "title": (
+            f"人數警示：{game_date(start, local_timezone)} "
+            f"{game_time(start, local_timezone)} vs "
+            f"{opponent(roster, is_current_team)}"
+        ),
+        "body": f"目前能到 {attending} 人，還有 {unanswered} 人沒回覆。",
+        "game_id": roster.game_id,
+        "recipient_ids": tuple(officer_ids),
+    }
+
+
+def run(
+    repository,
+    now: datetime,
+    local_timezone: tzinfo,
+    is_current_team: Callable[[str], bool],
+    minimum_players: int = DEFAULT_MINIMUM_PLAYERS,
+) -> NudgeSummary:
+    today = datetime.combine(
+        now.astimezone(local_timezone).date(), time.min, tzinfo=local_timezone
+    )
+    window_end = today + timedelta(days=REPLY_REMINDER_DAYS + 1)
+    alert_end = today + timedelta(days=SHORTHANDED_ALERT_DAYS + 1)
+    rosters = repository.invited_game_rosters(now, window_end)
+    officer_ids = None
+    reminders = alerts = 0
+    for roster in rosters:
+        notification = reply_reminder(roster, local_timezone, is_current_team)
+        if notification and repository.publish(**notification, now=now) is not None:
+            reminders += 1
+        if roster.start_datetime >= alert_end:
+            continue
+        if officer_ids is None:
+            officer_ids = repository.officer_recipient_ids()
+        notification = shorthanded_alert(
+            roster, officer_ids, minimum_players, local_timezone, is_current_team
+        )
+        if notification and repository.publish(**notification, now=now) is not None:
+            alerts += 1
+    return NudgeSummary(reply_reminders=reminders, shorthanded_alerts=alerts)

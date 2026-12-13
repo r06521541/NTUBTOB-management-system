@@ -1,0 +1,208 @@
+from __future__ import annotations
+
+import os
+import sys
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+SHARED_LIB_ROOT = Path(__file__).resolve().parents[2] / "shared_lib"
+if str(SHARED_LIB_ROOT) not in sys.path:
+    sys.path.insert(0, str(SHARED_LIB_ROOT))
+
+from alembic import command
+from alembic.config import Config
+from shared_module.portal_data.mobile_repository import MobileRepository
+from shared_module.portal_data.system_notifications import SystemNotificationRepository
+from sqlalchemy import create_engine, text
+
+from tools.setup_portal_data_legacy import main as setup_legacy_fixture
+
+DATABASE_URL = os.environ.get("PORTAL_DATA_TEST_DATABASE_URL") or os.environ.get(
+    "PORTAL_DATA_DATABASE_URL"
+)
+NOW = datetime(2037, 3, 1, 12, tzinfo=timezone.utc)
+
+
+@unittest.skipUnless(DATABASE_URL, "portal-data PostgreSQL URL is required")
+class SystemNotificationRepositoryTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.engine = create_engine(DATABASE_URL)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.engine.dispose()
+
+    def setUp(self):
+        with self.engine.begin() as connection:
+            connection.execute(text("DROP SCHEMA IF EXISTS ntubtob CASCADE"))
+        setup_legacy_fixture()
+        config = Config("alembic.ini")
+        config.set_main_option("sqlalchemy.url", DATABASE_URL)
+        command.upgrade(config, "head")
+        with self.engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO ntubtob.attendance_reply_types (id, description) "
+                    "VALUES (1, 'attending'), (2, 'not attending') "
+                    "ON CONFLICT (id) DO NOTHING"
+                )
+            )
+            people = tuple(
+                connection.scalars(
+                    text(
+                        "INSERT INTO ntubtob.people "
+                        "(display_name, portal_access_level, portal_status, version, "
+                        "created_at, updated_at) VALUES "
+                        "('Player A', 'basic', 'active', 1, :now, :now), "
+                        "('Player B', 'officer', 'active', 1, :now, :now), "
+                        "('Former Player', 'basic', 'active', 1, :now, :now), "
+                        "('Inactive Admin', 'admin', 'disabled', 1, :now, :now), "
+                        "('Admin', 'admin', 'active', 1, :now, :now) RETURNING id"
+                    ),
+                    {"now": NOW},
+                )
+            )
+            self.player_a, self.player_b, self.former, _inactive, self.admin = people
+            connection.execute(
+                text(
+                    "INSERT INTO ntubtob.person_qualifications "
+                    "(person_id, qualification, status, valid_until, created_at, "
+                    "updated_at) VALUES "
+                    "(:a, 'team_player', 'active', NULL, :now, :now), "
+                    "(:b, 'team_player', 'active', NULL, :now, :now), "
+                    "(:former, 'team_player', 'active', :ended, :now, :now)"
+                ),
+                {
+                    "a": self.player_a,
+                    "b": self.player_b,
+                    "former": self.former,
+                    "ended": NOW + timedelta(hours=1),
+                    "now": NOW,
+                },
+            )
+            connection.execute(
+                text("UPDATE ntubtob.members SET person_id = :a WHERE id = 9201"),
+                {"a": self.player_a},
+            )
+            self.invited, self.uninvited, self.cancelled = tuple(
+                connection.scalars(
+                    text(
+                        "INSERT INTO ntubtob.games "
+                        "(start_datetime, duration, location, home_team, away_team, "
+                        "invitation_time, cancellation_time) VALUES "
+                        "(:start, 180, 'Park', 'Home', 'Away', :now, NULL), "
+                        "(:start, 180, 'Park', 'Home', 'Away', NULL, NULL), "
+                        "(:start, 180, 'Park', 'Home', 'Away', :now, :now) "
+                        "RETURNING id"
+                    ),
+                    {"start": NOW + timedelta(days=2), "now": NOW},
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO ntubtob.game_attendance_replies "
+                    "(game_id, member_id, reply, updated_at) VALUES "
+                    "(:game, 9201, 2, :earlier), (:game, 9201, 1, :now)"
+                ),
+                {"game": self.invited, "earlier": NOW - timedelta(hours=1), "now": NOW},
+            )
+        self.repository = SystemNotificationRepository(self.engine)
+
+    def publish(self, **overrides):
+        values = {
+            "notification_type": "attendance_reminder",
+            "title": "Fictional reminder",
+            "body": "Fictional body",
+            "game_id": self.invited,
+            "recipient_ids": (self.player_b,),
+            "now": NOW,
+        }
+        values.update(overrides)
+        return self.repository.publish(**values)
+
+    def test_rosters_cover_only_invited_open_games_and_latest_replies(self):
+        rosters = self.repository.invited_game_rosters(NOW, NOW + timedelta(days=3))
+        self.assertEqual([roster.game_id for roster in rosters], [self.invited])
+        self.assertEqual(
+            dict(rosters[0].replies), {self.player_a: 1, self.player_b: None}
+        )
+
+    def test_officers_include_active_admins(self):
+        self.assertEqual(
+            self.repository.officer_recipient_ids(), (self.player_b, self.admin)
+        )
+
+    def test_publish_stores_once_with_pending_push(self):
+        notification_id = self.publish()
+        self.assertIsNotNone(notification_id)
+        self.assertIsNone(self.publish(body="Changed body"))
+        self.assertIsNotNone(self.publish(title="Another reminder"))
+        with self.engine.connect() as connection:
+            deliveries = connection.execute(
+                text(
+                    "SELECT channel, status FROM ntubtob.mobile_notification_deliveries "
+                    "WHERE notification_id = :id ORDER BY channel"
+                ),
+                {"id": notification_id},
+            ).all()
+            recipients = connection.scalars(
+                text(
+                    "SELECT person_id FROM ntubtob.mobile_notification_recipients "
+                    "WHERE notification_id = :id"
+                ),
+                {"id": notification_id},
+            ).all()
+        self.assertEqual(
+            [tuple(row) for row in deliveries],
+            [("in_app", "succeeded"), ("push", "pending")],
+        )
+        self.assertEqual(recipients, [self.player_b])
+        mobile = MobileRepository(self.engine)
+        (push_delivery,) = mobile.pending_push_deliveries(limit=10)[:1]
+        job = mobile.push_job(push_delivery, now=NOW)
+        self.assertEqual(
+            (job["notification_id"], job["title"]),
+            (notification_id, "Fictional reminder"),
+        )
+
+    def test_officer_publish_with_the_same_title_does_not_block_system_send(self):
+        with self.engine.begin() as connection:
+            officer_notification = connection.scalar(
+                text(
+                    "INSERT INTO ntubtob.mobile_notifications "
+                    "(notification_type, title, body, destination_type, "
+                    "destination_game_id, created_at, visible_until) VALUES "
+                    "('attendance_reminder', 'Fictional reminder', 'Body', 'game', "
+                    ":game, :now, :until) RETURNING id"
+                ),
+                {"game": self.invited, "now": NOW, "until": NOW + timedelta(days=90)},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO ntubtob.mobile_notification_publish_audits "
+                    "(notification_id, actor_person_id, audience_type, "
+                    "audience_reference_id, preview_revision, recipient_count, "
+                    "request_hash, created_at) VALUES "
+                    "(:id, :actor, 'game', :game, :hash, 1, :hash, :now)"
+                ),
+                {
+                    "id": officer_notification,
+                    "actor": self.player_b,
+                    "game": self.invited,
+                    "hash": "0" * 64,
+                    "now": NOW,
+                },
+            )
+        self.assertIsNotNone(self.publish())
+
+    def test_publish_rejects_unexpected_types_and_empty_recipients(self):
+        with self.assertRaises(ValueError):
+            self.publish(notification_type="officer_personal")
+        with self.assertRaises(ValueError):
+            self.publish(recipient_ids=())
+
+
+if __name__ == "__main__":
+    unittest.main()

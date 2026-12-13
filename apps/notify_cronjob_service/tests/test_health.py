@@ -104,13 +104,19 @@ def load_isolated_service_app():
             )
             == "true",
         ),
-        "envs": module("envs", game_crawl_api="unused"),
+        "envs": module(
+            "envs",
+            game_crawl_api="unused",
+            attendance_nudges_minimum_players=lambda: 10,
+        ),
         "message_templates": module(
             "message_templates",
             run_future_game_announcement_successful="unused",
             run_future_game_announcement="unused {result}",
             run_game_attendance_count_successful="unused",
             run_game_attendance_count="unused {result}",
+            run_attendance_nudges="nudges {result}",
+            run_attendance_nudges_successful="nudges {reminders} {alerts}",
         ),
     }
 
@@ -167,6 +173,7 @@ class HealthRouteTests(unittest.TestCase):
         for path in (
             "/run-future-game-announcement",
             "/run-game-attendance-count",
+            "/run-attendance-nudges",
         ):
             self.assertEqual(methods_by_path[path], {"POST", "OPTIONS"})
         self.assertEqual(self.app.test_client().post("/healthz").status_code, 405)
@@ -187,6 +194,58 @@ class HealthRouteTests(unittest.TestCase):
         for dependency in self.fail_calls:
             dependency.assert_not_called()
         self.line_helper_constructor.assert_not_called()
+
+    def test_frozen_attendance_nudges_send_nothing(self):
+        with patch.dict(
+            os.environ, {"PORTAL_DATA_ROLLOUT_FREEZE_ENABLED": "true"}, clear=False
+        ):
+            response = self.app.test_client().post("/run-attendance-nudges")
+        self.assertEqual(
+            response.get_json(), {"classification": "rollout_freeze", "status": "ok"}
+        )
+        for dependency in self.fail_calls:
+            dependency.assert_not_called()
+
+    def test_attendance_nudges_report_counts(self):
+        repository = Mock()
+        repository.invited_game_rosters.return_value = []
+        stubs = {
+            "shared_module.models.db": module("shared_module.models.db", engine="db"),
+            "shared_module.portal_data.system_notifications": module(
+                "shared_module.portal_data.system_notifications",
+                SystemNotificationRepository=Mock(return_value=repository),
+            ),
+            "shared_module.settings": module(
+                "shared_module.settings",
+                local_timezone=timezone(timedelta(hours=8)),
+                is_current_team=lambda name: False,
+            ),
+        }
+        success = Mock()
+        with (
+            patch.dict(sys.modules, stubs),
+            patch.object(self.app_module, "notify_successful_log", success),
+        ):
+            response = self.app.test_client().post("/run-attendance-nudges")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.get_json(),
+            {"reply_reminders": 0, "shorthanded_alerts": 0, "status": "ok"},
+        )
+        success.assert_called_once_with("nudges 0 0")
+
+    def test_attendance_nudges_failure_raises_an_alarm(self):
+        stubs = {
+            "shared_module.models.db": module("shared_module.models.db"),
+        }
+        alarm = Mock()
+        with (
+            patch.dict(sys.modules, stubs),
+            patch.object(self.app_module, "notify_alarm_log", alarm),
+        ):
+            response = self.app.test_client().post("/run-attendance-nudges")
+        self.assertEqual(response.status_code, 500)
+        self.assertTrue(alarm.call_args.args[0].startswith("nudges "))
 
     def test_freeze_does_not_block_non_attendance_announcement_route(self):
         crawler = Mock()

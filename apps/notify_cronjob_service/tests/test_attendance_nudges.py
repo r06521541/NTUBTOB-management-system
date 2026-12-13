@@ -1,0 +1,153 @@
+import sys
+import unittest
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import attendance_nudges  # noqa: E402
+
+TAIPEI = timezone(timedelta(hours=8))
+NOW = datetime(2026, 12, 21, 20, tzinfo=TAIPEI)  # Monday evening
+
+
+def is_current_team(name):
+    return name == "Example Alumni"
+
+
+@dataclass(frozen=True)
+class Roster:
+    game_id: int
+    start_datetime: datetime
+    replies: dict
+    home_team: str = "Example Alumni"
+    away_team: str = "Example Opponent"
+    location: str = "Example Park"
+
+
+@dataclass
+class FakeRepository:
+    rosters: list
+    officers: tuple = (90, 91)
+    published: list = field(default_factory=list)
+    already_sent: set = field(default_factory=set)
+    windows: list = field(default_factory=list)
+
+    def invited_game_rosters(self, start_from, start_before):
+        self.windows.append((start_from, start_before))
+        return [
+            r for r in self.rosters if start_from <= r.start_datetime < start_before
+        ]
+
+    def officer_recipient_ids(self):
+        return self.officers
+
+    def publish(self, **values):
+        key = (values["notification_type"], values["game_id"], values["title"])
+        if key in self.already_sent:
+            return None
+        self.already_sent.add(key)
+        self.published.append(values)
+        return len(self.published)
+
+
+def roster(game_id, days, replies, hour=11):
+    start = datetime(2026, 12, 21, hour, tzinfo=TAIPEI) + timedelta(days=days)
+    return Roster(game_id, start, replies)
+
+
+class AttendanceNudgesTest(unittest.TestCase):
+    def run_nudges(self, repository, minimum=10):
+        return attendance_nudges.run(
+            repository, NOW, TAIPEI, is_current_team, minimum_players=minimum
+        )
+
+    def test_unanswered_players_get_one_reminder_for_games_within_three_days(self):
+        repository = FakeRepository(
+            [roster(1, 3, {10: None, 11: 1, 12: None}), roster(2, 4, {10: None})]
+        )
+        summary = self.run_nudges(repository, minimum=1)
+        self.assertEqual(summary.reply_reminders, 1)
+        reminder = repository.published[0]
+        self.assertEqual(reminder["notification_type"], "attendance_reminder")
+        self.assertEqual(reminder["recipient_ids"], (10, 12))
+        self.assertEqual(reminder["title"], "12/24（四）的比賽還沒收到你的回覆")
+        self.assertIn("11:00 vs Example Opponent @Example Park", reminder["body"])
+        self.assertEqual(
+            repository.windows[0][1], datetime(2026, 12, 25, tzinfo=TAIPEI)
+        )
+
+    def test_rerun_sends_nothing_new(self):
+        repository = FakeRepository([roster(1, 2, {10: None, 11: 2})])
+        first = self.run_nudges(repository)
+        second = self.run_nudges(repository)
+        self.assertEqual((first.reply_reminders, first.shorthanded_alerts), (1, 1))
+        self.assertEqual((second.reply_reminders, second.shorthanded_alerts), (0, 0))
+
+    def test_everyone_replied_means_no_reminder(self):
+        repository = FakeRepository([roster(1, 3, {10: 1, 11: 2})])
+        self.assertEqual(self.run_nudges(repository, minimum=1).reply_reminders, 0)
+
+    def test_officers_are_alerted_when_short_within_two_days(self):
+        replies = {10: 1, 11: 3, 12: 4, 13: 2, 14: None, 15: 5}
+        repository = FakeRepository([roster(1, 2, replies), roster(2, 3, replies)])
+        summary = self.run_nudges(repository, minimum=4)
+        self.assertEqual(summary.shorthanded_alerts, 1)
+        (alert,) = [
+            n for n in repository.published if n["title"].startswith("人數警示")
+        ]
+        self.assertEqual(alert["recipient_ids"], (90, 91))
+        self.assertEqual(alert["game_id"], 1)
+        self.assertEqual(
+            alert["title"], "人數警示：12/23（三） 11:00 vs Example Opponent"
+        )
+        self.assertEqual(alert["body"], "目前能到 3 人，還有 1 人沒回覆。")
+
+    def test_enough_players_means_no_alert(self):
+        repository = FakeRepository([roster(1, 1, {10: 1, 11: 1})])
+        self.assertEqual(self.run_nudges(repository, minimum=2).shorthanded_alerts, 0)
+
+    def test_away_game_names_the_home_team_as_opponent(self):
+        game = Roster(
+            1,
+            datetime(2026, 12, 22, 9, tzinfo=TAIPEI),
+            {10: None},
+            home_team="Example Host",
+            away_team="Example Alumni",
+            location=None,
+        )
+        repository = FakeRepository([game])
+        self.run_nudges(repository, minimum=1)
+        self.assertEqual(
+            repository.published[0]["body"],
+            "09:00 vs Example Host，能不能來都點一下，幫幹部一個忙🙏",
+        )
+
+    def test_games_that_already_started_are_left_out(self):
+        repository = FakeRepository([roster(1, 0, {10: None}, hour=13)])
+        self.assertEqual(self.run_nudges(repository).reply_reminders, 0)
+
+
+class MinimumPlayersSettingTest(unittest.TestCase):
+    def test_invalid_values_fall_back_to_ten(self):
+        import envs
+
+        self.assertEqual(envs.attendance_nudges_minimum_players({}), 10)
+        self.assertEqual(
+            envs.attendance_nudges_minimum_players(
+                {"ATTENDANCE_ALERT_MIN_PLAYERS": "9"}
+            ),
+            9,
+        )
+        for raw in ("0", "abc", "99"):
+            self.assertEqual(
+                envs.attendance_nudges_minimum_players(
+                    {"ATTENDANCE_ALERT_MIN_PLAYERS": raw}
+                ),
+                10,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
