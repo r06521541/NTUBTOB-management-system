@@ -825,7 +825,10 @@ void main() {
     expect(find.byType(OfficerNotificationPublishingPage), findsOneWidget);
     expect(find.byKey(const ValueKey('publishing-recipient')), findsOneWidget);
     expect(find.byKey(const ValueKey('publishing-person-id')), findsNothing);
-    expect(find.textContaining('提醒回覆：'), findsWidgets);
+    // A linked game fixes the title to date, time and opponent.
+    expect(
+        find.byKey(const ValueKey('publishing-fixed-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('publishing-title')), findsNothing);
     expect(
         find.byKey(const ValueKey('publishing-push-preview')), findsOneWidget);
     await tester.scrollUntilVisible(

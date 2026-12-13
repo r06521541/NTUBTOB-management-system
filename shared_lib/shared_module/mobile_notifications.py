@@ -24,7 +24,7 @@ PUBLISH_TYPES = {
     "team": "officer_team_broadcast",
 }
 MAX_RECIPIENTS = 500
-# Most reachable first: one granted installation means the player gets pushes.
+# Statuses an installation may report.
 PUSH_PERMISSION_STATUSES = ("granted", "denied", "not_determined", "unsupported")
 # Officer list order: who needs follow-up first, reachable players last.
 PUSH_PERMISSION_ORDER = (
@@ -363,23 +363,22 @@ class NotificationPublishingService:
         )
 
     def push_permission_overview(self, principal: MobilePrincipal) -> dict:
-        """Who on the team can receive pushes, for officer follow-up."""
+        """Each player's most recently active phone, for officer follow-up."""
         self._authorize(principal)
         now = self.clock()
         players = []
         for row in self.repository.push_permission_overview(now):
-            statuses = {status for status, _reported_at in row["reports"]}
-            summary = next(
-                (s for s in PUSH_PERMISSION_STATUSES if s in statuses), "unreported"
-            )
-            reported = [reported_at for _status, reported_at in row["reports"]]
+            # The phone that reported last is the one in use; older phones
+            # may be retired and should not count as reachable.
+            latest = max(row["reports"], key=lambda report: report[1], default=None)
+            summary = "unreported" if latest is None else latest[0]
             players.append(
                 {
                     "person_id": f"person_{row['person_id']}",
                     "display_name": row["display_name"],
                     "status": summary,
                     "last_reported_at": (
-                        max(reported).isoformat() if reported else None
+                        None if latest is None else latest[1].isoformat()
                     ),
                 }
             )

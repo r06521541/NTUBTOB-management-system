@@ -95,8 +95,7 @@ void main() {
     expect(calls.last, 'openSettings');
   });
 
-  test('reporter sends each status once per session and retries failures',
-      () async {
+  test('reporter sends every report and swallows failures', () async {
     var status = 503;
     final (session, requests) = await _session((request) => http.Response(
         status == 200 ? jsonEncode({'status': 'denied'}) : '{}', status));
@@ -105,9 +104,9 @@ void main() {
     await reporter.report(session, PushPermissionStatus.denied);
     status = 200;
     await reporter.report(session, PushPermissionStatus.denied);
-    await reporter.report(session, PushPermissionStatus.denied);
     await reporter.report(session, PushPermissionStatus.granted);
 
+    // Each resume refreshes when this phone was last active.
     expect(requests, hasLength(3));
     expect(requests.first.method, 'PUT');
     expect(

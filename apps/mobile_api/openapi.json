@@ -198,7 +198,7 @@
     },
     "/officer/push-permissions": {
       "get": {
-        "description": "Requires notifications:publish. Lists active team players by their best reported notification permission across installations (granted wins); players with no report are unreported. Follow-up first: denied, not_determined, unreported, unsupported, granted.",
+        "description": "Requires notifications:publish. Lists active team players by the notification permission of their most recently reporting installation (the app reports on sign-in and every resume); players with no report are unreported. Follow-up first: denied, not_determined, unreported, unsupported, granted.",
         "responses": {"200": {"description": "Team push permission overview", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["generated_at", "counts", "players"], "properties": {"generated_at": {"type": "string", "format": "date-time"}, "counts": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}}, "players": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["person_id", "display_name", "status", "last_reported_at"], "properties": {"person_id": {"type": "string"}, "display_name": {"type": "string"}, "status": {"enum": ["denied", "not_determined", "unreported", "unsupported", "granted"]}, "last_reported_at": {"type": ["string", "null"], "format": "date-time"}}}}}}}}}, "401": {"$ref": "#/components/responses/Unauthenticated"}, "403": {"$ref": "#/components/responses/Forbidden"}, "503": {"$ref": "#/components/responses/Unavailable"}}
       }
     }

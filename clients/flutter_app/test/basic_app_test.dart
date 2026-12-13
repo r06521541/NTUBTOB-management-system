@@ -1952,6 +1952,56 @@ void main() {
     expect(fake.confirms[1]['key'], isNot(fake.confirms[0]['key']));
   });
 
+  test('game notification title names date, time and only the opponent', () {
+    final local = DateTime(2026, 12, 5, 19, 0);
+    expect(
+      gameNotificationTitle(
+          Game('game_1', local.toUtc(), 120, '球場', '臺大', '虛構猛虎隊')),
+      '12/5（六）19:00 vs 虛構猛虎隊',
+    );
+    expect(
+      gameNotificationTitle(
+          Game('game_2', local.toUtc(), 120, '球場', '虛構猛虎隊', 'NTUBTOB')),
+      '12/5（六）19:00 vs 虛構猛虎隊',
+    );
+    expect(
+      gameNotificationTitle(
+          Game('game_3', local.toUtc(), 120, '球場', '虛構甲隊', '虛構乙隊')),
+      '12/5（六）19:00 虛構甲隊 vs 虛構乙隊',
+    );
+  });
+
+  testWidgets('choosing a game locks the title, the body stays free', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 2600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final fake = FakePublishingClient();
+    final game = Game(
+        'game_7', DateTime(2026, 12, 5, 19).toUtc(), 120, '球場', '臺大', '虛構猛虎隊');
+    await tester.pumpWidget(MaterialApp(
+      home: OfficerNotificationPublishingPage(client: fake, games: [game]),
+    ));
+    await tester.enterText(
+        find.byKey(const ValueKey('publishing-title')), '自訂標題');
+    await tester.tap(find.text('賽事成員'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('publishing-title')), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('publishing-fixed-title')),
+        matching: find.text('12/5（六）19:00 vs 虛構猛虎隊'),
+      ),
+      findsOneWidget,
+    );
+    await tester.enterText(
+        find.byKey(const ValueKey('publishing-body')), '記得帶手套。');
+    await tester.tap(find.byKey(const ValueKey('publishing-preview')));
+    await tester.pumpAndSettle();
+    expect(fake.previews.single['title'], '12/5（六）19:00 vs 虛構猛虎隊');
+    expect(fake.previews.single['body'], '記得帶手套。');
+  });
+
   testWidgets('uncertain publishing retry retains the random intent key', (
     tester,
   ) async {

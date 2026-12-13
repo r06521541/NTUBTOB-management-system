@@ -64,6 +64,11 @@ class FakePublishingRepository:
             },
             {"person_id": 40, "display_name": "丙", "reports": [("denied", NOW)]},
             {
+                "person_id": 42,
+                "display_name": "戊",
+                "reports": [("denied", later), ("granted", NOW)],
+            },
+            {
                 "person_id": 41,
                 "display_name": "丁",
                 "reports": [("unsupported", NOW)],
@@ -256,7 +261,7 @@ class PushPermissionTrackingTest(unittest.TestCase):
         with self.assertRaises(PermissionDenied):
             self.service.push_permission_overview(BASIC)
 
-    def test_overview_lists_follow_up_first_and_any_grant_counts(self):
+    def test_overview_follows_each_players_latest_phone(self):
         overview = self.service.push_permission_overview(OFFICER)
         self.assertEqual(
             [
@@ -265,6 +270,7 @@ class PushPermissionTrackingTest(unittest.TestCase):
             ],
             [
                 ("丙", "denied"),
+                ("戊", "denied"),
                 ("乙", "unreported"),
                 ("丁", "unsupported"),
                 ("甲", "granted"),
@@ -273,15 +279,15 @@ class PushPermissionTrackingTest(unittest.TestCase):
         self.assertEqual(
             overview["counts"],
             {
-                "denied": 1,
+                "denied": 2,
                 "not_determined": 0,
                 "unreported": 1,
                 "unsupported": 1,
                 "granted": 1,
             },
         )
-        self.assertEqual(overview["players"][1]["last_reported_at"], None)
+        self.assertEqual(overview["players"][2]["last_reported_at"], None)
         self.assertEqual(
-            overview["players"][3]["last_reported_at"], "2026-08-23T00:00:00+00:00"
+            overview["players"][4]["last_reported_at"], "2026-08-23T00:00:00+00:00"
         )
         self.assertEqual(overview["players"][0]["person_id"], "person_40")

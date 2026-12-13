@@ -64,28 +64,20 @@ class MethodChannelPushPermissionProbe implements PushPermissionProbe {
 }
 
 /// Tells the backend this installation's permission so officers can follow
-/// up.  Best effort: failures (including a 0014 backend's 503) are dropped
-/// and the next sign-in or resume reports again.
+/// up.  Sent on every sign-in and resume: the latest report marks the phone
+/// in use.  Best effort: failures (including a 0014 backend's 503) are
+/// dropped and the next resume reports again.
 class PushPermissionReporter {
   PushPermissionReporter({required this.platform});
 
   final String platform;
-  SessionController? _session;
-  int? _generation;
-  PushPermissionStatus? _reported;
 
   Future<void> report(
     SessionController session,
     PushPermissionStatus status,
   ) async {
-    final generation = session.generation;
-    if (identical(session, _session) &&
-        generation == _generation &&
-        status == _reported) {
-      return;
-    }
     try {
-      final response = await session.authorized(
+      await session.authorized(
         'PUT',
         '/devices/current/push-permission',
         body: {
@@ -94,18 +86,13 @@ class PushPermissionReporter {
           'status': status.wire,
         },
       );
-      if (response.status == 200) {
-        _session = session;
-        _generation = generation;
-        _reported = status;
-      }
     } on Object {
       // Never surface transport details; this is advisory data.
     }
   }
 }
 
-/// One player's best permission across installations, for officers.
+/// One player's permission on their most recently active phone.
 enum PushReachability {
   denied,
   notDetermined,
@@ -452,7 +439,7 @@ class _PushPermissionOverviewPageState
               children: [
                 AppPageTitle(
                   title: followUp == 0 ? '大家都能收到推播' : '$followUp 人收不到推播',
-                  subtitle: '依各裝置最近一次回報；任一支手機開啟就算已開啟。',
+                  subtitle: '依每人最後使用的那支手機；換新手機後以新手機為準。',
                 ),
                 const SizedBox(height: AppSpacing.regular),
                 Wrap(spacing: 8, runSpacing: 8, children: [

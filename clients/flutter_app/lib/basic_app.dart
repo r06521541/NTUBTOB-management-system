@@ -5214,6 +5214,30 @@ class OfficerNotificationPublishingPage extends StatefulWidget {
       _OfficerNotificationPublishingPageState();
 }
 
+/// Mirrors `shared_module.settings.current_team_aliases`.
+const currentTeamAliases = {'臺大', '台大', 'NTUBTOB'};
+
+/// Fixed title for a notification about one game: date, time and the
+/// opponent only.  Falls back to both teams when neither is ours.
+String gameNotificationTitle(Game game) {
+  const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
+  final local = game.startAt.toLocal();
+  final time = '${local.hour.toString().padLeft(2, '0')}:'
+      '${local.minute.toString().padLeft(2, '0')}';
+  final home = game.homeTeam?.trim();
+  final away = game.awayTeam?.trim();
+  final opponent = currentTeamAliases.contains(home)
+      ? away
+      : currentTeamAliases.contains(away)
+          ? home
+          : null;
+  final matchup = opponent != null && opponent.isNotEmpty
+      ? 'vs $opponent'
+      : '${home ?? '主隊'} vs ${away ?? '客隊'}';
+  return '${local.month}/${local.day}（${weekdays[local.weekday - 1]}）'
+      '$time $matchup';
+}
+
 class _OfficerNotificationPublishingPageState
     extends State<OfficerNotificationPublishingPage> {
   final _title = TextEditingController();
@@ -5242,7 +5266,6 @@ class _OfficerNotificationPublishingPageState
       audience = PublishingAudience.individual;
       _personId.text = reminder.personId;
       linkedGameId = reminder.gameId;
-      _title.text = _clip('提醒回覆：${reminder.gameLabel}', 120);
       _body.text = _clip(
           '${reminder.displayName}，${reminder.gameLabel} 還沒收到你的出席回覆，'
           '點這則通知就能直接回覆。',
@@ -5250,14 +5273,34 @@ class _OfficerNotificationPublishingPageState
     }
   }
 
+  /// The game this notification is about, which fixes its title.
+  String? get _titleGameId => switch (audience) {
+        PublishingAudience.game => gameId,
+        PublishingAudience.individual => linkedGameId,
+        PublishingAudience.team => null,
+      };
+
+  String? get _fixedTitle {
+    final id = _titleGameId;
+    if (id == null) return null;
+    for (final game in widget.games) {
+      if (game.id == id) return _clip(gameNotificationTitle(game), 120);
+    }
+    // A report reminder can name a game the composer was not given.
+    final reminder = widget.reminder;
+    if (reminder != null && reminder.gameId == id) {
+      return _clip(reminder.gameLabel, 120);
+    }
+    return null;
+  }
+
+  String get _effectiveTitle => _fixedTitle ?? _title.text.trim();
+
   static String _clip(String value, int max) =>
       value.length <= max ? value : value.substring(0, max);
 
-  static String _gameOption(Game game) {
-    final local = game.startAt.toLocal();
-    return '${local.month}/${local.day} '
-        '${game.homeTeam ?? '主隊'} vs ${game.awayTeam ?? '客隊'}';
-  }
+  // Same wording as the fixed title, so doubleheaders differ by time.
+  static String _gameOption(Game game) => gameNotificationTitle(game);
 
   @override
   void dispose() {
@@ -5283,7 +5326,7 @@ class _OfficerNotificationPublishingPageState
         PublishingAudience.game => 'officer_game_broadcast',
         PublishingAudience.team => 'officer_team_broadcast',
       },
-      'title': _title.text.trim(),
+      'title': _effectiveTitle,
       'body': _body.text.trim(),
       'audience': audienceValue,
       'destination': audience == PublishingAudience.game
@@ -5385,7 +5428,7 @@ class _OfficerNotificationPublishingPageState
   Widget _pushPreview() {
     final tokens = context.appTokens;
     final textTheme = Theme.of(context).textTheme;
-    final title = _title.text.trim();
+    final title = _effectiveTitle;
     final body = _body.text.trim();
     return Container(
       key: const ValueKey('publishing-push-preview'),
@@ -5562,13 +5605,26 @@ class _OfficerNotificationPublishingPageState
           ]),
           const SizedBox(height: AppSpacing.compact),
           _section('內容', [
-            TextField(
-              key: const ValueKey('publishing-title'),
-              controller: _title,
-              maxLength: 120,
-              onChanged: (_) => setState(() => preview = null),
-              decoration: _field('標題'),
-            ),
+            if (_fixedTitle case final fixed?)
+              InputDecorator(
+                key: const ValueKey('publishing-fixed-title'),
+                decoration: _field('標題').copyWith(
+                  helperText: '選定比賽時，標題固定為日期時間與對手',
+                  suffixIcon: const Icon(Icons.lock_outline, size: 18),
+                ),
+                child: Text(fixed,
+                    style: textTheme.bodyLarge
+                        ?.copyWith(fontWeight: FontWeight.w700)),
+              )
+            else
+              TextField(
+                key: const ValueKey('publishing-title'),
+                controller: _title,
+                maxLength: 120,
+                onChanged: (_) => setState(() => preview = null),
+                decoration: _field('標題'),
+              ),
+            const SizedBox(height: 12),
             const SizedBox(height: 4),
             TextField(
               key: const ValueKey('publishing-body'),
