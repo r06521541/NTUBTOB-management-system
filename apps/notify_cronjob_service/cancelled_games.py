@@ -20,3 +20,19 @@ def drop_cancelled_games(
 
     cancelled_keys = {key(game) for game in cancelled_games}
     return [game for game in games if key(game) not in cancelled_keys]
+
+
+LEAGUE_STATUS_KEYS = ("league_status", "league_status_code", "league_comment")
+
+
+def announceable_game_fields(records: Iterable[dict]) -> list[dict]:
+    """Drop postponed games and the crawler's league status keys.
+
+    Records from the old crawler have no league status and are all kept.
+    Games with an unknown status stay listed; the schedule sync alerts on them.
+    """
+    return [
+        {key: value for key, value in record.items() if key not in LEAGUE_STATUS_KEYS}
+        for record in records
+        if record.get("league_status") != "postponed"
+    ]

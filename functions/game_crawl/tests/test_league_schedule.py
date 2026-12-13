@@ -7,7 +7,12 @@ from unittest.mock import MagicMock, patch
 FUNCTION_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FUNCTION_DIR))
 
-from league_schedule import fetch_schedule_rows, schedule_data_url, team_games
+from league_schedule import (
+    fetch_schedule_rows,
+    league_status,
+    schedule_data_url,
+    team_games,
+)
 
 TODAY = date(2026, 12, 13)
 
@@ -30,8 +35,18 @@ def row(**overrides):
     return values
 
 
+class LeagueStatusTest(unittest.TestCase):
+    def test_known_codes_are_classified_and_new_codes_are_unknown(self):
+        for code in (None, "", "finish", "pre", "makeup"):
+            self.assertEqual(league_status(code), "scheduled", code)
+        for code in ("postpone", "pastpone", "delay", "suspended"):
+            self.assertEqual(league_status(code), "postponed", code)
+        for code in ("cancel", "Finish", "rain"):
+            self.assertEqual(league_status(code), "unknown", code)
+
+
 class TeamGamesTest(unittest.TestCase):
-    def test_scheduled_game_becomes_the_existing_crawler_dictionary(self):
+    def test_scheduled_game_keeps_the_original_fields_plus_league_status(self):
         self.assertEqual(
             team_games([row()], "臺大", TODAY),
             [
@@ -43,6 +58,9 @@ class TeamGamesTest(unittest.TestCase):
                     "location": "新生",
                     "home_team": "臺大",
                     "away_team": "範例",
+                    "league_status": "scheduled",
+                    "league_status_code": None,
+                    "league_comment": None,
                 }
             ],
         )
@@ -59,28 +77,28 @@ class TeamGamesTest(unittest.TestCase):
             team_games([row(guest="範例校友", home="示範校友")], "臺大", TODAY), []
         )
 
-    def test_postponed_delayed_and_suspended_games_are_left_out(self):
-        rows = [
-            row(id=str(index), status=status, comment="延賽")
-            for index, status in enumerate(
-                ("postpone", "pastpone", "delay", "suspended")
-            )
-        ]
-        self.assertEqual(team_games(rows, "臺大", TODAY), [])
+    def test_postponed_game_is_marked_with_its_comment(self):
+        game = team_games([row(status="delay", comment="因雨延賽")], "臺大", TODAY)[0]
+        self.assertEqual(game["league_status"], "postponed")
+        self.assertEqual(game["league_status_code"], "delay")
+        self.assertEqual(game["league_comment"], "因雨延賽")
+        self.assertEqual(game["start_datetime"], "2026-12-25T11:00:00+08:00")
 
-    def test_played_and_pending_score_games_are_kept(self):
-        rows = [
-            row(id="1", status="finish", date="2026-12-05", time="13301600"),
-            row(id="2", status="pre", date="2026-12-06", time="09001130"),
-            row(id="3", status="makeup", date="2026-12-07", time="09001130"),
-        ]
-        self.assertEqual(len(team_games(rows, "臺大", TODAY)), 3)
+    def test_postponed_row_with_text_time_keeps_its_date(self):
+        game = team_games(
+            [row(status="postpone", time="因雨延賽", comment="因雨延賽")],
+            "臺大",
+            TODAY,
+        )[0]
+        self.assertEqual(game["start_datetime"], "2026-12-25T00:00:00+08:00")
+        self.assertEqual(game["league_status"], "postponed")
 
-    def test_postponed_row_with_text_time_does_not_break_the_crawl(self):
-        rows = [row(status="postpone", time="因雨延賽"), row(id="2")]
-        self.assertEqual(len(team_games(rows, "臺大", TODAY)), 1)
+    def test_unknown_code_is_returned_for_the_caller_to_hold(self):
+        game = team_games([row(status="cancel")], "臺大", TODAY)[0]
+        self.assertEqual(game["league_status"], "unknown")
+        self.assertEqual(game["league_status_code"], "cancel")
 
-    def test_active_row_with_unexpected_time_fails_loudly(self):
+    def test_scheduled_row_with_unexpected_time_fails_loudly(self):
         with self.assertRaises(ValueError):
             team_games([row(time="待定")], "臺大", TODAY)
 

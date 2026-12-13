@@ -5,7 +5,7 @@ import message_templates
 import shared_module.attendance_analyzer as attendance_analyzer
 import shared_module.message_templates.linebot_attendance_message as linebot_attendance_message
 import shared_module.message_templates.linebot_game_message as linebot_game_message
-from cancelled_games import drop_cancelled_games
+from cancelled_games import announceable_game_fields, drop_cancelled_games
 from flask import Flask, abort, jsonify
 from health import create_health_blueprint
 from shared_module.announcement.linebot import LineBotAnnouncementHelper
@@ -81,7 +81,7 @@ def run_future_game_announcement():
 
     try:
         game_list = drop_cancelled_games(
-            [Game.from_dict(data) for data in games],
+            [Game.from_dict(data) for data in announceable_game_fields(games)],
             cancelled_games(),
             local_timezone,
         )

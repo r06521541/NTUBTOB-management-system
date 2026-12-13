@@ -42,7 +42,12 @@ Cron job triggers a POST request:
    with no active game) is not re-added; officers get a Discord message and can restore it from
    the Web Portal game page. Officers use the same page to cancel a game the league announced
    off-site.
-7. Notify success or failure.
+7. Games the crawler marks `postponed` cancel their stored game with a
+   postponement notice (LINE, for announced games) carrying the league comment,
+   and mark the cancellation as announced so the generic "no longer on the
+   league site" notice is not sent too. Games with an `unknown` league status
+   leave the stored game untouched and raise a Discord alarm.
+8. Notify success or failure.
 
 ## Errors
 This function uses the following error notifications:

@@ -32,7 +32,9 @@
 - 賽程同步（`update-game-schedule`）：同一天的比賽改時間、對手或場地時原地更新並保留出席回覆，已邀請的場次發
   LINE 異動群發（部署時需掛 `CHANNEL_ACCESS_TOKEN` secret）；官網仍列出已取消的場次時不再加回，改通知幹部。
 - 爬蟲 `game-crawl` 已搬進 `functions/game_crawl`：改讀聯盟 `get_allschedule.php` JSON（不再用 headless
-  Chrome），並排除延賽／暫停的場次。線上仍是 2024-04-25 的舊版（會把延賽場次當正常比賽），部署需 Owner 核准。
+  Chrome），依狀態代碼白名單標示照常／延賽／未知；同步遇延賽發「延賽通知」、遇未知代碼不動並警示。
+  線上仍是 2024-04-25 的舊版（會把延賽場次當正常比賽）。部署需 Owner 核准，順序：先 `update-game-schedule`
+  與 `notify-cronjob-service`，最後 `game-crawl`。
 - Web Portal 比賽頁的「手動取消／恢復比賽」（未來場次、幹部限定），不需 migration；只寫既有的
   `cancellation_time`，取消者記在 Discord 管理訊息。
 

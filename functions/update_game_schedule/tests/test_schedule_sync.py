@@ -8,7 +8,13 @@ from typing import Optional
 FUNCTION_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FUNCTION_DIR))
 
-from schedule_sync import SyncPlan, apply_plan, describe_change, plan_schedule_sync
+from schedule_sync import (
+    SyncPlan,
+    apply_plan,
+    describe_change,
+    plan_schedule_sync,
+    split_league_status,
+)
 
 TAIPEI = timezone(timedelta(hours=8))
 TEAM = "Example Alumni"
@@ -25,6 +31,8 @@ class FakeGame:
     season: int = 2
     id: Optional[int] = None
     invitation_time: Optional[datetime] = None
+    league_status_code: Optional[str] = None
+    league_comment: Optional[str] = None
 
 
 def at(day, hour, minute=0):
@@ -187,6 +195,79 @@ class CancelledGameSyncTest(unittest.TestCase):
         self.assertEqual(plan.blocked, [])
 
 
+class LeagueStatusSyncTest(unittest.TestCase):
+    now = at(13, 8)
+
+    def plan(self, stored, crawled, postponed=(), held=()):
+        return plan_schedule_sync(
+            stored,
+            crawled,
+            self.now,
+            TAIPEI,
+            postponed_games=postponed,
+            held_games=held,
+        )
+
+    def test_split_keeps_only_game_fields_and_treats_old_records_as_scheduled(self):
+        fields = {"year": 2027, "home_team": TEAM}
+        records = [
+            dict(fields),
+            dict(fields, league_status="scheduled", league_status_code="finish"),
+            dict(
+                fields,
+                league_status="postponed",
+                league_status_code="delay",
+                league_comment="因雨延賽",
+            ),
+            dict(fields, league_status="unknown", league_status_code="cancel"),
+        ]
+        scheduled, postponed, unknown = split_league_status(records)
+        self.assertEqual([e[0] for e in scheduled], [fields, fields])
+        self.assertEqual(postponed, [(fields, "delay", "因雨延賽")])
+        self.assertEqual(unknown, [(fields, "cancel", None)])
+
+    def test_postponed_game_is_cancelled_with_notice_not_plainly(self):
+        stored = FakeGame(at(20, 9), id=1)
+        postponed = FakeGame(at(20, 9), league_comment="因雨延賽")
+        plan = self.plan([stored], [], postponed=[postponed])
+        self.assertEqual(plan.postponed, [(stored, postponed)])
+        self.assertEqual((plan.to_cancel, plan.to_add, plan.to_update), ([], [], []))
+
+    def test_postponed_doubleheader_game_matches_by_opponent(self):
+        first = FakeGame(at(20, 9), id=1)
+        second = FakeGame(at(20, 13), away_team="Example Opponent B", id=2)
+        postponed = replace(second, id=None)
+        plan = self.plan([first, second], [replace(first, id=None)], [postponed])
+        self.assertEqual(plan.postponed, [(second, postponed)])
+        self.assertEqual((plan.to_cancel, plan.to_update), ([], []))
+
+    def test_postponed_row_without_time_still_matches_its_day(self):
+        stored = FakeGame(at(20, 9), id=1)
+        postponed = FakeGame(at(20, 0), away_team="Example Opponent B")
+        plan = self.plan([stored], [], postponed=[postponed])
+        self.assertEqual(plan.postponed, [(stored, postponed)])
+
+    def test_makeup_game_on_another_day_is_added(self):
+        stored = FakeGame(at(20, 9), id=1)
+        makeup = FakeGame(at(27, 9))
+        plan = self.plan([stored], [makeup], postponed=[replace(stored, id=None)])
+        self.assertEqual(plan.to_add, [makeup])
+        self.assertEqual([pair[0] for pair in plan.postponed], [stored])
+
+    def test_unknown_status_leaves_the_stored_game_alone(self):
+        stored = FakeGame(at(20, 9), id=1)
+        held = FakeGame(at(20, 9), league_status_code="cancel")
+        plan = self.plan([stored], [], held=[held])
+        self.assertEqual(plan.held, [(stored, held)])
+        self.assertEqual((plan.to_cancel, plan.to_add, plan.postponed), ([], [], []))
+
+    def test_unknown_status_new_game_is_not_added(self):
+        held = FakeGame(at(20, 9), league_status_code="cancel")
+        plan = self.plan([], [], held=[held])
+        self.assertEqual(plan.held, [(None, held)])
+        self.assertEqual(plan.to_add, [])
+
+
 class RecordingActions:
     def __init__(self, broadcast_ok=True):
         self.calls = []
@@ -200,6 +281,9 @@ class RecordingActions:
 
     def add_game(self, game):
         self.calls.append(("add", game.start_datetime))
+
+    def mark_cancellation_announced(self, game_id, now):
+        self.calls.append(("announced", game_id))
 
     def cancel_game(self, game_id, now):
         self.calls.append(("cancel", game_id))
@@ -264,6 +348,44 @@ class ApplyPlanTest(unittest.TestCase):
         self.assertEqual(actions.kinds(), ["manage"])
         self.assertIn("未重新加入", actions.calls[0][1])
         self.assertIn("恢復比賽", actions.calls[0][1])
+
+    def test_postponed_invited_game_gets_its_own_notice_once(self):
+        stored = FakeGame(at(20, 9), id=7, invitation_time=at(10, 12))
+        league = FakeGame(at(20, 9), league_comment="因雨延賽")
+        actions = RecordingActions()
+        apply_plan(SyncPlan(postponed=[(stored, league)]), self.now, actions)
+        self.assertEqual(
+            actions.kinds(), ["cancel", "manage", "broadcast", "announced"]
+        )
+        notice = actions.calls[2][1]
+        self.assertIn("延賽通知", notice)
+        self.assertIn("官方備註：因雨延賽", notice)
+        self.assertIn("補賽日期公布後會再通知", notice)
+
+    def test_postponed_broadcast_failure_falls_back_to_generic_notice(self):
+        stored = FakeGame(at(20, 9), id=7, invitation_time=at(10, 12))
+        actions = RecordingActions(broadcast_ok=False)
+        apply_plan(
+            SyncPlan(postponed=[(stored, FakeGame(at(20, 9)))]), self.now, actions
+        )
+        self.assertEqual(actions.kinds(), ["cancel", "manage", "broadcast", "alarm"])
+        self.assertIn("官方備註：延賽", actions.calls[2][1])
+
+    def test_postponed_uninvited_game_is_cancelled_quietly(self):
+        stored = FakeGame(at(20, 9), id=7)
+        actions = RecordingActions()
+        apply_plan(
+            SyncPlan(postponed=[(stored, FakeGame(at(20, 9)))]), self.now, actions
+        )
+        self.assertEqual(actions.kinds(), ["cancel", "manage"])
+
+    def test_unknown_status_raises_an_alarm_without_changes(self):
+        stored = FakeGame(at(20, 9), id=7)
+        held = FakeGame(at(20, 9), league_status_code="cancel")
+        actions = RecordingActions()
+        apply_plan(SyncPlan(held=[(stored, held), (None, held)]), self.now, actions)
+        self.assertEqual(actions.kinds(), ["alarm", "alarm"])
+        self.assertIn("未知的比賽狀態「cancel」", actions.calls[0][1])
 
     def test_adds_and_cancels_are_applied_and_logged(self):
         actions = RecordingActions()
