@@ -131,6 +131,35 @@ class ScriptedTransport implements ApiTransport {
 }
 
 void main() {
+  testWidgets('notification detail names who sent it', (tester) async {
+    Future<void> show(Map<String, dynamic> json) =>
+        tester.pumpWidget(MaterialApp(
+            home: NotificationDetailPage(
+                notification: MobileNotification.fromJson(json))));
+
+    await show({
+      ...notificationJson(),
+      'type': 'officer_team_broadcast',
+      'publisher_name': '林幹部',
+    });
+    expect(find.text('發布者：林幹部'), findsOneWidget);
+
+    // The name survives the offline cache round trip.
+    final cached = MobileNotification.fromJson(MobileNotification.fromJson({
+      ...notificationJson(),
+      'publisher_name': '林幹部',
+    }).toJson());
+    expect(cached.publisherName, '林幹部');
+
+    await show(notificationJson());
+    expect(find.text('系統自動通知'), findsOneWidget);
+
+    // An older server that does not report the sender shows no guess.
+    await show({...notificationJson(), 'type': 'officer_personal'});
+    expect(
+        find.byKey(const ValueKey('notification-detail-sender')), findsNothing);
+  });
+
   test('notification wire model requires exactly 90 days', () {
     expect(makeNotification().type, MobileNotificationType.gameChange);
     expect(

@@ -381,10 +381,23 @@ class MobileNotificationIntegrationTest(unittest.TestCase):
         failure = service.reject_delivery(delivery_id)
         self.assertEqual(failure["error_code"], "provider_not_configured")
         self.assertTrue(failure["retryable"])
-        self.assertIsNotNone(
+        published = self.repository.notification_detail(
+            self.people[1], int(first["notification_id"].split("_")[1]), NOW
+        )
+        self.assertEqual(published["publisher_name"], "Recipient A")
+        self.assertIn(
+            "Recipient A",
+            [
+                row["publisher_name"]
+                for row in self.repository.notification_page(
+                    self.people[1], NOW, None, 10, False
+                )
+            ],
+        )
+        self.assertIsNone(
             self.repository.notification_detail(
-                self.people[1], int(first["notification_id"].split("_")[1]), NOW
-            )
+                self.people[1], self.notification_ids[0], NOW
+            )["publisher_name"]
         )
         with self.assertRaises(Exception):
             with self.engine.begin() as connection:

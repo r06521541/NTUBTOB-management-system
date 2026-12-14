@@ -33,6 +33,7 @@ from .models import (
     AppleProviderCredentialRecord,
     AppleProviderNotificationRecord,
     AuthIdentityRecord,
+    EventNotificationPublishAuditRecord,
     LegacyGameAttendanceReplyRecord,
     LegacyGameRecord,
     LegacyLineUserRecord,
@@ -1061,7 +1062,72 @@ class MobileRepository:
                     )
                 )
             rows = session.execute(statement).all()
-        return [self._notification_row(*row) for row in rows]
+            publishers = self._notification_publishers(
+                session, [row[0].id for row in rows], event_lifecycle_ready
+            )
+        return [
+            {
+                **self._notification_row(*row),
+                "publisher_name": publishers.get(row[0].id),
+            }
+            for row in rows
+        ]
+
+    @staticmethod
+    def _notification_publishers(
+        session: Session, notification_ids: list[int], event_lifecycle_ready: bool
+    ) -> dict[int, str]:
+        """Name of the officer who sent each notification, when one did.
+
+        Officer notices and event notices keep their sender in a publish
+        audit; automatic reminders have none and stay unnamed.
+        """
+        if not notification_ids:
+            return {}
+        actors = dict(
+            session.execute(
+                select(
+                    MobileNotificationPublishAuditRecord.notification_id,
+                    MobileNotificationPublishAuditRecord.actor_person_id,
+                ).where(
+                    MobileNotificationPublishAuditRecord.notification_id.in_(
+                        notification_ids
+                    )
+                )
+            ).all()
+        )
+        if event_lifecycle_ready:
+            actors.update(
+                session.execute(
+                    select(
+                        EventNotificationPublishAuditRecord.notification_id,
+                        EventNotificationPublishAuditRecord.actor_person_id,
+                    ).where(
+                        EventNotificationPublishAuditRecord.notification_id.in_(
+                            notification_ids
+                        )
+                    )
+                ).all()
+            )
+        if not actors:
+            return {}
+        names = {
+            person.id: (member.name if member else person.formal_name)
+            or person.display_name
+            for person, member in session.execute(
+                select(PersonRecord, LegacyMemberRecord)
+                .outerjoin(
+                    LegacyMemberRecord,
+                    LegacyMemberRecord.person_id == PersonRecord.id,
+                )
+                .where(PersonRecord.id.in_(set(actors.values())))
+            ).all()
+        }
+        return {
+            notification_id: names[person_id]
+            for notification_id, person_id in actors.items()
+            if names.get(person_id)
+        }
 
     def notification_detail(
         self, person_id: int, notification_id: int, now: datetime
@@ -1099,7 +1165,15 @@ class MobileRepository:
                 )
             )
             row = session.execute(statement).one_or_none()
-        return None if row is None else self._notification_row(*row)
+            if row is None:
+                return None
+            publishers = self._notification_publishers(
+                session, [row[0].id], event_lifecycle_ready
+            )
+        return {
+            **self._notification_row(*row),
+            "publisher_name": publishers.get(row[0].id),
+        }
 
     def notification_unread_count(self, person_id: int, now: datetime) -> int:
         statement = (

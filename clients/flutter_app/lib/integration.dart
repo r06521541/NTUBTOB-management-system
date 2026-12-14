@@ -1023,6 +1023,7 @@ class MobileNotification {
     required this.visibleUntil,
     required this.readAt,
     this.destination = const NotificationDestination.listFallback(),
+    this.publisherName,
   });
 
   factory MobileNotification.fromJson(Map<String, dynamic> json) {
@@ -1034,6 +1035,11 @@ class MobileNotification {
     final rawReadAt = _nullable<String>(json, 'read_at');
     final readAt =
         rawReadAt == null ? null : _utcDate({'read_at': rawReadAt}, 'read_at');
+    final rawPublisher = json['publisher_name'];
+    final publisherName =
+        rawPublisher is String && rawPublisher.trim().isNotEmpty
+            ? rawPublisher.trim()
+            : null;
     if (!_validNotificationId(id) ||
         title.trim().isEmpty ||
         title.length > 120 ||
@@ -1055,10 +1061,14 @@ class MobileNotification {
         json['destination'],
         id,
       ),
+      publisherName: publisherName,
     );
   }
 
   final String id, title, body;
+
+  /// Officer who sent it; null for automatic reminders or older servers.
+  final String? publisherName;
   final MobileNotificationType type;
   final DateTime createdAt, visibleUntil;
   final DateTime? readAt;
@@ -1076,6 +1086,7 @@ class MobileNotification {
         visibleUntil: visibleUntil,
         readAt: readAt ?? value.toUtc(),
         destination: destination,
+        publisherName: publisherName,
       );
 
   Map<String, dynamic> toJson() => {
@@ -1087,6 +1098,7 @@ class MobileNotification {
         'visible_until': visibleUntil.toUtc().toIso8601String(),
         'read_at': readAt?.toUtc().toIso8601String(),
         'destination': destination.toJson(),
+        if (publisherName != null) 'publisher_name': publisherName,
       };
 }
 

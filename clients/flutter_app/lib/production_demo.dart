@@ -694,6 +694,7 @@ class _ProductionDemoNotificationClient
       // Read, so the unread badge and first page stay as before.
       'read_at': '2026-10-27T01:05:00Z',
       'destination': {'type': 'game', 'game_id': 'game_903'},
+      'publisher_name': '虛構幹部',
     }),
     MobileNotification.fromJson({
       'id': 'notification_901',
@@ -714,13 +715,14 @@ class _ProductionDemoNotificationClient
     ])
       MobileNotification.fromJson({
         'id': id,
-        'type': 'game_reminder',
+        'type': 'officer_team_broadcast',
         'title': title,
         'body': body,
         'created_at': '2026-10-27T00:00:00Z',
         'visible_until': '2027-01-25T00:00:00Z',
         'read_at': null,
         'destination': {'type': 'notification', 'notification_id': id},
+        'publisher_name': '虛構幹部',
       }),
     MobileNotification.fromJson({
       'id': 'notification_902',

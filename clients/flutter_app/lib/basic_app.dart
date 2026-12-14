@@ -6350,7 +6350,8 @@ class _OfficerNotificationEntries extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.appTokens;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.compact),
+      padding: const EdgeInsets.only(
+          top: AppSpacing.generous, bottom: AppSpacing.compact),
       child: IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(

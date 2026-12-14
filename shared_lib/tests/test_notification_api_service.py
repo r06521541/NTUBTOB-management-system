@@ -27,6 +27,7 @@ class FakeNotificationRepository:
                 "read_at": None,
                 "destination_type": "event",
                 "destination_event_id": 91,
+                "publisher_name": "林幹部",
             },
             {
                 "id": 2,
@@ -138,6 +139,8 @@ class NotificationApiServiceTest(unittest.TestCase):
         self.assertEqual(
             detail["destination"], {"type": "event", "event_id": "event_91"}
         )
+        self.assertEqual(detail["publisher_name"], "林幹部")
+        self.assertIsNone(self.service.notification(PRINCIPAL, 2)["publisher_name"])
         self.assertEqual(self.service.notification_unread_count(PRINCIPAL), 2)
 
         first = self.service.mark_notification_read(PRINCIPAL, 3)
