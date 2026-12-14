@@ -89,9 +89,13 @@ def load_isolated_service_app():
             "shared_module.attendance_analyzer",
             get_attendance_of_game=fail("attendance database query"),
         ),
-        "shared_module.message_templates.linebot_attendance_message": module(
-            "shared_module.message_templates.linebot_attendance_message",
-            produce_attendance_message_text=fail("attendance template"),
+        "shared_module.attendance_reply": module(
+            "shared_module.attendance_reply",
+            officer_game_label=fail("attendance label"),
+        ),
+        "shared_module.message_templates.general_message": module(
+            "shared_module.message_templates.general_message",
+            reply_text_mapping={},
         ),
         "shared_module.settings": module(
             "shared_module.settings", local_timezone=timezone(timedelta(hours=8))
@@ -112,7 +116,9 @@ def load_isolated_service_app():
         "message_templates": module(
             "message_templates",
             run_future_game_announcement_successful="unused",
-            run_future_game_announcement="unused {result}",
+            run_future_game_announcement="weekly {impact} {result}",
+            weekly_fallback_sent="sent",
+            weekly_fallback_failed="failed",
             run_game_attendance_count_successful="unused",
             run_game_attendance_count="unused {result}",
             run_attendance_nudges="nudges {result}",
@@ -194,6 +200,54 @@ class HealthRouteTests(unittest.TestCase):
         for dependency in self.fail_calls:
             dependency.assert_not_called()
         self.line_helper_constructor.assert_not_called()
+
+    def test_weekly_schedule_failure_still_tells_the_group(self):
+        announce = Mock()
+        alarm = Mock()
+        with (
+            patch.object(
+                self.app_module,
+                "announceable_game_fields",
+                Mock(side_effect=RuntimeError("fake crawler shape")),
+            ),
+            patch.object(
+                self.app_module, "generate_error_message", Mock(return_value="fallback")
+            ),
+            patch.object(self.app_module, "announce", announce),
+            patch.object(self.app_module, "notify_alarm_log", alarm),
+            patch.object(
+                self.app_module,
+                "CrawlerClient",
+                return_value=Mock(get_games=Mock(return_value=None)),
+            ),
+        ):
+            self.app.test_client().post("/run-future-game-announcement")
+        announce.assert_called_once_with("fallback")
+        alarm.assert_called_once()
+        self.assertTrue(alarm.call_args.args[0].startswith("weekly sent "))
+
+    def test_attendance_count_lists_replies_then_the_unreplied(self):
+        templates = load_module(
+            "notify_cron_templates_under_test", SERVICE_DIR / "message_templates.py"
+        )
+        person = types.SimpleNamespace
+        text = templates.attendance_count(
+            "12/25（五）11:00 vs Example Opponent",
+            {1: [person(name="A"), person(name="B")], 2: [person(name="C")]},
+            6,
+            {1: "能到⭕", 3: "晚到😅", 2: "不到❌"},
+        )
+        self.assertEqual(
+            text,
+            "【出席統計】12/25（五）11:00 vs Example Opponent\n"
+            "能到⭕ 2 人：A、B\n"
+            "不到❌ 1 人：C\n"
+            "尚未回覆 6 人",
+        )
+        self.assertEqual(
+            templates.attendance_count("x", {}, None, {1: "能到⭕"}),
+            "【出席統計】x\n目前還沒有人回覆",
+        )
 
     def test_frozen_attendance_nudges_send_nothing(self):
         with patch.dict(

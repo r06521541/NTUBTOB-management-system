@@ -39,10 +39,10 @@ def max_rain_probability(
 
 
 def advisory_text(location: Optional[str], probability: int) -> tuple[str, str]:
-    title = f"今天{location}可能下雨☔" if location else "今天比賽可能下雨☔"
+    title = "今天比賽可能下雨☔"
     body = (
         f"比賽時段降雨機率最高 {probability}%。"
-        "會不會延賽以聯盟和幹部通知為準，出門前再看一下訊息！"
+        "會不會延賽以聯盟和幹部通知為準，出門前記得再看一下訊息喔！"
     )
     return title, body
 

@@ -12,6 +12,9 @@ TAIPEI = timezone(timedelta(hours=8))
 NOW = datetime(2026, 12, 21, 20, tzinfo=TAIPEI)  # Monday evening
 
 
+ALERT = "【人數警示】"
+
+
 def is_current_team(name):
     return name == "Example Alumni"
 
@@ -45,7 +48,12 @@ class FakeRepository:
         return self.officers
 
     def publish(self, **values):
-        key = (values["notification_type"], values["game_id"], values["title"])
+        prefixes = values.get("dedupe_prefixes")
+        key = (
+            values["notification_type"],
+            values["game_id"],
+            prefixes or values["title"],
+        )
         if key in self.already_sent:
             return None
         self.already_sent.add(key)
@@ -61,7 +69,7 @@ def roster(game_id, days, replies, hour=11, trackable=None):
 
 def reminders(repository):
     """Member reply reminders; officer alerts share the type but not the title."""
-    return [n for n in repository.published if not n["title"].startswith("人數警示")]
+    return [n for n in repository.published if not n["title"].startswith(ALERT)]
 
 
 class AttendanceNudgesTest(unittest.TestCase):
@@ -79,7 +87,7 @@ class AttendanceNudgesTest(unittest.TestCase):
         (reminder,) = reminders(repository)
         self.assertEqual(reminder["notification_type"], "attendance_reminder")
         self.assertEqual(reminder["recipient_ids"], (10, 12))
-        self.assertEqual(reminder["title"], "12/24（四）的比賽還沒收到你的回覆")
+        self.assertEqual(reminder["title"], "12/24（四）的比賽等待你的回覆")
         self.assertIn("11:00 vs Example Opponent @Example Park", reminder["body"])
         self.assertEqual(
             repository.windows[0][1], datetime(2026, 12, 27, tzinfo=TAIPEI)
@@ -101,16 +109,14 @@ class AttendanceNudgesTest(unittest.TestCase):
         repository = FakeRepository([roster(1, 5, replies), roster(2, 6, replies)])
         summary = self.run_nudges(repository, minimum=4)
         self.assertEqual(summary.shorthanded_alerts, 1)
-        (alert,) = [
-            n for n in repository.published if n["title"].startswith("人數警示")
-        ]
+        (alert,) = [n for n in repository.published if n["title"].startswith(ALERT)]
         self.assertEqual(alert["recipient_ids"], (90, 91))
         self.assertEqual(alert["game_id"], 1)
         self.assertEqual(
             alert["title"],
-            "人數警示（賽前 5 天）：12/26（六） 11:00 vs Example Opponent",
+            "【人數警示】12/26（六）11:00 vs Example Opponent 目前能到 3 人",
         )
-        self.assertEqual(alert["body"], "目前能到 3 人，還有 1 人沒回覆。")
+        self.assertEqual(alert["body"], "距開賽 5 天，還有 1 人待追蹤。")
 
     def test_short_game_alerts_once_at_five_three_and_one_day(self):
         game = roster(1, 5, {10: 1, 11: None})
@@ -125,21 +131,28 @@ class AttendanceNudgesTest(unittest.TestCase):
             )
         self.assertEqual(sent, [1, 0, 1, 0, 1, 0])
         stages = [
-            n["title"].split("：")[0]
+            n["body"].split("，")[0]
             for n in repository.published
-            if n["title"].startswith("人數警示")
+            if n["title"].startswith(ALERT)
         ]
-        self.assertEqual(
-            stages,
-            ["人數警示（賽前 5 天）", "人數警示（賽前 3 天）", "人數警示（賽前 1 天）"],
+        self.assertEqual(stages, ["距開賽 5 天", "距開賽 3 天", "距開賽 1 天"])
+
+    def test_changed_count_within_a_stage_does_not_alert_again(self):
+        game = roster(1, 5, {10: 1, 11: None, 12: None})
+        repository = FakeRepository([game])
+        self.run_nudges(repository, minimum=5)
+        repository.rosters = [roster(1, 5, {10: 1, 11: 1, 12: None})]
+        summary = attendance_nudges.run(
+            repository, NOW + timedelta(days=1), TAIPEI, is_current_team, 5
         )
+        self.assertEqual(summary.shorthanded_alerts, 0)
 
     def test_missed_stage_is_not_sent_late(self):
         repository = FakeRepository([roster(1, 2, {10: 1})])
         self.run_nudges(repository, minimum=5)
         titles = [n["title"] for n in repository.published]
         self.assertEqual(len(titles), 1)
-        self.assertTrue(titles[0].startswith("人數警示（賽前 3 天）"))
+        self.assertTrue(repository.published[0]["body"].startswith("距開賽 3 天，"))
 
     def test_enough_players_means_no_alert(self):
         repository = FakeRepository([roster(1, 1, {10: 1, 11: 1})])
@@ -159,7 +172,7 @@ class AttendanceNudgesTest(unittest.TestCase):
         self.run_nudges(repository, minimum=1)
         self.assertEqual(
             reminders(repository)[0]["body"],
-            "09:00 vs Example Host，能不能來都點一下，幫幹部一個忙🙏",
+            "09:00 vs Example Host，能不能來都麻煩點進來回覆一下，幫幹部一個忙🙏",
         )
 
     def test_officer_alerts_are_written_before_member_reminders(self):
@@ -169,8 +182,8 @@ class AttendanceNudgesTest(unittest.TestCase):
         self.run_nudges(repository, minimum=5)
         titles = [n["title"] for n in repository.published]
         self.assertEqual(len(titles), 4)
-        self.assertTrue(all(t.startswith("人數警示") for t in titles[:2]))
-        self.assertFalse(any(t.startswith("人數警示") for t in titles[2:]))
+        self.assertTrue(all(t.startswith(ALERT) for t in titles[:2]))
+        self.assertFalse(any(t.startswith(ALERT) for t in titles[2:]))
 
     def test_only_trackable_players_are_reminded_and_counted(self):
         repository = FakeRepository(
@@ -180,10 +193,8 @@ class AttendanceNudgesTest(unittest.TestCase):
         self.assertEqual(summary.reply_reminders, 1)
         (reminder,) = reminders(repository)
         self.assertEqual(reminder["recipient_ids"], (11,))
-        (alert,) = [
-            n for n in repository.published if n["title"].startswith("人數警示")
-        ]
-        self.assertEqual(alert["body"], "目前能到 1 人，還有 1 人沒回覆。")
+        (alert,) = [n for n in repository.published if n["title"].startswith(ALERT)]
+        self.assertEqual(alert["body"], "距開賽 1 天，還有 1 人待追蹤。")
 
     def test_no_trackable_unanswered_player_means_no_reminder(self):
         repository = FakeRepository([roster(1, 3, {10: None}, trackable=set())])

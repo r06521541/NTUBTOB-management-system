@@ -75,7 +75,7 @@ def invite():
                 is_successful = True
         except Exception as e:
             logging.error("Error during invite broadcast: %s", e, exc_info=True)
-            notify_alarm_log(f"{message_templates_management.invite_failed}: {e}")
+            notify_alarm_log(f"{message_templates_management.invite_failed}\n{e!r}")
             return jsonify({"error": "Failed to broadcast invite"}), 500
 
         if is_successful:
@@ -126,7 +126,7 @@ def announce_cancellation():
                 "Error during cancellation announcement broadcast: %s", e, exc_info=True
             )
             notify_alarm_log(
-                f"{message_templates_management.cancellation_announce_failed}: {e}"
+                f"{message_templates_management.cancellation_announce_failed}\n{e!r}"
             )
             return (
                 jsonify({"error": "Failed to broadcast cancellation announcement"}),
@@ -151,7 +151,7 @@ def announce_game_reminder():
         except Exception as e:
             logging.error("Error during game reminder broadcast: %s", e, exc_info=True)
             notify_alarm_log(
-                f"{message_templates_management.game_reminder_failed}: {e}"
+                f"{message_templates_management.game_reminder_failed}\n{e!r}"
             )
             return jsonify({"error": "Failed to broadcast game reminder"}), 500
     return "OK"
@@ -174,7 +174,7 @@ def announce_rain_advisory():
         )
     except Exception as e:
         logging.error("Error during rain advisory: %s", type(e).__name__)
-        notify_alarm_log(f"{message_templates_management.rain_advisory_failed}: {e}")
+        notify_alarm_log(f"{message_templates_management.rain_advisory_failed}\n{e!r}")
         return jsonify({"error": "Failed to send rain advisory"}), 500
     return jsonify({"status": result})
 

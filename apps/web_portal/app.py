@@ -105,6 +105,7 @@ if not DEMO_MODE_ENABLED:
         AttendanceReplyCommand,
         AttendanceReplyNotification,
         AttendanceReplyService,
+        officer_game_label,
     )
     from shared_module.event_read import (
         EventReadContractError,
@@ -983,7 +984,7 @@ def line_callback():
             return "Identity service is temporarily unavailable", 503
         if pending.created:
             try:
-                notify_management_message("Portal 有新的身分核可申請")
+                notify_management_message("【身分核可】有一筆新的申請待處理")
             except Exception:
                 pass
         if principal is not None:
@@ -1071,7 +1072,7 @@ def identity_review():
         except Exception:
             return "Unable to send identity review message", 409
         try:
-            notify_management_message("Portal 有新的身分核可訊息")
+            notify_management_message("【身分核可】申請人補充了訊息")
         except Exception:
             pass
         return redirect(url_for("identity_review"))
@@ -2023,7 +2024,9 @@ def reply_to_game(game_id):
                 reply=reply,
                 game_start=game.start_datetime,
                 notification=AttendanceReplyNotification(
-                    game_summary=game.generate_short_summary_for_team(),
+                    game_summary=officer_game_label(
+                        game.start_datetime, game.home_team, game.away_team
+                    ),
                     person_name=person_name,
                     reply_label=reply_text_mapping[reply],
                 ),
@@ -2588,7 +2591,7 @@ def match_line_user():
         request_id,
     )
     try:
-        notify_management_message("Portal 身分核可已完成")
+        notify_management_message("【身分核可】已完成一筆核可")
     except Exception:
         pass
 
@@ -2815,7 +2818,7 @@ def identity_admin_action():
     except Exception:
         return "Identity action could not be applied", 409
     try:
-        notify_management_message("Portal identity action completed")
+        notify_management_message("【身分核可】已處理一筆身分操作")
     except Exception:
         pass
     return redirect(url_for("index"))
@@ -3077,16 +3080,16 @@ def cancel_managed_game(game_id):
     require_valid_csrf()
     if request.form.get("confirm") != "cancel":
         abort(400)
-    _, principal, role = g.game_management_context
+    _, principal, _ = g.game_management_context
     now = datetime.now(local_timezone)
     game = _future_managed_game(game_id, now)
     if game.cancellation_time is not None:
         abort(409)
     Game.update_cancellation_time(game.id, now)
     notify_management_message(
-        f"賽程更新 -- 幹部手動取消比賽（{role} person {principal.person.id}）\n"
-        f"{game.generate_short_summary_for_team()}\n"
-        "已發過邀請的比賽，排程會照常發出 LINE 取消通知。"
+        f"【比賽取消】{principal.person.preferred_name()}取消了 "
+        f"{officer_game_label(game.start_datetime, game.home_team, game.away_team)}，"
+        "已發過邀請的話會自動通知隊員。"
     )
     return redirect(url_for("game_command_detail", game_id=game.id))
 
@@ -3097,7 +3100,7 @@ def restore_managed_game(game_id):
     require_valid_csrf()
     if request.form.get("confirm") != "restore":
         abort(400)
-    _, principal, role = g.game_management_context
+    _, principal, _ = g.game_management_context
     now = datetime.now(local_timezone)
     game = _future_managed_game(game_id, now)
     if game.cancellation_time is None:
@@ -3105,13 +3108,13 @@ def restore_managed_game(game_id):
     announced = game.cancellation_announcement_time is not None
     Game.update_time_field(game.id, None, "cancellation_time")
     Game.update_time_field(game.id, None, "cancellation_announcement_time")
+    label = officer_game_label(game.start_datetime, game.home_team, game.away_team)
     notify_management_message(
-        f"賽程更新 -- 幹部恢復比賽（{role} person {principal.person.id}）\n"
-        f"{game.generate_short_summary_for_team()}\n"
+        f"【比賽恢復】{principal.person.preferred_name()}恢復了 {label}"
         + (
-            "LINE 已發過取消通知，請自行通知隊友比賽照常進行。"
+            "。隊員已收到取消通知，請另外告知比賽照常進行。"
             if announced
-            else "尚未發出取消通知，不需另外通知。"
+            else "，隊員還沒收到取消通知，不用另外通知。"
         )
     )
     return redirect(url_for("game_command_detail", game_id=game.id))

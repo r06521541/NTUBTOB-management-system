@@ -4,13 +4,14 @@ from datetime import datetime, timedelta
 import attendance_nudges
 import message_templates
 import shared_module.attendance_analyzer as attendance_analyzer
-import shared_module.message_templates.linebot_attendance_message as linebot_attendance_message
 import shared_module.message_templates.linebot_game_message as linebot_game_message
 from cancelled_games import announceable_game_fields, drop_cancelled_games
 from flask import Flask, abort, jsonify
 from health import create_health_blueprint
 from shared_module.announcement.linebot import LineBotAnnouncementHelper
+from shared_module.attendance_reply import officer_game_label
 from shared_module.games_crawler_client import CrawlerClient
+from shared_module.message_templates.general_message import reply_text_mapping
 from shared_module.message_templates.line_notify_message import (
     generate_error_message,
     generate_schedule_message_for_team,
@@ -90,9 +91,16 @@ def run_future_game_announcement():
         announce(message)
         notify_successful_log(message_templates.run_future_game_announcement_successful)
     except Exception as e:
-        message = generate_error_message()
+        # Members still hear that this week's schedule is unavailable.
+        try:
+            announce(generate_error_message())
+            impact = message_templates.weekly_fallback_sent
+        except Exception:
+            impact = message_templates.weekly_fallback_failed
         notify_alarm_log(
-            message_templates.run_future_game_announcement.format(result=repr(e))
+            message_templates.run_future_game_announcement.format(
+                impact=impact, result=repr(e)
+            )
         )
 
     return ""
@@ -105,15 +113,19 @@ def run_game_attendance_count():
     try:
         games = Game.search_for_invited()
         for game in games:
-            mapping = attendance_analyzer.get_attendance_of_game(game.id)
-            message = linebot_attendance_message.produce_attendance_message_text(
-                game, mapping
+            notify_management_message(
+                message_templates.attendance_count(
+                    officer_game_label(
+                        game.start_datetime, game.home_team, game.away_team
+                    ),
+                    attendance_analyzer.get_attendance_of_game(game.id),
+                    attendance_analyzer.get_unreplied_count(game.id),
+                    reply_text_mapping,
+                )
             )
-            notify_management_message(message)
         notify_successful_log(message_templates.run_game_attendance_count_successful)
 
     except Exception as e:
-        message = generate_error_message()
         notify_alarm_log(
             message_templates.run_game_attendance_count.format(result=repr(e))
         )

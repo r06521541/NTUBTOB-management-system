@@ -221,6 +221,40 @@ class SystemNotificationRepositoryTest(unittest.TestCase):
             (notification_id, "Fictional reminder"),
         )
 
+    def test_publish_can_dedupe_on_title_and_body_prefixes(self):
+        prefixes = ("Short 50% game_1 now", "Stage 3,")
+        self.assertIsNotNone(
+            self.publish(
+                title="Short 50% game_1 now 8",
+                body="Stage 3, 6 left",
+                dedupe_prefixes=prefixes,
+            )
+        )
+        self.assertIsNone(
+            self.publish(
+                title="Short 50% game_1 now 9",
+                body="Stage 3, 4 left",
+                dedupe_prefixes=prefixes,
+            )
+        )
+        self.assertIsNotNone(
+            self.publish(
+                title="Short 50% game_1 now 9",
+                body="Stage 1, 4 left",
+                dedupe_prefixes=("Short 50% game_1 now", "Stage 1,"),
+            )
+        )
+
+    def test_dedupe_prefixes_treat_like_wildcards_literally(self):
+        self.publish(title="Short 50X gameX1 now 8", body="Stage 5, 6 left")
+        self.assertIsNotNone(
+            self.publish(
+                title="Short 50% game_1 now 8",
+                body="Stage 5, 6 left",
+                dedupe_prefixes=("Short 50% game_1 now", "Stage 5,"),
+            )
+        )
+
     def test_officer_publish_with_the_same_title_does_not_block_system_send(self):
         with self.engine.begin() as connection:
             officer_notification = connection.scalar(

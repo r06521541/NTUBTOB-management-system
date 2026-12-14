@@ -54,11 +54,11 @@ def reply_reminder(roster, local_timezone, is_current_team):
     place = f" @{roster.location}" if roster.location else ""
     return {
         "notification_type": "attendance_reminder",
-        "title": f"{game_date(start, local_timezone)}的比賽還沒收到你的回覆",
+        "title": f"{game_date(start, local_timezone)}的比賽等待你的回覆",
         "body": (
             f"{game_time(start, local_timezone)} vs "
             f"{opponent(roster, is_current_team)}{place}，"
-            "能不能來都點一下，幫幹部一個忙🙏"
+            "能不能來都麻煩點進來回覆一下，幫幹部一個忙🙏"
         ),
         "game_id": roster.game_id,
         "recipient_ids": unanswered,
@@ -84,16 +84,20 @@ def shorthanded_alert(
         for person_id, reply in roster.replies.items()
     )
     start = roster.start_datetime
+    game = (
+        f"{game_date(start, local_timezone)}{game_time(start, local_timezone)} vs "
+        f"{opponent(roster, is_current_team)}"
+    )
+    title_prefix = f"【人數警示】{game} 目前能到"
+    body_prefix = f"距開賽 {stage} 天，"
     return {
         "notification_type": "attendance_reminder",
-        "title": (
-            f"人數警示（賽前 {stage} 天）：{game_date(start, local_timezone)} "
-            f"{game_time(start, local_timezone)} vs "
-            f"{opponent(roster, is_current_team)}"
-        ),
-        "body": f"目前能到 {attending} 人，還有 {unanswered} 人沒回覆。",
+        "title": f"{title_prefix} {attending} 人",
+        "body": f"{body_prefix}還有 {unanswered} 人待追蹤。",
         "game_id": roster.game_id,
         "recipient_ids": tuple(officer_ids),
+        # Counts change between runs; one alert per game and stage.
+        "dedupe_prefixes": (title_prefix, body_prefix),
     }
 
 
