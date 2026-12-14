@@ -825,6 +825,59 @@ class MobileApiRouteTest(unittest.TestCase):
         )
         self.publishing.push_permission_overview.assert_called_once_with(self.principal)
 
+    def test_admin_membership_routes_require_the_membership_service(self):
+        headers = {"Authorization": "Bearer token"}
+        # Without the service nobody is an administrator in the App.
+        self.assertEqual(
+            self.client.get("/api/v1/admin/access", headers=headers).get_json(),
+            {"admin": False},
+        )
+        self.assertEqual(
+            self.client.get("/api/v1/admin/membership", headers=headers).status_code,
+            503,
+        )
+        membership = Mock()
+        membership.access.return_value = {"admin": True}
+        membership.directory.return_value = {"people": []}
+        membership.change_guest.return_value = {"changed": True}
+        client = create_app(
+            Dependencies(
+                self.auth,
+                self.basic,
+                self.publishing,
+                self.revision,
+                membership=membership,
+            )
+        ).test_client()
+        self.assertEqual(
+            client.get("/api/v1/admin/access", headers=headers).get_json(),
+            {"admin": True},
+        )
+        self.assertEqual(
+            client.get("/api/v1/admin/membership", headers=headers).get_json(),
+            {"people": []},
+        )
+        body = {
+            "action": "revoke",
+            "expected_version": 2,
+            "reason": "提早結束",
+            "request_id": "guest-0001",
+        }
+        changed = client.post(
+            "/api/v1/admin/people/person_6/guest", headers=headers, json=body
+        )
+        self.assertEqual(changed.get_json(), {"changed": True})
+        membership.change_guest.assert_called_once_with(
+            self.principal, "person_6", body
+        )
+        rejected = client.post(
+            "/api/v1/admin/identities/identity_9/approval",
+            headers=headers,
+            json={"kind": "member", "provider_subject": "private"},
+        )
+        self.assertEqual(rejected.status_code, 422)
+        membership.approve_identity.assert_not_called()
+
     def test_publish_transport_rejects_unknown_fields_before_service(self):
         response = self.client.post(
             "/api/v1/officer/notifications/preview",
