@@ -195,6 +195,8 @@ class AttendanceReplyTest(unittest.TestCase):
             start_datetime=datetime.now(timezone.utc) + timedelta(hours=hours_from_now),
             cancellation_time=datetime.now(timezone.utc) if cancelled else None,
             generate_verbal_summary_for_team=lambda: "Fictional game",
+            home_team="臺大",
+            away_team="Example Opponent",
         )
 
     def run_reply(self, query="id=23&reply=1", **user_values):
@@ -281,6 +283,9 @@ class AttendanceReplyTest(unittest.TestCase):
 
         FakeAttendanceReply.add.assert_called_once()
         self.webhook.notify_management_message.assert_called_once()
+        message = self.webhook.notify_management_message.call_args.args[0]
+        self.assertTrue(message.startswith("【臨時改回覆】"), message)
+        self.assertTrue(message.endswith(" vs Example Opponent"), message)
 
     def test_first_reply_keeps_existing_hint(self):
         FakeAttendanceReply.search_by_member_id.return_value = []
@@ -332,8 +337,12 @@ class AttendanceReplyTest(unittest.TestCase):
             messages = self.run_reply()
 
         self.assertIn("Fictional game", messages[0])
+        game = self.webhook.Game.search_by_id.return_value
         self.webhook.notify_management_message.assert_called_once_with(
-            "緊急！Fake Guest Formal臨時回覆Fictional game這場：\nattending"
+            "【臨時改回覆】Fake Guest Formal改成「attending」："
+            + attendance_reply_service.officer_game_label(
+                game.start_datetime, "臺大", "Example Opponent"
+            )
         )
 
     def test_phase_c_unchanged_reply_does_not_notify(self):

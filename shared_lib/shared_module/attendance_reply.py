@@ -28,8 +28,8 @@ class AttendanceReplyNotification:
 
     def management_message(self) -> str:
         return (
-            f"緊急！{self.person_name}臨時回覆{self.game_summary}這場：\n"
-            f"{self.reply_label}"
+            f"【臨時改回覆】{self.person_name}改成「{self.reply_label}」："
+            f"{self.game_summary}"
         )
 
 
@@ -64,6 +64,21 @@ class AttendanceReplyResult:
 
 TAIPEI = timezone(timedelta(hours=8))
 URGENT_REPLY_CUTOFF = time(21, 0)
+
+
+_WEEKDAYS = "一二三四五六日"
+
+
+def officer_game_label(game_start: datetime, home_team: str, away_team: str) -> str:
+    """``12/25（五）11:00 vs 輔大`` for officer notices."""
+    from .settings import is_current_team
+
+    local = game_start.astimezone(TAIPEI)
+    opponent = away_team if is_current_team(home_team) else home_team
+    return (
+        f"{local.month}/{local.day}（{_WEEKDAYS[local.weekday()]}）"
+        f"{local:%H:%M} vs {opponent}"
+    )
 
 
 def utc_now() -> datetime:

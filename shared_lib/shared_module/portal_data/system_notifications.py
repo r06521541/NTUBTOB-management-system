@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Mapping, Optional
 
-from sqlalchemy import exists, select, text
+from sqlalchemy import and_, exists, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
@@ -53,6 +53,11 @@ class GameRoster:
     # Players who replied at least once in the previous
     # ``TRACKING_HISTORY_GAMES`` invited games ("待追蹤" when unanswered).
     trackable: frozenset = frozenset()
+
+
+def _like_prefix(prefix: str) -> str:
+    escaped = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"{escaped}%"
 
 
 class SystemNotificationRepository:
@@ -197,8 +202,14 @@ class SystemNotificationRepository:
         game_id: int,
         recipient_ids,
         now: datetime,
+        dedupe_prefixes: Optional[tuple[str, str]] = None,
     ) -> Optional[int]:
-        """Store the notification once; return its id, or None if already sent."""
+        """Store the notification once; return its id, or None if already sent.
+
+        A notification counts as sent when one of the same type for the same
+        game has the same title, or, with ``dedupe_prefixes``, a title and body
+        that start with those prefixes (for texts that carry live counts).
+        """
         if notification_type not in SYSTEM_NOTIFICATION_TYPES:
             raise ValueError("system notification type is not allowed")
         if not 1 <= len(title) <= 120 or not 1 <= len(body) <= 500:
@@ -217,7 +228,18 @@ class SystemNotificationRepository:
                     MobileNotificationRecord.notification_type == notification_type,
                     MobileNotificationRecord.destination_type == "game",
                     MobileNotificationRecord.destination_game_id == game_id,
-                    MobileNotificationRecord.title == title,
+                    (
+                        MobileNotificationRecord.title == title
+                        if dedupe_prefixes is None
+                        else and_(
+                            MobileNotificationRecord.title.like(
+                                _like_prefix(dedupe_prefixes[0]), escape="\\"
+                            ),
+                            MobileNotificationRecord.body.like(
+                                _like_prefix(dedupe_prefixes[1]), escape="\\"
+                            ),
+                        )
+                    ),
                     ~exists().where(
                         MobileNotificationPublishAuditRecord.notification_id
                         == MobileNotificationRecord.id

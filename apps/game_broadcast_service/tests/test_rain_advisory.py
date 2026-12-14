@@ -67,7 +67,7 @@ class RainAdvisoryRunTest(unittest.TestCase):
         self.assertEqual(notice["notification_type"], "game_reminder")
         self.assertEqual(notice["game_id"], 1)
         self.assertEqual(notice["recipient_ids"], [10, 11, 12])
-        self.assertEqual(notice["title"], "今天Example Park可能下雨☔")
+        self.assertEqual(notice["title"], "今天比賽可能下雨☔")
         self.assertIn("降雨機率最高 70%", notice["body"])
         self.assertEqual(self.broadcasts, [f"{notice['title']}\n{notice['body']}"])
         self.assertEqual(repository.window[1], datetime(2026, 12, 26, tzinfo=TAIPEI))

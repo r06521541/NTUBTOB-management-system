@@ -195,7 +195,20 @@ class AttendanceReplyServiceTest(unittest.TestCase):
 
         self.assertEqual(
             notification.management_message(),
-            "緊急！Fake Player臨時回覆Fictional game這場：\nattending",
+            "【臨時改回覆】Fake Player改成「attending」：Fictional game",
+        )
+
+    def test_officer_game_label_names_the_opponent_in_taipei_time(self):
+        from shared_module.attendance_reply import officer_game_label
+
+        start = datetime(2026, 12, 25, 3, tzinfo=timezone.utc)
+        self.assertEqual(
+            officer_game_label(start, "臺大", "Example Opponent"),
+            "12/25（五）11:00 vs Example Opponent",
+        )
+        self.assertEqual(
+            officer_game_label(start, "Example Host", "台大"),
+            "12/25（五）11:00 vs Example Host",
         )
 
     def test_game_already_started_at_notification_time_does_not_notify(self):

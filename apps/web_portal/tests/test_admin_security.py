@@ -4393,7 +4393,10 @@ class MemberMatchingRouteTest(unittest.TestCase):
         self.assertEqual(saved.headers["Location"], "/games/23")
         repository.reply_to_game.assert_called_once_with(70, 23, 1)
         self.notifier.notify_management_message.assert_called_once_with(
-            f"緊急！Demo Member臨時回覆{game.generate_short_summary_for_team()}這場：\n會出席"
+            "【臨時改回覆】Demo Member改成「會出席」："
+            + self.app_module.officer_game_label(
+                game.start_datetime, game.home_team, game.away_team
+            )
         )
 
     def test_linked_game_reply_validates_event_scope_and_returns_with_prg(self):
@@ -4582,6 +4585,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
                 member_id=member_id,
                 access_level=access_level,
                 status=status,
+                preferred_name=lambda: "Demo Officer",
             ),
             identity=SimpleNamespace(id=71),
         )
@@ -4872,7 +4876,9 @@ class MemberMatchingRouteTest(unittest.TestCase):
         self.game_model.update_cancellation_time.assert_called_once()
         self.assertEqual(self.game_model.update_cancellation_time.call_args.args[0], 23)
         message = self.notifier.notify_management_message.call_args.args[0]
-        self.assertIn("幹部手動取消比賽（officer person 70）", message)
+        self.assertTrue(message.startswith("【比賽取消】Demo Officer取消了 "), message)
+        self.assertTrue(message.endswith("，已發過邀請的話會自動通知隊員。"), message)
+        self.assertNotIn("person 70", message)
 
         game.cancellation_time = datetime.now(timezone.utc)
         game.cancellation_announcement_time = datetime.now(timezone.utc)
@@ -4888,7 +4894,10 @@ class MemberMatchingRouteTest(unittest.TestCase):
             ],
         )
         message = self.notifier.notify_management_message.call_args.args[0]
-        self.assertIn("請自行通知隊友比賽照常進行", message)
+        self.assertTrue(message.startswith("【比賽恢復】Demo Officer恢復了 "), message)
+        self.assertTrue(
+            message.endswith("。隊員已收到取消通知，請另外告知比賽照常進行。"), message
+        )
 
     def test_manual_game_cancellation_fails_closed(self):
         token = self.get_csrf_token()
