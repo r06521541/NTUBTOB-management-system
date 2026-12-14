@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from enum import Enum
 from typing import Callable, Protocol
 
@@ -62,8 +62,20 @@ class AttendanceReplyResult:
     notification_error: str | None = None
 
 
+TAIPEI = timezone(timedelta(hours=8))
+URGENT_REPLY_CUTOFF = time(21, 0)
+
+
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def urgent_reply_window_start(game_start: datetime) -> datetime:
+    """Return 21:00 Taipei time on the day before the game's Taipei date."""
+    game_day = game_start.astimezone(TAIPEI).date()
+    return datetime.combine(
+        game_day - timedelta(days=1), URGENT_REPLY_CUTOFF, tzinfo=TAIPEI
+    )
 
 
 class AttendanceReplyService:
@@ -85,7 +97,7 @@ class AttendanceReplyService:
     def reply(self, command: AttendanceReplyCommand) -> AttendanceReplyResult:
         game_start = self._as_utc(command.game_start, "game_start")
         now = self._as_utc(self._clock(), "clock")
-        urgent = game_start - timedelta(hours=12) < now < game_start
+        urgent = urgent_reply_window_start(game_start) <= now < game_start
         if command.user_id is None:
             changed = self._repository.reply_to_game(
                 command.person_id,

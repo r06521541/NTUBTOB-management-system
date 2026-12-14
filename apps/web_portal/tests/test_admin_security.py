@@ -4370,7 +4370,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
 
     def test_game_reply_requires_csrf_and_uses_phase_c_repository(self):
         game = self.portal_game()
-        game.start_datetime = datetime.now(timezone.utc) + timedelta(hours=6)
+        game.start_datetime = datetime.now(timezone.utc) + timedelta(hours=1)
         self.game_model.search_by_id.return_value = game
         repository = MagicMock()
         self.login()
@@ -4398,7 +4398,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
 
     def test_linked_game_reply_validates_event_scope_and_returns_with_prg(self):
         game = self.portal_game()
-        game.start_datetime = datetime.now(timezone.utc) + timedelta(hours=6)
+        game.start_datetime = datetime.now(timezone.utc) + timedelta(hours=1)
         self.game_model.search_by_id.return_value = game
         repository = MagicMock()
         repository.scoped_event.return_value = self._event_fixture()
@@ -4427,7 +4427,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
 
     def test_unchanged_game_reply_does_not_notify(self):
         game = self.portal_game()
-        game.start_datetime = datetime.now(timezone.utc) + timedelta(hours=6)
+        game.start_datetime = datetime.now(timezone.utc) + timedelta(hours=1)
         self.game_model.search_by_id.return_value = game
         repository = MagicMock()
         repository.reply_to_game.return_value = False
@@ -4450,7 +4450,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
 
     def test_notification_failure_does_not_turn_saved_reply_into_failure(self):
         game = self.portal_game()
-        game.start_datetime = datetime.now(timezone.utc) + timedelta(hours=6)
+        game.start_datetime = datetime.now(timezone.utc) + timedelta(hours=1)
         self.game_model.search_by_id.return_value = game
         repository = MagicMock()
         repository.reply_to_game.return_value = True

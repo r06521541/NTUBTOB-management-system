@@ -205,10 +205,13 @@ class AttendanceReplyTest(unittest.TestCase):
             member=types.SimpleNamespace(name="Demo Member"),
         )
         user.__dict__.update(user_values)
-        with self.app.test_request_context(), patch.object(
-            self.webhook.requests.sessions.Session,
-            "request",
-            side_effect=AssertionError("attendance reply must not use HTTP"),
+        with (
+            self.app.test_request_context(),
+            patch.object(
+                self.webhook.requests.sessions.Session,
+                "request",
+                side_effect=AssertionError("attendance reply must not use HTTP"),
+            ),
         ):
             g.user = user
             g.user_id = "fake-line-subject"
@@ -312,7 +315,7 @@ class AttendanceReplyTest(unittest.TestCase):
         self.assertIn("Fictional game", messages[0])
 
     def test_phase_c_changed_urgent_reply_uses_shared_notification(self):
-        self.webhook.Game.search_by_id.return_value = self.make_game(hours_from_now=6)
+        self.webhook.Game.search_by_id.return_value = self.make_game(hours_from_now=1)
         person = types.SimpleNamespace(
             id=44, preferred_name=lambda: "Fake Guest Formal"
         )
@@ -358,7 +361,7 @@ class AttendanceReplyTest(unittest.TestCase):
         self.webhook.notify_management_message.assert_not_called()
 
     def test_phase_c_notification_failure_keeps_saved_reply_acknowledgement(self):
-        self.webhook.Game.search_by_id.return_value = self.make_game(hours_from_now=6)
+        self.webhook.Game.search_by_id.return_value = self.make_game(hours_from_now=1)
         person = types.SimpleNamespace(
             id=44, preferred_name=lambda: "Fake Guest Formal"
         )
@@ -390,15 +393,17 @@ class AttendanceReplyTest(unittest.TestCase):
         runtime = sys.modules["shared_module.portal_data.runtime"]
 
         for phase_c in ("false", "true"):
-            with self.subTest(
-                phase_c=phase_c
-            ), self.app.test_request_context(), patch.dict(
-                os.environ,
-                {
-                    "PORTAL_DATA_PHASE_C_ENABLED": phase_c,
-                    "PORTAL_DATA_ROLLOUT_FREEZE_ENABLED": "true",
-                },
-                clear=False,
+            with (
+                self.subTest(phase_c=phase_c),
+                self.app.test_request_context(),
+                patch.dict(
+                    os.environ,
+                    {
+                        "PORTAL_DATA_PHASE_C_ENABLED": phase_c,
+                        "PORTAL_DATA_ROLLOUT_FREEZE_ENABLED": "true",
+                    },
+                    clear=False,
+                ),
             ):
                 g.messages_to_reply = []
                 self.webhook.handle_event_default(event)
@@ -422,10 +427,13 @@ class AttendanceReplyTest(unittest.TestCase):
     def test_freeze_does_not_block_read_only_attendance_query(self):
         event = self.webhook.PostbackEvent()
         event.postback = types.SimpleNamespace(data="query-attendance-of-game?id=23")
-        with self.app.test_request_context(), patch.dict(
-            os.environ,
-            {"PORTAL_DATA_ROLLOUT_FREEZE_ENABLED": "true"},
-            clear=False,
+        with (
+            self.app.test_request_context(),
+            patch.dict(
+                os.environ,
+                {"PORTAL_DATA_ROLLOUT_FREEZE_ENABLED": "true"},
+                clear=False,
+            ),
         ):
             g.messages_to_reply = []
             self.webhook.handle_postback(event)
