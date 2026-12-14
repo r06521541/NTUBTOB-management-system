@@ -21,6 +21,8 @@ import envs
 
 discord_notify_helper = DiscordNotifyHelper()
 
+SYNC_FAILED_LEAGUE = "【系統警示】賽程同步失敗：讀不到聯盟賽程，這次沒有更新任何比賽。"
+
 
 def notify_successful_log(message: str):
     discord_notify_helper.notify_successful_log(message)
@@ -37,6 +39,12 @@ def notify_management_message(message: str):
 class SyncActions:
     def summary(self, game: Game) -> str:
         return game.generate_short_summary_for_team()
+
+    def date_label(self, game: Game) -> str:
+        return game.get_formatted_date()
+
+    def opponent(self, game: Game) -> str:
+        return game.get_opponent()
 
     def update_game(self, game_id: int, crawled: Game):
         values = {name: getattr(crawled, name) for name in GAME_FIELDS}
@@ -98,13 +106,19 @@ def main(request):
         hour=0, minute=0, second=0, microsecond=0
     )
     end_time = now + timedelta(days=30)
-    crawled = game_crawl(team_name, today_begin, end_time)
+    try:
+        crawled = game_crawl(team_name, today_begin, end_time)
+    except Exception as error:
+        notify_alarm_log(f"{SYNC_FAILED_LEAGUE}\n聯盟賽程格式無法解析：{error!r}")
+        return ""
     if crawled is None:
-        notify_alarm_log("賽程更新失敗 -- 爬蟲撈不到比賽")
+        notify_alarm_log(f"{SYNC_FAILED_LEAGUE}\n爬蟲沒有回傳比賽")
         return ""
     games_before_update = Game.search_between(today_begin, end_time)
     if games_before_update is None:
-        notify_alarm_log("賽程更新失敗 -- 搜不到資料表中的比賽")
+        notify_alarm_log(
+            "【系統警示】賽程同步失敗：讀不到系統裡的比賽，這次沒有更新任何比賽。"
+        )
         return ""
 
     scheduled, postponed, held = crawled
@@ -125,24 +139,22 @@ def main(request):
 
 
 def game_crawl(team_name: str, start_time: datetime, end_time: datetime):
-    """Return (scheduled, postponed, unknown-status) Game lists, or None."""
+    """Return (scheduled, postponed, unknown-status) Game lists, or None.
+
+    Raises when the crawler returns records that cannot be read.
+    """
     games_crawler_client = CrawlerClient(envs.game_crawl_api)
     games = games_crawler_client.get_games()
     if games is None:
         return None
-    try:
-        groups = []
-        for entries in split_league_status(games):
-            group = []
-            for fields, status_code, comment in entries:
-                game = Game.from_dict(fields)
-                # Plain attributes for messages; they are not mapped columns.
-                game.league_status_code = status_code
-                game.league_comment = comment
-                group.append(game)
-            groups.append(filter_games(group, team_name, start_time, end_time))
-        return tuple(groups)
-    except Exception as e:
-        notify_alarm_log(repr(e))
-
-    return None
+    groups = []
+    for entries in split_league_status(games):
+        group = []
+        for fields, status_code, comment in entries:
+            game = Game.from_dict(fields)
+            # Plain attributes for messages; they are not mapped columns.
+            game.league_status_code = status_code
+            game.league_comment = comment
+            group.append(game)
+        groups.append(filter_games(group, team_name, start_time, end_time))
+    return tuple(groups)
