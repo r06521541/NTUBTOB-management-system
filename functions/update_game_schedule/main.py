@@ -11,9 +11,10 @@ from schedule_sync import (
 )
 from shared_module.games_crawler_client import CrawlerClient
 from shared_module.models.db import engine
+from shared_module.models.game_attendance_replies import GameAttendanceReply
 from shared_module.models.games import Game
 from shared_module.notify.discord_notify import DiscordNotifyHelper
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 import envs
@@ -42,6 +43,18 @@ class SyncActions:
         with Session(engine) as session:
             session.execute(update(Game).where(Game.id == game_id).values(**values))
             session.commit()
+
+    def reschedule_game(self, game_id: int, crawled: Game) -> int:
+        """Move the game and clear its replies in one transaction."""
+        values = {name: getattr(crawled, name) for name in GAME_FIELDS}
+        with Session(engine) as session, session.begin():
+            session.execute(update(Game).where(Game.id == game_id).values(**values))
+            result = session.execute(
+                delete(GameAttendanceReply).where(
+                    GameAttendanceReply.game_id == game_id
+                )
+            )
+            return result.rowcount
 
     def add_game(self, game: Game):
         Game.add_game(game)

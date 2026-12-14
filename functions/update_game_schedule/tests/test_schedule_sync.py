@@ -74,13 +74,33 @@ class PlanScheduleSyncTest(unittest.TestCase):
         plan = self.plan([stored], [crawled])
         self.assertEqual(plan.to_update, [(stored, crawled)])
 
-    def test_moving_to_another_day_is_cancel_and_add(self):
+    def test_moving_to_another_day_is_a_reschedule(self):
         stored = FakeGame(at(20, 9), id=1)
         crawled = FakeGame(at(21, 9))
         plan = self.plan([stored], [crawled])
-        self.assertEqual(plan.to_cancel, [stored])
-        self.assertEqual(plan.to_add, [crawled])
-        self.assertEqual(plan.to_update, [])
+        self.assertEqual(plan.rescheduled, [(stored, crawled)])
+        self.assertEqual((plan.to_cancel, plan.to_add, plan.to_update), ([], [], []))
+
+    def test_move_to_another_day_needs_the_same_teams(self):
+        stored = FakeGame(at(20, 9), id=1)
+        crawled = FakeGame(at(21, 9), away_team="Example Opponent B")
+        plan = self.plan([stored], [crawled])
+        self.assertEqual(plan.rescheduled, [])
+        self.assertEqual((plan.to_cancel, plan.to_add), ([stored], [crawled]))
+
+    def test_ambiguous_move_to_another_day_stays_cancel_and_add(self):
+        stored = FakeGame(at(20, 9), id=1)
+        crawled = [FakeGame(at(21, 9)), FakeGame(at(22, 9))]
+        plan = self.plan([stored], crawled)
+        self.assertEqual(plan.rescheduled, [])
+        self.assertEqual((plan.to_cancel, plan.to_add), ([stored], crawled))
+
+    def test_move_beyond_the_window_stays_cancel_and_add(self):
+        stored = FakeGame(at(14, 9), id=1)
+        crawled = FakeGame(datetime(2027, 1, 14, 9, tzinfo=TAIPEI))
+        plan = self.plan([stored], [crawled])
+        self.assertEqual(plan.rescheduled, [])
+        self.assertEqual((plan.to_cancel, plan.to_add), ([stored], [crawled]))
 
     def test_doubleheader_pairs_by_opponent(self):
         first = FakeGame(at(20, 9), id=1)
@@ -100,14 +120,50 @@ class PlanScheduleSyncTest(unittest.TestCase):
         self.assertEqual(plan.to_update, [(second, moved_second)])
         self.assertEqual((plan.to_add, plan.to_cancel), ([], []))
 
-    def test_ambiguous_doubleheader_falls_back_to_cancel_and_add(self):
+    def test_same_opponent_doubleheader_both_moved_pairs_in_time_order(self):
         first = FakeGame(at(20, 9), id=1)
         second = FakeGame(at(20, 13), id=2)
-        crawled = [FakeGame(at(20, 10)), FakeGame(at(20, 14))]
+        crawled = [FakeGame(at(20, 14)), FakeGame(at(20, 10))]
         plan = self.plan([first, second], crawled)
-        self.assertEqual(plan.to_update, [])
+        self.assertEqual(
+            sorted(plan.to_update, key=lambda pair: pair[0].id),
+            [(first, crawled[1]), (second, crawled[0])],
+        )
+        self.assertEqual((plan.to_cancel, plan.to_add), ([], []))
+
+    def test_doubleheader_losing_its_second_game_is_a_reduced_day(self):
+        first = FakeGame(at(20, 9), id=1)
+        second = FakeGame(at(20, 13), away_team="Example Opponent B", id=2)
+        plan = self.plan([first, second], [replace(first, id=None)])
+        self.assertEqual(plan.to_cancel, [])
+        (reduced,) = plan.reduced_days
+        self.assertEqual(reduced.cancelled, [second])
+        self.assertEqual([stored for stored, _ in reduced.remaining], [first])
+
+    def test_same_opponent_doubleheader_losing_one_keeps_the_closest(self):
+        first = FakeGame(at(20, 9), id=1)
+        second = FakeGame(at(20, 13), id=2)
+        moved = FakeGame(at(20, 14))
+        plan = self.plan([first, second], [moved])
+        self.assertEqual(plan.to_update, [(second, moved)])
+        (reduced,) = plan.reduced_days
+        self.assertEqual(reduced.cancelled, [first])
+
+    def test_only_remaining_game_pairs_even_with_a_new_opponent(self):
+        first = FakeGame(at(20, 9), id=1)
+        second = FakeGame(at(20, 13), away_team="Example Opponent B", id=2)
+        crawled = FakeGame(at(20, 13), away_team="Example Opponent C")
+        plan = self.plan([first, second], [crawled])
+        self.assertEqual(plan.to_update, [(second, crawled)])
+        self.assertEqual(plan.reduced_days[0].cancelled, [first])
+        self.assertEqual(plan.to_add, [])
+
+    def test_whole_day_removed_is_a_plain_cancellation(self):
+        first = FakeGame(at(20, 9), id=1)
+        second = FakeGame(at(20, 13), id=2)
+        plan = self.plan([first, second], [])
         self.assertEqual(plan.to_cancel, [first, second])
-        self.assertEqual(plan.to_add, crawled)
+        self.assertEqual(plan.reduced_days, [])
 
     def test_second_game_added_to_a_day_is_added_not_matched(self):
         stored = FakeGame(at(20, 9), id=1)
@@ -281,6 +337,10 @@ class RecordingActions:
 
     def add_game(self, game):
         self.calls.append(("add", game.start_datetime))
+
+    def reschedule_game(self, game_id, crawled):
+        self.calls.append(("reschedule", game_id, crawled.start_datetime))
+        return 4
 
     def mark_cancellation_announced(self, game_id, now):
         self.calls.append(("announced", game_id))
@@ -474,6 +534,94 @@ class ApplyPlanTest(unittest.TestCase):
         apply_plan(SyncPlan(held=[(stored, held), (None, held)]), self.now, actions)
         self.assertEqual(actions.kinds(), ["alarm", "alarm"])
         self.assertIn("未知的比賽狀態「cancel」", actions.calls[0][1])
+
+    def test_rescheduled_invited_game_clears_replies_and_asks_again(self):
+        stored = FakeGame(at(20, 9), id=7, invitation_time=at(10, 12))
+        crawled = FakeGame(at(27, 9))
+        actions = RecordingActions()
+        apply_plan(SyncPlan(rescheduled=[(stored, crawled)]), self.now, actions)
+        self.assertEqual(actions.kinds(), ["reschedule", "manage", "broadcast"])
+        self.assertEqual(actions.calls[0], ("reschedule", 7, at(27, 9)))
+        self.assertIn("已清空 4 筆出席回覆", actions.calls[1][1])
+        notice = actions.calls[2][1]
+        self.assertIn("原本：12/20 09:00", notice)
+        self.assertIn("改成：12/27 09:00", notice)
+        self.assertIn("重新回覆", notice)
+
+    def test_rescheduled_uninvited_game_is_not_broadcast(self):
+        actions = RecordingActions()
+        plan = SyncPlan(rescheduled=[(FakeGame(at(20, 9), id=7), FakeGame(at(27, 9)))])
+        apply_plan(plan, self.now, actions)
+        self.assertEqual(actions.kinds(), ["reschedule", "manage"])
+
+    def reduced(self, cancelled, remaining):
+        from schedule_sync import ReducedDay
+
+        return ReducedDay(cancelled[0].start_datetime.date(), cancelled, remaining)
+
+    def test_losing_the_second_game_lists_only_what_is_left(self):
+        first = FakeGame(at(20, 9), id=1, invitation_time=at(10, 12))
+        second = FakeGame(
+            at(20, 13), away_team="Example Opponent B", id=2, invitation_time=at(10, 12)
+        )
+        plan = SyncPlan(
+            reduced_days=[self.reduced([second], [(first, replace(first, id=None))])]
+        )
+        actions = RecordingActions()
+        apply_plan(plan, self.now, actions, TAIPEI)
+        self.assertEqual(
+            actions.kinds(), ["cancel", "manage", "broadcast", "announced"]
+        )
+        self.assertEqual(
+            actions.calls[2][1],
+            "比賽有變動，當天改成只打：\n"
+            "12/20 09:00 vs Example Opponent A @Example Field 1",
+        )
+        self.assertEqual(actions.calls[3], ("announced", 2))
+
+    def test_losing_the_first_game_tells_the_new_gathering_time(self):
+        first = FakeGame(at(20, 9), id=1, invitation_time=at(10, 12))
+        second = FakeGame(at(20, 13), id=2, invitation_time=at(10, 12))
+        moved = FakeGame(at(20, 14))
+        plan = SyncPlan(
+            to_update=[(second, moved)],
+            reduced_days=[self.reduced([first], [(second, moved)])],
+        )
+        actions = RecordingActions()
+        apply_plan(plan, self.now, actions, TAIPEI)
+        # The change of the remaining game is folded into the day notice.
+        self.assertEqual(actions.kinds().count("broadcast"), 1)
+        notice = [c[1] for c in actions.calls if c[0] == "broadcast"][0]
+        self.assertTrue(
+            notice.endswith(
+                "12/20 14:00 vs Example Opponent A @Example Field 1\n集合時間改成 13:00"
+            )
+        )
+
+    def test_reduced_day_with_an_uninvited_cancelled_game_stays_quiet(self):
+        first = FakeGame(at(20, 9), id=1, invitation_time=at(10, 12))
+        second = FakeGame(at(20, 13), id=2)
+        moved = FakeGame(at(20, 10))
+        plan = SyncPlan(
+            to_update=[(first, moved)],
+            reduced_days=[self.reduced([second], [(first, moved)])],
+        )
+        actions = RecordingActions()
+        apply_plan(plan, self.now, actions, TAIPEI)
+        broadcasts = [c[1] for c in actions.calls if c[0] == "broadcast"]
+        self.assertEqual(len(broadcasts), 1)
+        self.assertTrue(broadcasts[0].startswith("賽程有異動"))
+
+    def test_reduced_day_broadcast_failure_falls_back_to_cancellation(self):
+        first = FakeGame(at(20, 9), id=1)
+        second = FakeGame(at(20, 13), id=2, invitation_time=at(10, 12))
+        plan = SyncPlan(
+            reduced_days=[self.reduced([second], [(first, replace(first, id=None))])]
+        )
+        actions = RecordingActions(broadcast_ok=False)
+        apply_plan(plan, self.now, actions, TAIPEI)
+        self.assertEqual(actions.kinds(), ["cancel", "manage", "broadcast", "alarm"])
+        self.assertIn("之後會改發一般取消通知", actions.calls[3][1])
 
     def test_adds_and_cancels_are_applied_and_logged(self):
         actions = RecordingActions()

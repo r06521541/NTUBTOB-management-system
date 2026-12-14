@@ -15,6 +15,10 @@ GAME_FIELDS = (
 # Changing only these does not change when or where members play.
 MEMBER_SILENT_FIELDS = frozenset({"year", "season"})
 TAIPEI = timezone(timedelta(hours=8))
+# A game that vanished from one day and reappeared on another (same teams)
+# within this many days is treated as rescheduled, not cancelled and added.
+RESCHEDULE_WINDOW_DAYS = 30
+GATHERING_LEAD = timedelta(hours=1)
 
 
 @dataclass
@@ -31,6 +35,22 @@ class SyncPlan:
     # (stored game or None, league game) pairs whose league status code is new
     # to us; nothing is changed for that game until a person checks it.
     held: list = field(default_factory=list)
+    # (stored game, crawled game) pairs moved to another day: update the game
+    # and clear its replies so members answer again.
+    rescheduled: list = field(default_factory=list)
+    # Days that keep some games but lose others (e.g. a doubleheader that
+    # becomes a single game). Members get one notice about what is left
+    # instead of a plain cancellation.
+    reduced_days: list = field(default_factory=list)
+
+
+@dataclass
+class ReducedDay:
+    day: date
+    # Stored games that are cancelled on that day.
+    cancelled: list
+    # (stored game, crawled game) pairs that still take place that day.
+    remaining: list
 
 
 LEAGUE_STATUS_KEYS = ("league_status", "league_status_code", "league_comment")
@@ -69,13 +89,39 @@ def _teams(game) -> frozenset:
     return frozenset((game.home_team, game.away_team))
 
 
-def _pair_day(stored: list, crawled: list) -> tuple[list, list, list]:
-    """Return (matched pairs, unmatched stored, unmatched crawled) for one day."""
-    if len(stored) == 1 and len(crawled) == 1:
-        # The only game on that day is the same game, even if the opponent or
-        # location changed.
-        return [(stored[0], crawled[0])], [], []
+def _closest(game, candidates: list):
+    return min(
+        candidates,
+        key=lambda c: abs((c.start_datetime - game.start_datetime).total_seconds()),
+    )
 
+
+def _pair_single_leftover(stored_left: list, crawled_left: list, pairs: list):
+    """When one side has a single game left, pair it with its closest match."""
+    if not stored_left or not crawled_left:
+        return
+    if len(crawled_left) == 1:
+        game = crawled_left.pop()
+        stored = _closest(game, stored_left)
+        stored_left.remove(stored)
+        pairs.append((stored, game))
+    elif len(stored_left) == 1:
+        stored = stored_left.pop()
+        game = _closest(stored, crawled_left)
+        crawled_left.remove(game)
+        pairs.append((stored, game))
+
+
+def _pair_day(stored: list, crawled: list) -> tuple[list, list, list]:
+    """Return (matched pairs, unmatched stored, unmatched crawled) for one day.
+
+    1. Identical games pair first.
+    2. Games against the same opponent pair in time order when both sides
+       have as many of them; a lone game pairs with the closest one.
+    3. If one side then has a single game left, it pairs with the closest
+       game on the other side, whatever the opponent: the only game left on
+       a day is the same game even if the opponent or field changed.
+    """
     pairs = []
     stored_left = list(stored)
     crawled_left = []
@@ -87,16 +133,52 @@ def _pair_day(stored: list, crawled: list) -> tuple[list, list, list]:
             stored_left.remove(exact)
             pairs.append((exact, game))
 
-    crawled_unmatched = []
-    for game in crawled_left:
-        candidates = [s for s in stored_left if _teams(s) == _teams(game)]
-        same_teams_crawled = [c for c in crawled_left if _teams(c) == _teams(game)]
-        if len(candidates) == 1 and len(same_teams_crawled) == 1:
-            stored_left.remove(candidates[0])
-            pairs.append((candidates[0], game))
+    for teams in {_teams(game) for game in crawled_left}:
+        same_stored = sorted(
+            (s for s in stored_left if _teams(s) == teams),
+            key=lambda g: g.start_datetime,
+        )
+        same_crawled = sorted(
+            (c for c in crawled_left if _teams(c) == teams),
+            key=lambda g: g.start_datetime,
+        )
+        if not same_stored:
+            continue
+        if len(same_stored) == len(same_crawled):
+            matched = list(zip(same_stored, same_crawled))
         else:
-            crawled_unmatched.append(game)
-    return pairs, stored_left, crawled_unmatched
+            matched = []
+            _pair_single_leftover(same_stored, same_crawled, matched)
+        for stored_game, crawled_game in matched:
+            stored_left.remove(stored_game)
+            crawled_left.remove(crawled_game)
+            pairs.append((stored_game, crawled_game))
+
+    _pair_single_leftover(stored_left, crawled_left, pairs)
+    return pairs, stored_left, crawled_left
+
+
+def _pair_rescheduled(plan: "SyncPlan", local_timezone: tzinfo) -> None:
+    """Move unique same-teams cancel/add pairs on different days to rescheduled."""
+
+    def candidates(game, pool):
+        day = _local_date(game, local_timezone)
+        return [
+            other
+            for other in pool
+            if _teams(other) == _teams(game)
+            and _local_date(other, local_timezone) != day
+            and abs((_local_date(other, local_timezone) - day).days)
+            <= RESCHEDULE_WINDOW_DAYS
+        ]
+
+    for stored in list(plan.to_cancel):
+        added = candidates(stored, plan.to_add)
+        if len(added) != 1 or len(candidates(added[0], plan.to_cancel)) != 1:
+            continue
+        plan.to_cancel.remove(stored)
+        plan.to_add.remove(added[0])
+        plan.rescheduled.append((stored, added[0]))
 
 
 def plan_schedule_sync(
@@ -152,10 +234,12 @@ def plan_schedule_sync(
     for game in cancelled_games:
         cancelled_by_day[_local_date(game, local_timezone)].append(game)
 
+    pairs_by_day = {}
     for day in sorted(set(stored_by_day) | set(crawled_by_day)):
         pairs, stored_left, crawled_left = _pair_day(
             stored_by_day.get(day, []), crawled_by_day.get(day, [])
         )
+        pairs_by_day[day] = pairs
         for stored, crawled in pairs:
             if same_fields(stored, crawled):
                 continue
@@ -179,6 +263,23 @@ def plan_schedule_sync(
                 plan.to_add.append(game)
             else:
                 plan.blocked.append((match, game))
+
+    _pair_rescheduled(plan, local_timezone)
+
+    cancels_by_day = defaultdict(list)
+    for game in plan.to_cancel:
+        cancels_by_day[_local_date(game, local_timezone)].append(game)
+    for day, cancelled in sorted(cancels_by_day.items()):
+        remaining = [
+            (stored, crawled)
+            for stored, crawled in pairs_by_day.get(day, [])
+            if crawled.start_datetime >= now
+        ]
+        if not remaining:
+            continue
+        for game in cancelled:
+            plan.to_cancel.remove(game)
+        plan.reduced_days.append(ReducedDay(day, cancelled, remaining))
     return plan
 
 
@@ -229,6 +330,31 @@ def postponement_announcement(entries: Sequence[tuple[str, object]]) -> str:
     return "\n".join(lines)
 
 
+def reschedule_announcement(old_summary: str, new_summary: str) -> str:
+    # Draft wording; the final copy is decided with the Owner.
+    return (
+        "比賽改期囉⚠️\n"
+        f"原本：{old_summary}\n"
+        f"改成：{new_summary}\n"
+        "\n"
+        "原本的回覆已經清空，請大家重新回覆喔！"
+    )
+
+
+def reduced_day_announcement(summaries: list, gathering: str | None) -> str:
+    # Draft wording; the final copy is decided with the Owner.
+    lines = ["比賽有變動，當天改成只打："]
+    lines.extend(summaries)
+    if gathering:
+        lines.append(f"集合時間改成 {gathering}")
+    return "\n".join(lines)
+
+
+def _gathering_time(games, local_timezone: tzinfo) -> datetime:
+    first = min(game.start_datetime for game in games)
+    return first.astimezone(local_timezone) - GATHERING_LEAD
+
+
 def apply_plan(
     plan: SyncPlan, now: datetime, actions, local_timezone: tzinfo = TAIPEI
 ) -> None:
@@ -237,6 +363,19 @@ def apply_plan(
     Each change is written before it is announced, so a failed or repeated
     run never announces the same change twice.
     """
+    announced_days = [
+        reduced
+        for reduced in plan.reduced_days
+        if any(
+            game.invitation_time is not None and game.start_datetime >= now
+            for game in reduced.cancelled
+        )
+    ]
+    # Their changes are part of the reduced-day notice instead.
+    covered_by_day_notice = {
+        stored.id for reduced in announced_days for stored, _ in reduced.remaining
+    }
+
     for stored, crawled in plan.to_update:
         announcement = change_announcement(
             actions.summary(stored), actions.summary(crawled)
@@ -250,8 +389,56 @@ def apply_plan(
         if not members_care_about_change(stored, crawled):
             # Only the year or season changed: members still play as planned.
             continue
+        if stored.id in covered_by_day_notice:
+            continue
         if not actions.broadcast(announcement):
             actions.alarm(f"賽程異動通知發送失敗，請幹部手動通知\n{announcement}")
+
+    for stored, crawled in plan.rescheduled:
+        announcement = reschedule_announcement(
+            actions.summary(stored), actions.summary(crawled)
+        )
+        cleared = actions.reschedule_game(stored.id, crawled)
+        actions.manage(
+            f"賽程更新 -- 比賽改期，已清空 {cleared} 筆出席回覆\n{announcement}"
+        )
+        if stored.invitation_time is None:
+            continue
+        if not actions.broadcast(announcement):
+            actions.alarm(f"改期通知發送失敗，請幹部手動通知\n{announcement}")
+
+    for reduced in plan.reduced_days:
+        for game in reduced.cancelled:
+            actions.cancel_game(game.id, now)
+        remaining = sorted(
+            (crawled for _, crawled in reduced.remaining),
+            key=lambda game: game.start_datetime,
+        )
+        old_gathering = _gathering_time(
+            [stored for stored, _ in reduced.remaining] + reduced.cancelled,
+            local_timezone,
+        )
+        new_gathering = _gathering_time(remaining, local_timezone)
+        notice = reduced_day_announcement(
+            [actions.summary(game) for game in remaining],
+            (
+                new_gathering.strftime("%H:%M")
+                if new_gathering != old_gathering
+                else None
+            ),
+        )
+        cancelled_text = "\n".join(actions.summary(g) for g in reduced.cancelled)
+        actions.manage(
+            f"賽程更新 -- 當天少了 {len(reduced.cancelled)} 場，已取消\n"
+            f"{cancelled_text}\n隊員通知：\n{notice}"
+        )
+        if reduced not in announced_days:
+            continue
+        if actions.broadcast(notice):
+            for game in reduced.cancelled:
+                actions.mark_cancellation_announced(game.id, now)
+        else:
+            actions.alarm(f"當天變化通知發送失敗，之後會改發一般取消通知\n{notice}")
 
     for game in plan.to_add:
         actions.add_game(game)
