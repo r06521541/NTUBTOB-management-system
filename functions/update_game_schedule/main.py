@@ -105,7 +105,7 @@ def main(request):
         held_games=held,
     )
 
-    apply_plan(plan, now, SyncActions())
+    apply_plan(plan, now, SyncActions(), settings.local_timezone)
 
     notify_successful_log("賽程更新 -- 已成功完成此次games資料表的更新")
     return ""

@@ -45,6 +45,7 @@ def install_shared_module_stubs():
     games.Game = type("Game", (), {})
     ballparks.Ballpark = type("Ballpark", (), {})
     settings.local_timezone = timezone(timedelta(hours=8))
+    general_message.offseason_game_sign = "🥎"
     general_message.weekday_mapping = {
         "Monday": "一",
         "Tuesday": "二",
@@ -86,6 +87,7 @@ class FakeGameDateTime:
             "%a": "Tue",
             "%A": "Tuesday",
             "%-H:%M": "09:00",
+            "%H:%M": "10:00",
         }
         return values[date_format]
 
@@ -320,6 +322,8 @@ class GameReminderFallbackTests(unittest.TestCase):
         game.get_formatted_end_time.return_value = "1200"
         game.get_opponent.return_value = "測試對手"
         game.get_is_home_team.return_value = True
+        game.get_game_sign.return_value = "⚾"
+        game.duration = 120
         return game
 
     def make_ballpark(self):
@@ -358,6 +362,42 @@ class GameReminderFallbackTests(unittest.TestCase):
         self.assertNotIn("降雨", reminder)
         self.assertNotIn("氣溫", reminder)
         self.assertNotIn("天候", reminder)
+
+    @patch("game_reminder.get_weather_string")
+    def test_reminder_lists_games_and_flags_playoff_games(self, mock_weather):
+        mock_weather.side_effect = game_reminder.WeatherServiceError("unavailable")
+        playoff = self.make_game()
+        playoff.is_offseason.return_value = True
+        playoff.get_game_sign.return_value = "🥎"
+        regular = self.make_game()
+        regular.get_is_home_team.return_value = False
+
+        with (
+            patch.object(
+                game_reminder.Game,
+                "search_games",
+                return_value=[playoff, regular],
+                create=True,
+            ),
+            patch.object(
+                game_reminder.Ballpark,
+                "search_by_name",
+                return_value=None,
+                create=True,
+            ),
+            self.assertLogs("game_reminder", level="WARNING"),
+        ):
+            reminder = game_reminder.get_game_reminder_string(1)
+
+        self.assertEqual(
+            reminder,
+            "明天有比賽囉！8/4（二）在測試球場有 2 場⚾\n"
+            "🥎 10:00–10:00 vs 測試對手\u3000先守（三壘側）\n"
+            "⚾ 10:00–10:00 vs 測試對手\u3000先攻（一壘側）\n"
+            "🥎 黃球為季後賽，身分證要記得帶！\n"
+            "\n"
+            "09:00 集合，請大家早點來球場熱身喔！",
+        )
 
     @patch("game_reminder.get_weather_string")
     def test_weather_success_appends_weather_section(self, mock_weather):
