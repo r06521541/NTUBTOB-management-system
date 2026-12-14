@@ -57,6 +57,11 @@ def roster(game_id, days, replies, hour=11):
     return Roster(game_id, start, replies)
 
 
+def reminders(repository):
+    """Member reply reminders; officer alerts share the type but not the title."""
+    return [n for n in repository.published if not n["title"].startswith("人數警示")]
+
+
 class AttendanceNudgesTest(unittest.TestCase):
     def run_nudges(self, repository, minimum=10):
         return attendance_nudges.run(
@@ -69,7 +74,7 @@ class AttendanceNudgesTest(unittest.TestCase):
         )
         summary = self.run_nudges(repository, minimum=1)
         self.assertEqual(summary.reply_reminders, 1)
-        reminder = repository.published[0]
+        (reminder,) = reminders(repository)
         self.assertEqual(reminder["notification_type"], "attendance_reminder")
         self.assertEqual(reminder["recipient_ids"], (10, 12))
         self.assertEqual(reminder["title"], "12/24（四）的比賽還沒收到你的回覆")
@@ -150,9 +155,19 @@ class AttendanceNudgesTest(unittest.TestCase):
         repository = FakeRepository([game])
         self.run_nudges(repository, minimum=1)
         self.assertEqual(
-            repository.published[0]["body"],
+            reminders(repository)[0]["body"],
             "09:00 vs Example Host，能不能來都點一下，幫幹部一個忙🙏",
         )
+
+    def test_officer_alerts_are_written_before_member_reminders(self):
+        repository = FakeRepository(
+            [roster(1, 1, {10: None}), roster(2, 3, {11: None})]
+        )
+        self.run_nudges(repository, minimum=5)
+        titles = [n["title"] for n in repository.published]
+        self.assertEqual(len(titles), 4)
+        self.assertTrue(all(t.startswith("人數警示") for t in titles[:2]))
+        self.assertFalse(any(t.startswith("人數警示") for t in titles[2:]))
 
     def test_games_that_already_started_are_left_out(self):
         repository = FakeRepository([roster(1, 0, {10: None}, hour=13)])

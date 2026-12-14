@@ -8,7 +8,10 @@ from emoji_mappings import (
     rainfall_emoji_mapping,
     weather_emoji_mapping,
 )
-from shared_module.message_templates.general_message import weekday_mapping
+from shared_module.message_templates.general_message import (
+    offseason_game_sign,
+    weekday_mapping,
+)
 from shared_module.models.ballparks import Ballpark
 from shared_module.models.games import Game
 from shared_module.settings import local_timezone
@@ -57,12 +60,14 @@ def get_game_reminder_string(before_days: int) -> str:
     day_name = "明天"
 
     reminder = (
-        f"提醒一下，{day_name} {formatted_date}有{len(games)}場比賽在{location}唷！\n"
-        f'集合時間是{gathering_time.strftime("%-H:%M")}，別太晚到啊～～\n\n'
-        + "".join(
-            f'{"季後賽" if game.is_offseason() else "⚾"} {game.get_formatted_start_time()} - {game.get_formatted_end_time()} vs {game.get_opponent()} {"先守（三壘側）" if game.get_is_home_team() else "先攻（一壘側）"}\n'
-            for game in games
+        f"{day_name}有比賽囉！{formatted_date}在{location}有 {len(games)} 場⚾\n"
+        + "".join(f"{_reminder_game_line(game)}\n" for game in games)
+        + (
+            f"{offseason_game_sign} 黃球為季後賽，身分證要記得帶！\n"
+            if any(game.is_offseason() for game in games)
+            else ""
         )
+        + f'\n{gathering_time.strftime("%-H:%M")} 集合，請大家早點來球場熱身喔！\n'
     )
 
     try:
@@ -80,10 +85,20 @@ def get_game_reminder_string(before_days: int) -> str:
         logger.warning(
             "Weather data unavailable; sending game reminder without weather"
         )
-        return reminder
+        return reminder.rstrip("\n")
 
-    reminder += f"\n{weather}"
+    reminder += weather
     return reminder
+
+
+def _reminder_game_line(game) -> str:
+    start = game.start_datetime.astimezone(local_timezone)
+    end = start + timedelta(minutes=game.duration)
+    side = "先守（三壘側）" if game.get_is_home_team() else "先攻（一壘側）"
+    return (
+        f"{game.get_game_sign()} {start.strftime('%H:%M')}–{end.strftime('%H:%M')} "
+        f"vs {game.get_opponent()}\u3000{side}"
+    )
 
 
 def get_max_rain_probability(location, begin: datetime, end: datetime):

@@ -1,6 +1,6 @@
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, datetime, tzinfo
+from datetime import date, datetime, timedelta, timezone, tzinfo
 from typing import Sequence
 
 GAME_FIELDS = (
@@ -12,6 +12,9 @@ GAME_FIELDS = (
     "home_team",
     "away_team",
 )
+# Changing only these does not change when or where members play.
+MEMBER_SILENT_FIELDS = frozenset({"year", "season"})
+TAIPEI = timezone(timedelta(hours=8))
 
 
 @dataclass
@@ -198,23 +201,37 @@ def describe_change(stored, crawled) -> list[str]:
 
 def change_announcement(old_summary: str, new_summary: str) -> str:
     return (
-        "⚠️ 賽程異動\n"
-        f"原：{old_summary}\n"
-        f"新：{new_summary}\n"
-        "已回覆出席的隊友，請確認新的時間地點是否仍能出席；不行的話請更新回覆。"
+        "賽程有異動，請大家留意⚠️\n"
+        f"原本：{old_summary}\n"
+        f"改成：{new_summary}\n"
+        "\n"
+        "已經回覆的人，麻煩確認新的時間地點還能不能出席，不行的話記得更新回覆喔！"
     )
 
 
-def postponement_announcement(summary: str, comment) -> str:
-    return (
-        "⛈️ 延賽通知\n"
-        f"{summary}\n"
-        f"官方備註：{comment or '延賽'}\n"
-        "這個時段不比賽，補賽日期公布後會再通知。"
+def members_care_about_change(stored, crawled) -> bool:
+    return any(
+        getattr(stored, name) != getattr(crawled, name)
+        for name in GAME_FIELDS
+        if name not in MEMBER_SILENT_FIELDS
     )
 
 
-def apply_plan(plan: SyncPlan, now: datetime, actions) -> None:
+def postponement_announcement(entries: Sequence[tuple[str, object]]) -> str:
+    """One notice for ``(summary, league comment)`` entries of the same day."""
+    comments = [comment for _, comment in entries]
+    shared = len(set(comments)) == 1
+    lines = ["⛈️ 下面的比賽延賽囉，當天不用到場："]
+    for summary, comment in entries:
+        lines.append(summary if shared or not comment else f"{summary}（{comment}）")
+    if shared and comments[0]:
+        lines.append(f"聯盟說明：{comments[0]}")
+    return "\n".join(lines)
+
+
+def apply_plan(
+    plan: SyncPlan, now: datetime, actions, local_timezone: tzinfo = TAIPEI
+) -> None:
     """Run a sync plan through ``actions``, which owns DB writes and messages.
 
     Each change is written before it is announced, so a failed or repeated
@@ -230,6 +247,9 @@ def apply_plan(plan: SyncPlan, now: datetime, actions) -> None:
         if stored.invitation_time is None:
             # Not announced yet: the later invitation already carries the new details.
             continue
+        if not members_care_about_change(stored, crawled):
+            # Only the year or season changed: members still play as planned.
+            continue
         if not actions.broadcast(announcement):
             actions.alarm(f"賽程異動通知發送失敗，請幹部手動通知\n{announcement}")
 
@@ -241,18 +261,36 @@ def apply_plan(plan: SyncPlan, now: datetime, actions) -> None:
         actions.cancel_game(game.id, now)
         actions.log(f"賽程更新 -- 已成功取消這場比賽\n{actions.summary(game)}")
 
+    postponed_by_day = defaultdict(list)
     for stored, league_game in plan.postponed:
-        notice = postponement_announcement(
-            actions.summary(stored), getattr(league_game, "league_comment", None)
+        postponed_by_day[_local_date(stored, local_timezone)].append(
+            (stored, league_game)
         )
-        actions.cancel_game(stored.id, now)
-        actions.manage(f"賽程更新 -- 官網標示延賽，已取消這場比賽\n{notice}")
-        if stored.invitation_time is None or stored.start_datetime < now:
+    for day in sorted(postponed_by_day):
+        games = sorted(postponed_by_day[day], key=lambda pair: pair[0].start_datetime)
+        entries = [
+            (actions.summary(stored), getattr(league_game, "league_comment", None))
+            for stored, league_game in games
+        ]
+        for stored, _ in games:
+            actions.cancel_game(stored.id, now)
+        actions.manage(
+            f"賽程更新 -- 官網標示延賽，已取消 {len(games)} 場比賽\n"
+            f"{postponement_announcement(entries)}"
+        )
+        announced = [
+            (stored, entry)
+            for (stored, _), entry in zip(games, entries)
+            if stored.invitation_time is not None and stored.start_datetime >= now
+        ]
+        if not announced:
             continue
+        notice = postponement_announcement([entry for _, entry in announced])
         if actions.broadcast(notice):
             # The cancellation trigger skips announced games, so members do
-            # not also get the generic "no longer on the league site" notice.
-            actions.mark_cancellation_announced(stored.id, now)
+            # not also get the generic cancellation notice.
+            for stored, _ in announced:
+                actions.mark_cancellation_announced(stored.id, now)
         else:
             actions.alarm(f"延賽通知發送失敗，之後會改發一般取消通知\n{notice}")
 

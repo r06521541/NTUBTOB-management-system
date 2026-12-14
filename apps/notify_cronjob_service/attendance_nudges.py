@@ -107,11 +107,8 @@ def run(
     rosters = repository.invited_game_rosters(now, max(reminder_end, alert_end))
     officer_ids = None
     reminders = alerts = 0
+    # Officers hear about a short-handed game before members are nudged.
     for roster in rosters:
-        if roster.start_datetime < reminder_end:
-            notification = reply_reminder(roster, local_timezone, is_current_team)
-            if notification and repository.publish(**notification, now=now) is not None:
-                reminders += 1
         stage = alert_stage(
             roster.start_datetime.astimezone(local_timezone), today.date()
         )
@@ -129,4 +126,9 @@ def run(
         )
         if notification and repository.publish(**notification, now=now) is not None:
             alerts += 1
+    for roster in rosters:
+        if roster.start_datetime < reminder_end:
+            notification = reply_reminder(roster, local_timezone, is_current_team)
+            if notification and repository.publish(**notification, now=now) is not None:
+                reminders += 1
     return NudgeSummary(reply_reminders=reminders, shorthanded_alerts=alerts)
