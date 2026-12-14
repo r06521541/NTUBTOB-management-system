@@ -10,6 +10,7 @@ starts ``pending`` and the existing push drain job delivers it.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Mapping, Optional
@@ -34,6 +35,9 @@ from .models import (
 SYSTEM_NOTIFICATION_LOCK_KEY = 0x4E545542 + 0x200000
 SYSTEM_NOTIFICATION_TYPES = frozenset({"attendance_reminder", "game_reminder"})
 MAX_SYSTEM_RECIPIENTS = 500
+# A player is worth chasing ("待追蹤") when they replied to at least one of the
+# invited, not cancelled games before this one, counting this many games back.
+TRACKING_HISTORY_GAMES = 12
 
 
 @dataclass(frozen=True)
@@ -46,6 +50,9 @@ class GameRoster:
     away_team: Optional[str]
     location: Optional[str]
     replies: Mapping[int, Optional[int]]
+    # Players who replied at least once in the previous
+    # ``TRACKING_HISTORY_GAMES`` invited games ("待追蹤" when unanswered).
+    trackable: frozenset = frozenset()
 
 
 class SystemNotificationRepository:
@@ -69,6 +76,20 @@ class SystemNotificationRepository:
             ).all()
             if not games:
                 return []
+            history = session.scalars(
+                select(LegacyGameRecord)
+                .where(
+                    LegacyGameRecord.invitation_time.is_not(None),
+                    LegacyGameRecord.cancellation_time.is_(None),
+                    LegacyGameRecord.start_datetime.is_not(None),
+                    LegacyGameRecord.start_datetime < games[-1].start_datetime,
+                )
+                .order_by(
+                    LegacyGameRecord.start_datetime.desc(),
+                    LegacyGameRecord.id.desc(),
+                )
+                .limit(TRACKING_HISTORY_GAMES + len(games))
+            ).all()
             people = session.execute(
                 select(
                     PersonRecord.id, LegacyMemberRecord.id, PersonQualificationRecord
@@ -91,7 +112,7 @@ class SystemNotificationRepository:
                 select(LegacyGameAttendanceReplyRecord)
                 .where(
                     LegacyGameAttendanceReplyRecord.game_id.in_(
-                        [game.id for game in games]
+                        {game.id for game in games} | {game.id for game in history}
                     )
                 )
                 .order_by(
@@ -110,8 +131,19 @@ class SystemNotificationRepository:
             person_id = reply.person_id or member_people.get(reply.member_id)
             if person_id is not None:
                 latest.setdefault((reply.game_id, person_id), reply.reply)
+        replied_games = defaultdict(set)
+        for game_id, person_id in latest:
+            replied_games[person_id].add(game_id)
         rosters = []
         for game in games:
+            prior_ids = {
+                prior.id
+                for prior in [
+                    item
+                    for item in history
+                    if item.id != game.id and item.start_datetime < game.start_datetime
+                ][:TRACKING_HISTORY_GAMES]
+            }
             players = {
                 person_id
                 for person_id, _member_id, qualification in people
@@ -133,6 +165,11 @@ class SystemNotificationRepository:
                         person_id: latest.get((game.id, person_id))
                         for person_id in sorted(players)
                     },
+                    trackable=frozenset(
+                        person_id
+                        for person_id in players
+                        if replied_games[person_id] & prior_ids
+                    ),
                 )
             )
         return rosters

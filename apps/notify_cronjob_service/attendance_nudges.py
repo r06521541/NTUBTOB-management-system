@@ -44,7 +44,9 @@ def opponent(roster, is_current_team: Callable[[str], bool]) -> str:
 
 def reply_reminder(roster, local_timezone, is_current_team):
     unanswered = tuple(
-        person_id for person_id, reply in roster.replies.items() if reply is None
+        person_id
+        for person_id, reply in roster.replies.items()
+        if reply is None and person_id in roster.trackable
     )
     if not unanswered:
         return None
@@ -77,7 +79,10 @@ def shorthanded_alert(
     attending = sum(reply in ATTENDING_REPLIES for reply in roster.replies.values())
     if attending >= minimum_players or not officer_ids:
         return None
-    unanswered = sum(reply is None for reply in roster.replies.values())
+    unanswered = sum(
+        reply is None and person_id in roster.trackable
+        for person_id, reply in roster.replies.items()
+    )
     start = roster.start_datetime
     return {
         "notification_type": "attendance_reminder",

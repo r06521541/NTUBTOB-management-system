@@ -681,7 +681,7 @@ def create_app(dependencies: Dependencies) -> Flask:
 
         history_limit = bounded_integer("history_limit", 12, {5, 8, 12, 20})
         minimum_rate = bounded_integer(
-            "minimum_response_rate", 60, set(range(0, 101, 10))
+            "minimum_response_rate", 0, set(range(0, 101, 10))
         )
         return jsonify(
             dependencies.basic.attendance_report(
