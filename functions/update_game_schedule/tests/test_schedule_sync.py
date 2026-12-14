@@ -332,6 +332,13 @@ class RecordingActions:
     def summary(self, game):
         return f"{game.start_datetime:%m/%d %H:%M} vs {game.away_team} @{game.location}"
 
+    def date_label(self, game):
+        start = game.start_datetime.astimezone(TAIPEI)
+        return f"{start.month}/{start.day}（{'一二三四五六日'[start.weekday()]}）"
+
+    def opponent(self, game):
+        return game.away_team if game.home_team == TEAM else game.home_team
+
     def update_game(self, game_id, crawled):
         self.calls.append(("update", game_id, crawled.start_datetime))
 
@@ -385,7 +392,12 @@ class ApplyPlanTest(unittest.TestCase):
             "\n"
             "已經回覆的人，麻煩確認新的時間地點還能不能出席，不行的話記得更新回覆喔！",
         )
-        self.assertIn("時間、場地異動，出席回覆保留", actions.calls[1][1])
+        self.assertEqual(
+            actions.calls[1][1],
+            "【賽程異動】12/20（日）比賽時間場地異動：vs Example Opponent A "
+            "09:00 → 13:00，Example Field 1 → Example Field 2。"
+            "出席回覆已保留，已通知隊員確認。",
+        )
 
     def test_uninvited_game_change_is_not_broadcast(self):
         stored = FakeGame(at(20, 9), id=7)
@@ -394,14 +406,44 @@ class ApplyPlanTest(unittest.TestCase):
             SyncPlan(to_update=[(stored, FakeGame(at(20, 13)))]), self.now, actions
         )
         self.assertEqual(actions.kinds(), ["update", "manage"])
+        self.assertTrue(actions.calls[1][1].endswith("出席回覆已保留。"))
+
+    def test_length_change_shows_both_time_ranges(self):
+        stored = FakeGame(at(20, 9), id=7, invitation_time=at(10, 12))
+        crawled = FakeGame(at(20, 9), duration=180)
+        actions = RecordingActions()
+        apply_plan(SyncPlan(to_update=[(stored, crawled)]), self.now, actions)
+        self.assertIn(
+            "比賽時間異動：vs Example Opponent A 09:00–11:30 → 09:00–12:00。",
+            actions.calls[1][1],
+        )
+
+    def test_opponent_change_is_announced(self):
+        stored = FakeGame(at(20, 9), id=7, invitation_time=at(10, 12))
+        crawled = FakeGame(at(20, 9), away_team="Example Opponent B")
+        actions = RecordingActions()
+        apply_plan(SyncPlan(to_update=[(stored, crawled)]), self.now, actions)
+        self.assertEqual(actions.kinds(), ["update", "manage", "broadcast"])
+        self.assertIn(
+            "比賽對手異動：vs Example Opponent A Example Opponent A → Example Opponent B。",
+            actions.calls[1][1],
+        )
+
+    def test_home_away_swap_only_is_logged_not_announced(self):
+        stored = FakeGame(at(20, 9), id=7, invitation_time=at(10, 12))
+        crawled = replace(stored, home_team=stored.away_team, away_team=TEAM, id=None)
+        actions = RecordingActions()
+        apply_plan(SyncPlan(to_update=[(stored, crawled)]), self.now, actions)
+        self.assertEqual(actions.kinds(), ["update", "log"])
+        self.assertIn("只改了主隊、客隊，不通知隊員", actions.calls[1][1])
 
     def test_year_or_season_only_change_is_not_broadcast(self):
         stored = FakeGame(at(20, 9), id=7, invitation_time=at(10, 12))
         crawled = FakeGame(at(20, 9), year=2027, season=3)
         actions = RecordingActions()
         apply_plan(SyncPlan(to_update=[(stored, crawled)]), self.now, actions)
-        self.assertEqual(actions.kinds(), ["update", "manage"])
-        self.assertIn("年度、季別異動", actions.calls[1][1])
+        self.assertEqual(actions.kinds(), ["update", "log"])
+        self.assertIn("只改了年度、季別", actions.calls[1][1])
 
     def test_failed_broadcast_raises_an_alarm_with_the_message(self):
         stored = FakeGame(at(20, 9), id=7, invitation_time=at(10, 12))
@@ -410,7 +452,11 @@ class ApplyPlanTest(unittest.TestCase):
             SyncPlan(to_update=[(stored, FakeGame(at(20, 13)))]), self.now, actions
         )
         self.assertEqual(actions.kinds(), ["update", "manage", "broadcast", "alarm"])
-        self.assertIn("請幹部手動通知", actions.calls[3][1])
+        self.assertTrue(
+            actions.calls[3][1].startswith(
+                "【請手動通知】賽程異動的 LINE 沒發出去，請把下面這段轉給隊員：\n"
+            )
+        )
         self.assertIn("改成：12/20 13:00", actions.calls[3][1])
 
     def test_blocked_game_tells_officers_how_to_restore(self):
@@ -418,9 +464,16 @@ class ApplyPlanTest(unittest.TestCase):
         cancelled = FakeGame(at(20, 9), id=1)
         plan = SyncPlan(blocked=[(cancelled, FakeGame(at(20, 9)))])
         apply_plan(plan, self.now, actions)
-        self.assertEqual(actions.kinds(), ["manage"])
-        self.assertIn("未重新加入", actions.calls[0][1])
-        self.assertIn("恢復比賽", actions.calls[0][1])
+        self.assertEqual(
+            actions.calls,
+            [
+                (
+                    "manage",
+                    "【請確認】12/20（日）09:00 vs Example Opponent A 在系統裡已取消，"
+                    "但聯盟賽程上還有。確實取消就不用處理；照常比賽請到比賽頁按「恢復比賽」。",
+                )
+            ],
+        )
 
     def test_postponed_invited_game_gets_its_own_notice_once(self):
         stored = FakeGame(at(20, 9), id=7, invitation_time=at(10, 12))
@@ -449,7 +502,7 @@ class ApplyPlanTest(unittest.TestCase):
             "⛈️ 下面的比賽延賽囉，當天不用到場：\n"
             "12/20 09:00 vs Example Opponent A @Example Field 1",
         )
-        self.assertIn("之後會改發一般取消通知", actions.calls[3][1])
+        self.assertTrue(actions.calls[3][1].startswith("【延賽通知失敗】"))
 
     def test_same_day_postponements_share_one_notice(self):
         first = FakeGame(at(20, 9), id=7, invitation_time=at(10, 12))
@@ -476,7 +529,11 @@ class ApplyPlanTest(unittest.TestCase):
             "12/20 13:00 vs Example Opponent B @Example Field 1\n"
             "聯盟說明：因雨延賽",
         )
-        self.assertIn("已取消 2 場比賽", actions.calls[2][1])
+        self.assertEqual(
+            actions.calls[2][1],
+            "【延賽】12/20（日）09:00 vs Example Opponent A、"
+            "13:00 vs Example Opponent B（因雨延賽），已通知隊員。",
+        )
 
     def test_different_comments_go_after_each_game(self):
         first = FakeGame(at(20, 9), id=7, invitation_time=at(10, 12))
@@ -493,6 +550,7 @@ class ApplyPlanTest(unittest.TestCase):
         self.assertIn("@Example Field 1（因雨延賽）\n", notice)
         self.assertTrue(notice.endswith("@Example Field 1（場地因素）"))
         self.assertNotIn("聯盟說明", notice)
+        self.assertIn("09:00 vs Example Opponent A（因雨延賽）、", actions.calls[2][1])
 
     def test_postponements_on_different_days_get_separate_notices(self):
         first = FakeGame(at(20, 9), id=7, invitation_time=at(10, 12))
@@ -526,6 +584,7 @@ class ApplyPlanTest(unittest.TestCase):
             SyncPlan(postponed=[(stored, FakeGame(at(20, 9)))]), self.now, actions
         )
         self.assertEqual(actions.kinds(), ["cancel", "manage"])
+        self.assertTrue(actions.calls[1][1].endswith("Example Opponent A。"))
 
     def test_unknown_status_raises_an_alarm_without_changes(self):
         stored = FakeGame(at(20, 9), id=7)
@@ -533,7 +592,11 @@ class ApplyPlanTest(unittest.TestCase):
         actions = RecordingActions()
         apply_plan(SyncPlan(held=[(stored, held), (None, held)]), self.now, actions)
         self.assertEqual(actions.kinds(), ["alarm", "alarm"])
-        self.assertIn("未知的比賽狀態「cancel」", actions.calls[0][1])
+        self.assertEqual(
+            actions.calls[0][1],
+            "【系統警示】聯盟賽程出現新的狀態「cancel」：12/20（日）09:00 vs "
+            "Example Opponent A。這場先不更動，請確認官網並更新爬蟲的狀態清單。",
+        )
 
     def test_rescheduled_invited_game_clears_replies_and_asks_again(self):
         stored = FakeGame(at(20, 9), id=7, invitation_time=at(10, 12))
@@ -542,11 +605,19 @@ class ApplyPlanTest(unittest.TestCase):
         apply_plan(SyncPlan(rescheduled=[(stored, crawled)]), self.now, actions)
         self.assertEqual(actions.kinds(), ["reschedule", "manage", "broadcast"])
         self.assertEqual(actions.calls[0], ("reschedule", 7, at(27, 9)))
-        self.assertIn("已清空 4 筆出席回覆", actions.calls[1][1])
-        notice = actions.calls[2][1]
-        self.assertIn("原本：12/20 09:00", notice)
-        self.assertIn("改成：12/27 09:00", notice)
-        self.assertIn("重新回覆", notice)
+        self.assertEqual(
+            actions.calls[1][1],
+            "【賽程異動】12/20（日）比賽日期異動：vs Example Opponent A 改到 "
+            "12/27（日）09:00。原本的回覆已清空，已通知隊員重新回覆。",
+        )
+        self.assertEqual(
+            actions.calls[2][1],
+            "賽程有異動，請大家留意⚠️\n"
+            "原本：12/20 09:00 vs Example Opponent A @Example Field 1\n"
+            "改成：12/27 09:00 vs Example Opponent A @Example Field 1\n"
+            "\n"
+            "因為改了日期，原本的回覆都清空了，麻煩大家重新回覆喔！",
+        )
 
     def test_rescheduled_uninvited_game_is_not_broadcast(self):
         actions = RecordingActions()
@@ -573,9 +644,15 @@ class ApplyPlanTest(unittest.TestCase):
             actions.kinds(), ["cancel", "manage", "broadcast", "announced"]
         )
         self.assertEqual(
+            actions.calls[1][1],
+            "【比賽取消】聯盟移除了 12/20（日）13:00 vs Example Opponent B。"
+            "已發過邀請的話，會自動通知隊員。",
+        )
+        self.assertEqual(
             actions.calls[2][1],
-            "比賽有變動，當天改成只打：\n"
-            "12/20 09:00 vs Example Opponent A @Example Field 1",
+            "12/20（日）的比賽有變動⚠️ 當天只剩這一場：\n"
+            "09:00 vs Example Opponent A @Example Field 1\n"
+            "集合時間一樣是 08:00 喔！",
         )
         self.assertEqual(actions.calls[3], ("announced", 2))
 
@@ -592,10 +669,18 @@ class ApplyPlanTest(unittest.TestCase):
         # The change of the remaining game is folded into the day notice.
         self.assertEqual(actions.kinds().count("broadcast"), 1)
         notice = [c[1] for c in actions.calls if c[0] == "broadcast"][0]
-        self.assertTrue(
-            notice.endswith(
-                "12/20 14:00 vs Example Opponent A @Example Field 1\n集合時間改成 13:00"
-            )
+        self.assertEqual(
+            notice,
+            "12/20（日）的比賽有變動⚠️ 當天只剩這一場：\n"
+            "14:00（原本 13:00） vs Example Opponent A @Example Field 1\n"
+            "集合時間改成 13:00，請大家留意喔！",
+        )
+        manage = [c[1] for c in actions.calls if c[0] == "manage"]
+        self.assertTrue(manage[0].startswith("【賽程異動】"))
+        self.assertTrue(manage[0].endswith("已通知隊員確認。"))
+        self.assertTrue(manage[1].startswith("【比賽取消】"))
+        self.assertLess(
+            actions.kinds().index("manage"), actions.kinds().index("broadcast")
         )
 
     def test_reduced_day_with_an_uninvited_cancelled_game_stays_quiet(self):
@@ -621,7 +706,7 @@ class ApplyPlanTest(unittest.TestCase):
         actions = RecordingActions(broadcast_ok=False)
         apply_plan(plan, self.now, actions, TAIPEI)
         self.assertEqual(actions.kinds(), ["cancel", "manage", "broadcast", "alarm"])
-        self.assertIn("之後會改發一般取消通知", actions.calls[3][1])
+        self.assertTrue(actions.calls[3][1].startswith("【比賽變動通知失敗】"))
 
     def test_adds_and_cancels_are_applied_and_logged(self):
         actions = RecordingActions()
@@ -629,7 +714,12 @@ class ApplyPlanTest(unittest.TestCase):
             to_add=[FakeGame(at(21, 9))], to_cancel=[FakeGame(at(22, 9), id=3)]
         )
         apply_plan(plan, self.now, actions)
-        self.assertEqual(actions.kinds(), ["add", "log", "cancel", "log"])
+        self.assertEqual(actions.kinds(), ["add", "log", "cancel", "manage"])
+        self.assertEqual(
+            actions.calls[3][1],
+            "【比賽取消】聯盟移除了 12/22（二）09:00 vs Example Opponent A。"
+            "已發過邀請的話，會自動通知隊員。",
+        )
         self.assertEqual(actions.calls[2], ("cancel", 3))
 
 

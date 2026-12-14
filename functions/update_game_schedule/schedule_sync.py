@@ -300,6 +300,29 @@ def describe_change(stored, crawled) -> list[str]:
     ]
 
 
+def member_change_items(stored, crawled) -> list[str]:
+    """What members care about: time (incl. length), field and opponent.
+
+    Year, season and a home/away swap against the same opponent do not
+    change when or where they play, so they are not listed.
+    """
+    items = []
+    if (
+        stored.start_datetime != crawled.start_datetime
+        or stored.duration != crawled.duration
+    ):
+        items.append("時間")
+    if stored.location != crawled.location:
+        items.append("場地")
+    if _teams(stored) != _teams(crawled):
+        items.append("對手")
+    return items
+
+
+def members_care_about_change(stored, crawled) -> bool:
+    return bool(member_change_items(stored, crawled))
+
+
 def change_announcement(old_summary: str, new_summary: str) -> str:
     return (
         "賽程有異動，請大家留意⚠️\n"
@@ -310,11 +333,13 @@ def change_announcement(old_summary: str, new_summary: str) -> str:
     )
 
 
-def members_care_about_change(stored, crawled) -> bool:
-    return any(
-        getattr(stored, name) != getattr(crawled, name)
-        for name in GAME_FIELDS
-        if name not in MEMBER_SILENT_FIELDS
+def reschedule_announcement(old_summary: str, new_summary: str) -> str:
+    return (
+        "賽程有異動，請大家留意⚠️\n"
+        f"原本：{old_summary}\n"
+        f"改成：{new_summary}\n"
+        "\n"
+        "因為改了日期，原本的回覆都清空了，麻煩大家重新回覆喔！"
     )
 
 
@@ -330,29 +355,67 @@ def postponement_announcement(entries: Sequence[tuple[str, object]]) -> str:
     return "\n".join(lines)
 
 
-def reschedule_announcement(old_summary: str, new_summary: str) -> str:
-    # Draft wording; the final copy is decided with the Owner.
-    return (
-        "比賽改期囉⚠️\n"
-        f"原本：{old_summary}\n"
-        f"改成：{new_summary}\n"
-        "\n"
-        "原本的回覆已經清空，請大家重新回覆喔！"
+def reduced_day_announcement(
+    day_label: str, lines: list, gathering: str, gathering_changed: bool
+) -> str:
+    count = "這一場" if len(lines) == 1 else f"這 {len(lines)} 場"
+    closing = (
+        f"集合時間改成 {gathering}，請大家留意喔！"
+        if gathering_changed
+        else f"集合時間一樣是 {gathering} 喔！"
     )
+    return "\n".join([f"{day_label}的比賽有變動⚠️ 當天只剩{count}：", *lines, closing])
 
 
-def reduced_day_announcement(summaries: list, gathering: str | None) -> str:
-    # Draft wording; the final copy is decided with the Owner.
-    lines = ["比賽有變動，當天改成只打："]
-    lines.extend(summaries)
-    if gathering:
-        lines.append(f"集合時間改成 {gathering}")
-    return "\n".join(lines)
+def _clock(moment: datetime, local_timezone: tzinfo) -> str:
+    return moment.astimezone(local_timezone).strftime("%H:%M")
+
+
+def _time_range(game, local_timezone: tzinfo) -> str:
+    end = game.start_datetime + timedelta(minutes=game.duration)
+    return (
+        f"{_clock(game.start_datetime, local_timezone)}–{_clock(end, local_timezone)}"
+    )
 
 
 def _gathering_time(games, local_timezone: tzinfo) -> datetime:
     first = min(game.start_datetime for game in games)
     return first.astimezone(local_timezone) - GATHERING_LEAD
+
+
+def _officer_game(game, actions, local_timezone: tzinfo) -> str:
+    """``12/25（五）11:00 vs 輔大`` for officer messages."""
+    return (
+        f"{actions.date_label(game)}{_clock(game.start_datetime, local_timezone)}"
+        f" vs {actions.opponent(game)}"
+    )
+
+
+def officer_change_message(
+    stored, crawled, actions, local_timezone: tzinfo, notified: bool
+) -> str:
+    items = member_change_items(stored, crawled)
+    details = []
+    if "時間" in items:
+        if stored.duration != crawled.duration:
+            details.append(
+                f"{_time_range(stored, local_timezone)} → "
+                f"{_time_range(crawled, local_timezone)}"
+            )
+        else:
+            details.append(
+                f"{_clock(stored.start_datetime, local_timezone)} → "
+                f"{_clock(crawled.start_datetime, local_timezone)}"
+            )
+    if "場地" in items:
+        details.append(f"{stored.location} → {crawled.location}")
+    if "對手" in items:
+        details.append(f"{actions.opponent(stored)} → {actions.opponent(crawled)}")
+    tail = "出席回覆已保留，已通知隊員確認。" if notified else "出席回覆已保留。"
+    return (
+        f"【賽程異動】{actions.date_label(stored)}比賽{''.join(items)}異動："
+        f"vs {actions.opponent(stored)} {'，'.join(details)}。{tail}"
+    )
 
 
 def apply_plan(
@@ -361,7 +424,8 @@ def apply_plan(
     """Run a sync plan through ``actions``, which owns DB writes and messages.
 
     Each change is written before it is announced, so a failed or repeated
-    run never announces the same change twice.
+    run never announces the same change twice. Officers hear about a change
+    before members do.
     """
     announced_days = [
         reduced
@@ -377,60 +441,77 @@ def apply_plan(
     }
 
     for stored, crawled in plan.to_update:
+        actions.update_game(stored.id, crawled)
+        if not members_care_about_change(stored, crawled):
+            # Only the year, season or home/away side changed.
+            changed = "、".join(describe_change(stored, crawled))
+            actions.log(
+                f"賽程更新 -- {_officer_game(stored, actions, local_timezone)}"
+                f" 只改了{changed}，不通知隊員"
+            )
+            continue
+        invited = stored.invitation_time is not None
+        notify_members = invited and stored.id not in covered_by_day_notice
+        actions.manage(
+            officer_change_message(
+                stored, crawled, actions, local_timezone, notified=invited
+            )
+        )
+        if not notify_members:
+            # Not invited yet: the later invitation carries the new details.
+            continue
         announcement = change_announcement(
             actions.summary(stored), actions.summary(crawled)
         )
-        changed = "、".join(describe_change(stored, crawled))
-        actions.update_game(stored.id, crawled)
-        actions.manage(f"賽程更新 -- 比賽{changed}異動，出席回覆保留\n{announcement}")
-        if stored.invitation_time is None:
-            # Not announced yet: the later invitation already carries the new details.
-            continue
-        if not members_care_about_change(stored, crawled):
-            # Only the year or season changed: members still play as planned.
-            continue
-        if stored.id in covered_by_day_notice:
-            continue
         if not actions.broadcast(announcement):
-            actions.alarm(f"賽程異動通知發送失敗，請幹部手動通知\n{announcement}")
+            actions.alarm(
+                "【請手動通知】賽程異動的 LINE 沒發出去，請把下面這段轉給隊員：\n"
+                f"{announcement}"
+            )
 
     for stored, crawled in plan.rescheduled:
+        actions.reschedule_game(stored.id, crawled)
+        invited = stored.invitation_time is not None
+        actions.manage(
+            f"【賽程異動】{actions.date_label(stored)}比賽日期異動："
+            f"vs {actions.opponent(stored)} 改到 {actions.date_label(crawled)}"
+            f"{_clock(crawled.start_datetime, local_timezone)}。原本的回覆已清空"
+            + ("，已通知隊員重新回覆。" if invited else "。")
+        )
+        if not invited:
+            continue
         announcement = reschedule_announcement(
             actions.summary(stored), actions.summary(crawled)
         )
-        cleared = actions.reschedule_game(stored.id, crawled)
-        actions.manage(
-            f"賽程更新 -- 比賽改期，已清空 {cleared} 筆出席回覆\n{announcement}"
-        )
-        if stored.invitation_time is None:
-            continue
         if not actions.broadcast(announcement):
-            actions.alarm(f"改期通知發送失敗，請幹部手動通知\n{announcement}")
+            actions.alarm(
+                "【請手動通知】賽程異動的 LINE 沒發出去，請把下面這段轉給隊員：\n"
+                f"{announcement}"
+            )
 
     for reduced in plan.reduced_days:
         for game in reduced.cancelled:
             actions.cancel_game(game.id, now)
-        remaining = sorted(
-            (crawled for _, crawled in reduced.remaining),
-            key=lambda game: game.start_datetime,
-        )
+            actions.manage(league_removed_message(game, actions, local_timezone))
+        remaining = sorted(reduced.remaining, key=lambda pair: pair[1].start_datetime)
+        lines = []
+        for stored, crawled in remaining:
+            clock = _clock(crawled.start_datetime, local_timezone)
+            if crawled.start_datetime != stored.start_datetime:
+                clock += f"（原本 {_clock(stored.start_datetime, local_timezone)}）"
+            lines.append(f"{clock} vs {actions.opponent(crawled)} @{crawled.location}")
         old_gathering = _gathering_time(
             [stored for stored, _ in reduced.remaining] + reduced.cancelled,
             local_timezone,
         )
-        new_gathering = _gathering_time(remaining, local_timezone)
-        notice = reduced_day_announcement(
-            [actions.summary(game) for game in remaining],
-            (
-                new_gathering.strftime("%H:%M")
-                if new_gathering != old_gathering
-                else None
-            ),
+        new_gathering = _gathering_time(
+            [crawled for _, crawled in remaining], local_timezone
         )
-        cancelled_text = "\n".join(actions.summary(g) for g in reduced.cancelled)
-        actions.manage(
-            f"賽程更新 -- 當天少了 {len(reduced.cancelled)} 場，已取消\n"
-            f"{cancelled_text}\n隊員通知：\n{notice}"
+        notice = reduced_day_announcement(
+            actions.date_label(reduced.cancelled[0]),
+            lines,
+            new_gathering.strftime("%H:%M"),
+            new_gathering != old_gathering,
         )
         if reduced not in announced_days:
             continue
@@ -438,7 +519,10 @@ def apply_plan(
             for game in reduced.cancelled:
                 actions.mark_cancellation_announced(game.id, now)
         else:
-            actions.alarm(f"當天變化通知發送失敗，之後會改發一般取消通知\n{notice}")
+            actions.alarm(
+                "【比賽變動通知失敗】當天變化的 LINE 沒發出去，"
+                f"系統之後會改發一般取消通知：\n{notice}"
+            )
 
     for game in plan.to_add:
         actions.add_game(game)
@@ -446,7 +530,7 @@ def apply_plan(
 
     for game in plan.to_cancel:
         actions.cancel_game(game.id, now)
-        actions.log(f"賽程更新 -- 已成功取消這場比賽\n{actions.summary(game)}")
+        actions.manage(league_removed_message(game, actions, local_timezone))
 
     postponed_by_day = defaultdict(list)
     for stored, league_game in plan.postponed:
@@ -461,15 +545,20 @@ def apply_plan(
         ]
         for stored, _ in games:
             actions.cancel_game(stored.id, now)
-        actions.manage(
-            f"賽程更新 -- 官網標示延賽，已取消 {len(games)} 場比賽\n"
-            f"{postponement_announcement(entries)}"
-        )
         announced = [
             (stored, entry)
             for (stored, _), entry in zip(games, entries)
             if stored.invitation_time is not None and stored.start_datetime >= now
         ]
+        actions.manage(
+            officer_postponement_message(
+                [stored for stored, _ in games],
+                [comment for _, comment in entries],
+                actions,
+                local_timezone,
+                notified=bool(announced),
+            )
+        )
         if not announced:
             continue
         notice = postponement_announcement([entry for _, entry in announced])
@@ -479,20 +568,49 @@ def apply_plan(
             for stored, _ in announced:
                 actions.mark_cancellation_announced(stored.id, now)
         else:
-            actions.alarm(f"延賽通知發送失敗，之後會改發一般取消通知\n{notice}")
+            actions.alarm(
+                "【延賽通知失敗】延賽的 LINE 沒發出去，系統之後會改發一般取消通知：\n"
+                f"{notice}"
+            )
 
     for stored, league_game in plan.held:
-        target = actions.summary(stored) if stored else actions.summary(league_game)
+        target = stored if stored else league_game
         actions.alarm(
-            "賽程更新 -- 官網出現未知的比賽狀態"
-            f"「{getattr(league_game, 'league_status_code', None)}」，這場暫不更動\n"
-            f"{target}\n請確認官網並更新爬蟲的狀態代碼清單。"
+            "【系統警示】聯盟賽程出現新的狀態"
+            f"「{getattr(league_game, 'league_status_code', None)}」："
+            f"{_officer_game(target, actions, local_timezone)}。"
+            "這場先不更動，請確認官網並更新爬蟲的狀態清單。"
         )
 
     for cancelled, crawled in plan.blocked:
         actions.manage(
-            "賽程更新 -- 官網仍列出一場已取消的比賽，未重新加入\n"
-            f"已取消：{actions.summary(cancelled)}\n"
-            f"官網：{actions.summary(crawled)}\n"
-            "若比賽確實取消可忽略；若照常進行，請到 Web Portal 比賽頁按「恢復比賽」。"
+            f"【請確認】{_officer_game(cancelled, actions, local_timezone)}"
+            " 在系統裡已取消，但聯盟賽程上還有。"
+            "確實取消就不用處理；照常比賽請到比賽頁按「恢復比賽」。"
         )
+
+
+def league_removed_message(game, actions, local_timezone: tzinfo) -> str:
+    return (
+        f"【比賽取消】聯盟移除了 {_officer_game(game, actions, local_timezone)}。"
+        "已發過邀請的話，會自動通知隊員。"
+    )
+
+
+def officer_postponement_message(
+    games: list, comments: list, actions, local_timezone: tzinfo, notified: bool
+) -> str:
+    shared = len(set(comments)) == 1
+    parts = []
+    for game, comment in zip(games, comments):
+        part = (
+            f"{_clock(game.start_datetime, local_timezone)}"
+            f" vs {actions.opponent(game)}"
+        )
+        if comment and not shared:
+            part += f"（{comment}）"
+        parts.append(part)
+    text = f"【延賽】{actions.date_label(games[0])}{'、'.join(parts)}"
+    if shared and comments[0]:
+        text += f"（{comments[0]}）"
+    return text + ("，已通知隊員。" if notified else "。")
