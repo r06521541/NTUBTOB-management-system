@@ -1994,6 +1994,7 @@ void main() {
         find.byKey(const ValueKey('publishing-title')), '自訂標題');
     await tester.tap(find.text('賽事成員'));
     await tester.pumpAndSettle();
+    expect(find.text('正式球員，加上這場比賽時仍在期限內的客座球員'), findsOneWidget);
     expect(find.byKey(const ValueKey('publishing-title')), findsNothing);
     expect(
       find.descendant(

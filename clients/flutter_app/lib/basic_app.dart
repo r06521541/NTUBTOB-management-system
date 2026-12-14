@@ -5703,6 +5703,19 @@ class _OfficerNotificationPublishingPageState
               onSelectionChanged:
                   busy ? null : (value) => _setAudience(value.single),
             ),
+            if (audience != PublishingAudience.individual) ...[
+              const SizedBox(height: 8),
+              Text(
+                audience == PublishingAudience.game
+                    ? '正式球員，加上這場比賽時仍在期限內的客座球員'
+                    : '所有正式球員（不含客座）',
+                key: const ValueKey('publishing-audience-scope'),
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(color: tokens.muted),
+              ),
+            ],
             const SizedBox(height: 12),
             if (audience == PublishingAudience.individual && reminder != null)
               Container(

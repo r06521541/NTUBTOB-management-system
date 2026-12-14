@@ -1296,12 +1296,47 @@ class MobileRepository:
                 )
             )
             return () if person_id is None else (person_id,)
-        if (
-            audience["type"] == "game"
-            and session.get(LegacyGameRecord, audience["game_id"]) is None
-        ):
-            return ()
+        if audience["type"] == "game":
+            game = session.get(LegacyGameRecord, audience["game_id"])
+            if game is None:
+                return ()
+            team = cls._active_team_recipient_ids(session, now)
+            guests = cls._game_guest_recipient_ids(session, game.start_datetime or now)
+            return tuple(sorted(set(team) | set(guests)))
         return cls._active_team_recipient_ids(session, now)
+
+    @staticmethod
+    def _game_guest_recipient_ids(
+        session: Session, game_start: datetime
+    ) -> tuple[int, ...]:
+        """Active people whose guest-player period covers the game start.
+
+        Same rule as game reply eligibility (DEC-081): a guest counts when
+        the qualification is active at the time the game begins.
+        """
+        rows = session.execute(
+            select(PersonRecord.id, PersonQualificationRecord)
+            .join(
+                PersonQualificationRecord,
+                PersonQualificationRecord.person_id == PersonRecord.id,
+            )
+            .where(
+                PersonRecord.portal_status == "active",
+                PersonQualificationRecord.qualification == "guest_player",
+            )
+        ).all()
+        return tuple(
+            sorted(
+                person_id
+                for person_id, qualification in rows
+                if is_qualification_active(
+                    qualification.status,
+                    qualification.valid_from,
+                    qualification.valid_until,
+                    game_start,
+                )
+            )
+        )
 
     def expand_notification_recipients(
         self, audience: dict, now: datetime

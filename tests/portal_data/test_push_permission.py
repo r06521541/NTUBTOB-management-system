@@ -220,3 +220,47 @@ class PushPermissionPostgresTests(unittest.TestCase):
         self.assertEqual(by_name["虛構常回"]["observed_replies"], 2)
         self.assertEqual(by_name["虛構少回"]["observed_replies"], 1)
         self.assertGreaterEqual(directory["history_games"], 2)
+
+    def test_game_audience_reaches_guests_covering_the_game_start(self):
+        team = self._player("虛構正式")[0]
+        guest = self._player("虛構客座", team=False)[0]
+        later_guest = self._player("虛構之後客座", team=False)[0]
+        outsider = self._player("虛構路人", team=False)[0]
+        with Session(self.engine) as session, session.begin():
+            game = LegacyGameRecord(
+                start_datetime=NOW + timedelta(days=10),
+                home_team="臺大",
+                away_team="虛構對手",
+            )
+            session.add(game)
+            session.flush()
+            game_id = game.id
+            for person_id, starts in (
+                (guest.person_id, NOW + timedelta(days=5)),
+                (later_guest.person_id, NOW + timedelta(days=20)),
+            ):
+                session.add(
+                    PersonQualificationRecord(
+                        person_id=person_id,
+                        qualification="guest_player",
+                        status="active",
+                        valid_from=starts,
+                        valid_until=starts + timedelta(days=30),
+                        created_at=NOW,
+                        updated_at=NOW,
+                    )
+                )
+
+        game_recipients = self.repository.expand_notification_recipients(
+            {"type": "game", "game_id": game_id}, NOW
+        )
+        team_recipients = self.repository.expand_notification_recipients(
+            {"type": "team"}, NOW
+        )
+        self.assertIn(team.person_id, game_recipients)
+        # The guest period covers the game start even though it starts later.
+        self.assertIn(guest.person_id, game_recipients)
+        self.assertNotIn(later_guest.person_id, game_recipients)
+        self.assertNotIn(outsider.person_id, game_recipients)
+        # 全隊 stays team players only.
+        self.assertNotIn(guest.person_id, team_recipients)
