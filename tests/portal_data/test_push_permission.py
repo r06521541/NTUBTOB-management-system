@@ -1,25 +1,26 @@
 import os
+import sys
 import unittest
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from uuid import uuid4
+
+SHARED_LIB_ROOT = Path(__file__).resolve().parents[2] / "shared_lib"
+if str(SHARED_LIB_ROOT) not in sys.path:
+    sys.path.insert(0, str(SHARED_LIB_ROOT))
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, select, text
-from sqlalchemy.orm import Session
-
-from shared_lib.shared_module.mobile_api import (
+from shared_module.mobile_api import (
     Conflict,
     MobileApiError,
     MobilePrincipal,
     secret_hash,
 )
-from shared_lib.shared_module.mobile_notifications import NotificationPublishingService
-from shared_lib.shared_module.portal_data.local_database import (
-    require_local_database_url,
-)
-from shared_lib.shared_module.portal_data.mobile_repository import MobileRepository
-from shared_lib.shared_module.portal_data.models import (
+from shared_module.mobile_notifications import NotificationPublishingService
+from shared_module.portal_data.local_database import require_local_database_url
+from shared_module.portal_data.mobile_repository import MobileRepository
+from shared_module.portal_data.models import (
     AuthIdentityRecord,
     LegacyGameAttendanceReplyRecord,
     LegacyGameRecord,
@@ -28,6 +29,9 @@ from shared_lib.shared_module.portal_data.models import (
     PersonQualificationRecord,
     PersonRecord,
 )
+from sqlalchemy import create_engine, select, text
+from sqlalchemy.orm import Session
+
 from tools.setup_portal_data_legacy import main as setup_legacy_fixture
 
 DATABASE_URL = os.environ.get("PORTAL_DATA_TEST_DATABASE_URL") or os.environ.get(
@@ -55,6 +59,15 @@ class PushPermissionPostgresTests(unittest.TestCase):
         self.config = Config("alembic.ini")
         self.config.set_main_option("sqlalchemy.url", DATABASE_URL)
         command.upgrade(self.config, PERMISSION_REVISION)
+        with self.engine.begin() as connection:
+            # The legacy fixture only seeds fictional reply ids; the reply
+            # rate counts the real 1-5 replies.
+            connection.execute(
+                text(
+                    "INSERT INTO ntubtob.attendance_reply_types (id, description) "
+                    "VALUES (1, 'fictional attending') ON CONFLICT (id) DO NOTHING"
+                )
+            )
         self.repository = MobileRepository(self.engine)
         self.service = NotificationPublishingService(self.repository, clock=lambda: NOW)
 
