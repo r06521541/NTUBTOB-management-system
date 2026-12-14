@@ -24,6 +24,7 @@ class Roster:
     home_team: str = "Example Alumni"
     away_team: str = "Example Opponent"
     location: str = "Example Park"
+    trackable: frozenset = frozenset()
 
 
 @dataclass
@@ -52,9 +53,10 @@ class FakeRepository:
         return len(self.published)
 
 
-def roster(game_id, days, replies, hour=11):
+def roster(game_id, days, replies, hour=11, trackable=None):
     start = datetime(2026, 12, 21, hour, tzinfo=TAIPEI) + timedelta(days=days)
-    return Roster(game_id, start, replies)
+    tracked = frozenset(replies) if trackable is None else frozenset(trackable)
+    return Roster(game_id, start, replies, trackable=tracked)
 
 
 def reminders(repository):
@@ -151,6 +153,7 @@ class AttendanceNudgesTest(unittest.TestCase):
             home_team="Example Host",
             away_team="Example Alumni",
             location=None,
+            trackable=frozenset({10}),
         )
         repository = FakeRepository([game])
         self.run_nudges(repository, minimum=1)
@@ -168,6 +171,23 @@ class AttendanceNudgesTest(unittest.TestCase):
         self.assertEqual(len(titles), 4)
         self.assertTrue(all(t.startswith("人數警示") for t in titles[:2]))
         self.assertFalse(any(t.startswith("人數警示") for t in titles[2:]))
+
+    def test_only_trackable_players_are_reminded_and_counted(self):
+        repository = FakeRepository(
+            [roster(1, 1, {10: 1, 11: None, 12: None}, trackable={10, 11})]
+        )
+        summary = self.run_nudges(repository, minimum=5)
+        self.assertEqual(summary.reply_reminders, 1)
+        (reminder,) = reminders(repository)
+        self.assertEqual(reminder["recipient_ids"], (11,))
+        (alert,) = [
+            n for n in repository.published if n["title"].startswith("人數警示")
+        ]
+        self.assertEqual(alert["body"], "目前能到 1 人，還有 1 人沒回覆。")
+
+    def test_no_trackable_unanswered_player_means_no_reminder(self):
+        repository = FakeRepository([roster(1, 3, {10: None}, trackable=set())])
+        self.assertEqual(self.run_nudges(repository, minimum=1).reply_reminders, 0)
 
     def test_games_that_already_started_are_left_out(self):
         repository = FakeRepository([roster(1, 0, {10: None}, hour=13)])

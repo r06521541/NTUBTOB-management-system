@@ -129,6 +129,60 @@ class SystemNotificationRepositoryTest(unittest.TestCase):
             dict(rosters[0].replies), {self.player_a: 1, self.player_b: None}
         )
 
+    def test_trackable_means_a_reply_within_the_previous_twelve_games(self):
+        with self.engine.begin() as connection:
+            prior = list(
+                connection.scalars(
+                    text(
+                        "INSERT INTO ntubtob.games "
+                        "(start_datetime, duration, location, home_team, away_team, "
+                        "invitation_time, cancellation_time) "
+                        "SELECT :base - make_interval(days => n), 180, 'Park', "
+                        "'Home', 'Away', :invited, NULL "
+                        "FROM generate_series(1, 13) AS n ORDER BY n RETURNING id"
+                    ),
+                    {"base": NOW, "invited": NOW - timedelta(days=30)},
+                )
+            )
+            # A cancelled game in between does not count as one of the twelve.
+            connection.execute(
+                text(
+                    "INSERT INTO ntubtob.games "
+                    "(start_datetime, duration, location, home_team, away_team, "
+                    "invitation_time, cancellation_time) VALUES "
+                    "(:start, 180, 'Park', 'Home', 'Away', :invited, :invited)"
+                ),
+                {
+                    "start": NOW - timedelta(hours=12),
+                    "invited": NOW - timedelta(days=30),
+                },
+            )
+            # Player B answered only the 13th game back: too long ago.
+            connection.execute(
+                text(
+                    "INSERT INTO ntubtob.game_attendance_replies "
+                    "(game_id, person_id, reply, updated_at) VALUES (:g, :p, 2, :t)"
+                ),
+                {"g": prior[12], "p": self.player_b, "t": NOW - timedelta(days=14)},
+            )
+
+        def trackable():
+            (roster,) = self.repository.invited_game_rosters(
+                NOW, NOW + timedelta(days=3)
+            )
+            return roster.trackable
+
+        self.assertEqual(trackable(), frozenset())
+        with self.engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO ntubtob.game_attendance_replies "
+                    "(game_id, person_id, reply, updated_at) VALUES (:g, :p, 1, :t)"
+                ),
+                {"g": prior[11], "p": self.player_b, "t": NOW - timedelta(days=13)},
+            )
+        self.assertEqual(trackable(), frozenset({self.player_b}))
+
     def test_officers_include_active_admins(self):
         self.assertEqual(
             self.repository.officer_recipient_ids(), (self.player_b, self.admin)

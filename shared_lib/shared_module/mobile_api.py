@@ -951,7 +951,7 @@ class BasicApiService:
         game_id: int,
         *,
         history_limit: int = 12,
-        minimum_rate: int = 60,
+        minimum_rate: int = 0,
     ) -> dict:
         if "attendance:report:read" not in mobile_capabilities(principal):
             raise PermissionDenied("attendance report capability required")

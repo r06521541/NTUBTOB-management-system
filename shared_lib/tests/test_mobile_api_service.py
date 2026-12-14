@@ -547,7 +547,7 @@ class BasicApiServiceTest(unittest.TestCase):
         self.assertNotIn("provider_subject", str(result))
         data.scoped_game.assert_called_once()
         data.game_attendance_report.assert_called_once_with(
-            44, at=NOW, history_limit=12, minimum_rate=60
+            44, at=NOW, history_limit=12, minimum_rate=0
         )
         attendance.assert_not_called()
 
