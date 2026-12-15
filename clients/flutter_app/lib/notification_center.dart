@@ -384,11 +384,15 @@ class NotificationCenter extends StatelessWidget {
     required this.controller,
     required this.online,
     this.onOpen,
+    this.attachmentBuilder,
   });
 
   final NotificationCenterController controller;
   final bool online;
   final ValueChanged<MobileNotification>? onOpen;
+
+  /// Optional content under a notification, such as a game to reply to.
+  final Widget? Function(MobileNotification item)? attachmentBuilder;
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -546,6 +550,7 @@ class NotificationCenter extends StatelessWidget {
                                 day: item.createdAt.toLocal()),
                           _NotificationTile(
                             item: item,
+                            attachment: attachmentBuilder?.call(item),
                             onTap: controller.busy
                                 ? null
                                 : () {
@@ -605,10 +610,14 @@ class _NotificationDayHeading extends StatelessWidget {
 }
 
 class _NotificationTile extends StatelessWidget {
-  const _NotificationTile({required this.item, required this.onTap});
+  const _NotificationTile(
+      {required this.item, required this.onTap, this.attachment});
 
   final MobileNotification item;
   final VoidCallback? onTap;
+
+  /// Shown inside the same card, under the message.
+  final Widget? attachment;
 
   @override
   Widget build(BuildContext context) {
@@ -632,85 +641,106 @@ class _NotificationTile extends StatelessWidget {
           side: BorderSide(color: tokens.border),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  width: 4,
-                  child: ColoredBox(
-                      color: unread ? appStitchRed : Colors.transparent),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _message(context, tokens, textTheme, unread, icon, destination),
+            if (attachment != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 14, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Divider(height: 1, color: tokens.border),
+                    const SizedBox(height: 12),
+                    attachment!,
+                  ],
                 ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: unread ? tokens.hero : tokens.canvas,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(icon,
-                              size: 22,
-                              color: unread ? Colors.white : tokens.muted),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _message(BuildContext context, AppVisualTokens tokens,
+      TextTheme textTheme, bool unread, IconData icon, String destination) {
+    return InkWell(
+      onTap: onTap,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: 4,
+              child:
+                  ColoredBox(color: unread ? appStitchRed : Colors.transparent),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: unread ? tokens.hero : tokens.canvas,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(icon,
+                          size: 22,
+                          color: unread ? Colors.white : tokens.muted),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(item.title,
+                              style: textTheme.titleSmall?.copyWith(
+                                  fontWeight: unread
+                                      ? FontWeight.w800
+                                      : FontWeight.w500)),
+                          const SizedBox(height: 4),
+                          Text(item.body,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodyMedium
+                                  ?.copyWith(color: tokens.muted)),
+                          const SizedBox(height: 8),
+                          Row(
                             children: [
-                              Text(item.title,
-                                  style: textTheme.titleSmall?.copyWith(
-                                      fontWeight: unread
-                                          ? FontWeight.w800
-                                          : FontWeight.w500)),
-                              const SizedBox(height: 4),
-                              Text(item.body,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: textTheme.bodyMedium
+                              Text(_clockLabel(item.createdAt.toLocal()),
+                                  style: appNumericStyle(
+                                      size: 15, color: tokens.muted)),
+                              Text('・$destination',
+                                  style: textTheme.bodySmall
                                       ?.copyWith(color: tokens.muted)),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Text(_clockLabel(item.createdAt.toLocal()),
-                                      style: appNumericStyle(
-                                          size: 15, color: tokens.muted)),
-                                  Text('・$destination',
-                                      style: textTheme.bodySmall
-                                          ?.copyWith(color: tokens.muted)),
-                                ],
-                              ),
                             ],
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        unread
-                            ? Semantics(
-                                label: '未讀',
-                                child: Container(
-                                  margin: const EdgeInsets.only(top: 6),
-                                  width: 10,
-                                  height: 10,
-                                  decoration: const BoxDecoration(
-                                      color: appStitchRed,
-                                      shape: BoxShape.circle),
-                                ),
-                              )
-                            : Icon(Icons.chevron_right, color: tokens.muted),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    unread
+                        ? Semantics(
+                            label: '未讀',
+                            child: Container(
+                              margin: const EdgeInsets.only(top: 6),
+                              width: 10,
+                              height: 10,
+                              decoration: const BoxDecoration(
+                                  color: appStitchRed, shape: BoxShape.circle),
+                            ),
+                          )
+                        : Icon(Icons.chevron_right, color: tokens.muted),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

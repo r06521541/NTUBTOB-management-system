@@ -1865,6 +1865,24 @@ class _ReportContentsState extends State<_ReportContents> {
     AttendanceInsights insights,
     List<NotYetRepliedUiModel> unanswered,
   ) {
+    final launcher = ReportReminderHost.maybeOf(context);
+    if (launcher == null || widget.offline) {
+      return _trackingCardWith(context, report, insights, unanswered, null);
+    }
+    return ValueListenableBuilder<ReminderLauncher?>(
+      valueListenable: launcher,
+      builder: (context, remind, _) =>
+          _trackingCardWith(context, report, insights, unanswered, remind),
+    );
+  }
+
+  Widget _trackingCardWith(
+    BuildContext context,
+    SingleGameReportUiModel report,
+    AttendanceInsights insights,
+    List<NotYetRepliedUiModel> unanswered,
+    ReminderLauncher? remind,
+  ) {
     final tokens = context.appTokens;
     final textTheme = Theme.of(context).textTheme;
     final muted = textTheme.bodySmall?.copyWith(color: tokens.muted);
@@ -1906,6 +1924,17 @@ class _ReportContentsState extends State<_ReportContents> {
             key: ValueKey('tracking-${participant.id}'),
             participant: participant,
             onTap: () => _openPerson(context, participant),
+            onRemind: remind == null
+                ? null
+                : () => remind(
+                      context,
+                      ReminderRequest(
+                        gameId: report.gameId,
+                        gameLabel: report.gameLabel,
+                        personId: participant.id,
+                        displayName: participant.displayName,
+                      ),
+                    ),
           ),
         ],
       ]),
@@ -2315,10 +2344,12 @@ class _TrackingRow extends StatelessWidget {
     super.key,
     required this.participant,
     required this.onTap,
+    this.onRemind,
   });
 
   final NotYetRepliedUiModel participant;
   final VoidCallback onTap;
+  final VoidCallback? onRemind;
 
   @override
   Widget build(BuildContext context) {
@@ -2360,6 +2391,23 @@ class _TrackingRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 14),
+            if (onRemind != null) ...[
+              Tooltip(
+                message: '提醒${participant.displayName}回覆',
+                child: OutlinedButton.icon(
+                  key: ValueKey('tracking-remind-${participant.id}'),
+                  onPressed: onRemind,
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  icon:
+                      const Icon(Icons.notifications_active_outlined, size: 18),
+                  label: const Text('提醒'),
+                ),
+              ),
+              const SizedBox(width: 10),
+            ],
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Text('${participant.responseRate}%',
                   style: appNumericStyle(size: 22, color: primary)),
@@ -3862,4 +3910,75 @@ class _BaseballFieldPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _BaseballFieldPainter oldDelegate) => false;
+}
+
+/// One officer reminder: notify [personId] about [gameId].
+class ReminderRequest {
+  const ReminderRequest({
+    required this.gameId,
+    required this.gameLabel,
+    required this.personId,
+    required this.displayName,
+  });
+  final String gameId, gameLabel, personId, displayName;
+}
+
+typedef ReminderLauncher = void Function(
+    BuildContext context, ReminderRequest request);
+
+/// Holds the current reminder launcher; late writes after teardown are ignored.
+class ReminderLauncherSlot extends ValueNotifier<ReminderLauncher?> {
+  ReminderLauncherSlot() : super(null);
+  bool _disposed = false;
+
+  void offer(ReminderLauncher? launcher) {
+    if (!_disposed) value = launcher;
+  }
+
+  void withdraw(ReminderLauncher launcher) {
+    if (!_disposed && value == launcher) value = null;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+/// Sits above the app's Navigator so report pages on any route can offer a
+/// "提醒" action. The signed-in home registers a launcher only while the
+/// officer is online and allowed to publish notifications.
+class ReportReminderHost extends StatefulWidget {
+  const ReportReminderHost({super.key, required this.child});
+  final Widget child;
+
+  static ReminderLauncherSlot? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<_ReportReminderScope>()
+      ?.launcher;
+
+  @override
+  State<ReportReminderHost> createState() => _ReportReminderHostState();
+}
+
+class _ReportReminderHostState extends State<ReportReminderHost> {
+  final _launcher = ReminderLauncherSlot();
+
+  @override
+  void dispose() {
+    _launcher.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _ReportReminderScope(launcher: _launcher, child: widget.child);
+}
+
+class _ReportReminderScope extends InheritedWidget {
+  const _ReportReminderScope({required this.launcher, required super.child});
+  final ReminderLauncherSlot launcher;
+  @override
+  bool updateShouldNotify(_ReportReminderScope oldWidget) =>
+      launcher != oldWidget.launcher;
 }
