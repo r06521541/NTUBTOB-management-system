@@ -25,13 +25,29 @@ Cron job triggers a POST request:
     POST /
 
 ### Functionality
-1. Fetch the current datetime and calculate the end time as 30 days from it.
-2. Retrieve the game schedule from the crawler API for the specified team and date range.
-3. Retrieve the current game schedule from the internal database for the specified date range.
-4. Identify games that need to be added and canceled in the internal database.
-5. Add new games to the internal database.
-6. Update the cancellation time for games that need to be canceled.
-7. Notify success or failure.
+1. Take the window from the start of today (Asia/Taipei) to 30 days from now.
+2. Retrieve the game schedule from the crawler API for the team and window.
+3. Retrieve the active (not cancelled) games from the internal database for the same window.
+4. Pair crawled and stored games by local date (`schedule_sync.plan_schedule_sync`):
+   - If a day has exactly one stored game and one crawled game, they are the same game,
+     even when the time, opponent or location changed.
+   - Otherwise games pair by identical fields, then by the same two teams when that is unambiguous.
+5. Update a changed game in place, so attendance replies stay on the same game. Officers get a
+   Discord management message; if the game was already announced, a LINE broadcast asks members
+   to confirm the new time and location. The row is written before the broadcast, so a failed
+   broadcast raises a Discord alarm instead of being repeated.
+6. Add unpaired crawled games and cancel unpaired stored games. Games that already started are
+   never added or cancelled.
+   A crawled game that matches a cancelled game (same day and teams, or the only game of a day
+   with no active game) is not re-added; officers get a Discord message and can restore it from
+   the Web Portal game page. Officers use the same page to cancel a game the league announced
+   off-site.
+7. Games the crawler marks `postponed` cancel their stored game with a
+   postponement notice (LINE, for announced games) carrying the league comment,
+   and mark the cancellation as announced so the generic "no longer on the
+   league site" notice is not sent too. Games with an `unknown` league status
+   leave the stored game untouched and raise a Discord alarm.
+8. Notify success or failure.
 
 ## Errors
 This function uses the following error notifications:
@@ -48,6 +64,7 @@ The function relies on several environment variables which need to be set:
 
 * `game_crawl_api`: The URL of the game crawler API.
 * `team_name`: The name of the team for which the schedule is generated.
+* `CHANNEL_ACCESS_TOKEN`: LINE Messaging API token for change broadcasts, exposed from Secret Manager.
 * `notify_token_id`: The token ID used to authenticate with the LINE Notify API for sending game schedules.
 * `notify_api`: The URL of the LINE Notify API.
 * `notify_alarm_token_id`: The token ID used to authenticate with the LINE Notify API for sending error notifications.

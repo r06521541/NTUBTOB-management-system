@@ -547,7 +547,7 @@ class BasicApiServiceTest(unittest.TestCase):
         self.assertNotIn("provider_subject", str(result))
         data.scoped_game.assert_called_once()
         data.game_attendance_report.assert_called_once_with(
-            44, at=NOW, history_limit=12, minimum_rate=60
+            44, at=NOW, history_limit=12, minimum_rate=0
         )
         attendance.assert_not_called()
 
@@ -853,7 +853,12 @@ class BasicApiServiceTest(unittest.TestCase):
         repository = FakeAuthRepository()
         state = {"reply": None, "updated_at": NOW}
         data = SimpleNamespace(
-            scoped_game=lambda *_: {"id": 44, "start_at": NOW + timedelta(hours=6)},
+            scoped_game=lambda *_: {
+                "id": 44,
+                "start_at": NOW + timedelta(hours=6),
+                "home_team": "臺大",
+                "away_team": "Example Opponent",
+            },
             scoped_games=lambda *_: (),
             own_attendance_reply_state=lambda *_: dict(state),
         )
@@ -883,12 +888,22 @@ class BasicApiServiceTest(unittest.TestCase):
             self.assertTrue(replay[2])
             self.assertEqual(first[1]["notification"]["status"], "failed")
         self.assertEqual(attendance.reply.call_count, 5)
+        notification = attendance.reply.call_args.args[0].notification
+        self.assertEqual(
+            notification.game_summary, "8/19（三）02:00 vs Example Opponent"
+        )
+        self.assertEqual(notification.reply_label, "未定🤔")
 
     def test_same_key_different_body_conflicts(self):
         repository = FakeAuthRepository()
         state = {"reply": None, "updated_at": NOW}
         data = SimpleNamespace(
-            scoped_game=lambda *_: {"id": 44, "start_at": NOW + timedelta(hours=6)},
+            scoped_game=lambda *_: {
+                "id": 44,
+                "start_at": NOW + timedelta(hours=6),
+                "home_team": "臺大",
+                "away_team": "Example Opponent",
+            },
             own_attendance_reply_state=lambda *_: dict(state),
         )
 

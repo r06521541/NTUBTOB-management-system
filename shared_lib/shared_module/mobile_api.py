@@ -13,8 +13,14 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Callable, Protocol
 
-from .attendance_reply import AttendanceReplyCommand, AttendanceReplyService
+from .attendance_reply import (
+    AttendanceReplyCommand,
+    AttendanceReplyNotification,
+    AttendanceReplyService,
+    officer_game_label,
+)
 from .event_read import EventReadContractError, project_public_event
+from .message_templates.general_message import reply_text_mapping
 
 
 class MobileApiError(RuntimeError):
@@ -951,7 +957,7 @@ class BasicApiService:
         game_id: int,
         *,
         history_limit: int = 12,
-        minimum_rate: int = 60,
+        minimum_rate: int = 0,
     ) -> dict:
         if "attendance:report:read" not in mobile_capabilities(principal):
             raise PermissionDenied("attendance report capability required")
@@ -1231,6 +1237,12 @@ class BasicApiService:
             raise InvalidArgument("unknown attendance reply") from None
         game = self._game(principal, game_id)
         request = {"reply": value.value}
+        # Officers read the game and reply the same way as from LINE or the portal.
+        notification = AttendanceReplyNotification(
+            officer_game_label(game["start_at"], game["home_team"], game["away_team"]),
+            notification.person_name,
+            reply_text_mapping.get(value.legacy_value, str(value.value)),
+        )
 
         def response(changed, updated_at, notification):
             return 200, {
