@@ -566,3 +566,149 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .portal-detail-hero > .portal-badge { margin-top: 12px; }
     .portal-actions { grid-template-columns: 1fr; }
 }
+
+/* ------------------------------------------------------------------
+ * Scoreboard look: aligns the Portal with the Flutter app
+ * (clients/flutter_app/lib/app_theme.dart). Navy hero blocks, warm
+ * canvas, flat cards, condensed numerals and gold highlights.
+ * ------------------------------------------------------------------ */
+:root { font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; line-height: 1.6; }
+body { color: var(--color-text); -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { color: var(--color-text); letter-spacing: -.01em; }
+
+.portal-loading-overlay { color: var(--brand-primary); background: rgb(244 242 237 / 88%); }
+.portal-loading-overlay small { color: var(--color-muted); }
+.portal-loading-spinner { border-color: var(--color-border); border-top-color: var(--brand-primary); }
+
+/* Header and navigation */
+.portal-header { min-height: 64px; background: rgb(244 242 237 / 94%); border-bottom-color: var(--color-border); }
+.portal-brand { color: var(--color-text); }
+.portal-brand img { width: 40px; height: 40px; border-radius: 10px; }
+.portal-brand strong { font-family: var(--font-numeric); font-size: 1.2rem; font-weight: 600; letter-spacing: .04em; }
+.portal-desktop-nav { gap: 4px; font-weight: 600; }
+.portal-desktop-nav a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; color: var(--color-text); }
+.portal-desktop-nav a:hover { background: rgb(20 36 59 / 7%); color: var(--color-text); }
+.portal-desktop-nav a[aria-current="page"] { background: var(--brand-primary); color: #fff; }
+.portal-shell { padding-top: 28px; }
+
+/* Page titles: compact like the app's title rows */
+.portal-hero { align-items: center; padding: 4px 0 20px; }
+.portal-hero h1, .portal-title h1 { margin: 4px 0; font-size: clamp(1.6rem, 4vw, 2.2rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.25; }
+.portal-hero p, .portal-title p { margin: 4px 0 0; }
+.portal-eyebrow { color: var(--color-muted); font-size: .8rem; font-weight: 600; letter-spacing: .02em; text-transform: none; }
+.portal-section-heading { margin: 28px 0 12px; }
+.portal-section-heading h2 { font-size: 1.15rem; font-weight: 700; }
+.portal-section-heading a, .portal-back-link { color: var(--brand-primary); font-weight: 600; text-decoration: none; }
+.portal-back-link { display: inline-flex; align-items: center; min-height: 44px; }
+.portal-back-link:hover, .portal-section-heading a:hover { text-decoration: underline; }
+
+/* Waiting-count tile: a small scoreboard */
+.portal-stat { flex: 0 0 auto; width: auto; height: auto; min-width: 96px; padding: 12px 18px; border-radius: 16px; background: var(--color-hero); }
+.portal-stat strong { font-family: var(--font-numeric); font-size: 2.6rem; font-weight: 600; color: var(--brand-accent); }
+.portal-stat span { color: var(--color-hero-muted); font-size: .8rem; font-weight: 600; }
+.portal-stat-complete { background: var(--color-success); box-shadow: none; }
+.portal-stat-complete strong { color: #fff; }
+
+/* Cards: flat white on the warm canvas */
+.portal-card, .account-card { border-color: transparent; border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
+.portal-card-link:hover { box-shadow: var(--shadow-card-raised); }
+.portal-notice { gap: 4px; padding: 14px 16px; border-color: rgb(138 90 18 / 35%); border-radius: 12px; }
+.portal-notice strong { color: var(--color-warning); }
+.portal-empty { padding: 28px 20px; }
+.portal-empty h2 { font-size: 1.1rem; }
+
+/* Buttons and controls */
+.portal-button { min-height: 48px; padding: 10px 18px; border-radius: var(--radius-control); font-weight: 700; }
+.portal-button-secondary { border-color: var(--color-border); color: var(--brand-primary); }
+.portal-button-secondary:hover { border-color: var(--brand-primary); background: var(--brand-primary-soft); }
+.account-card button { border-radius: var(--radius-control); font-weight: 700; }
+.portal-form input, .portal-form select, .portal-form textarea,
+.account-card input, .account-card select, .account-card textarea { border-radius: 12px; }
+.portal-form input:focus, .portal-form select:focus, .portal-form textarea:focus,
+.account-card input:focus, .account-card select:focus, .account-card textarea:focus { border-color: var(--brand-primary); outline: 2px solid var(--brand-primary); outline-offset: -1px; }
+.portal-filter-row a, .portal-command-nav a, .portal-command-nav button { border-color: var(--color-border); background: var(--color-surface); color: var(--color-text); font-weight: 600; }
+.portal-filter-row a[aria-current="page"], .portal-command-nav [aria-current="page"], .portal-command-nav [aria-pressed="true"] { border-color: var(--color-hero); background: var(--color-hero); color: #fff; }
+.portal-person-tabs a { border-color: var(--color-border); background: var(--color-surface); }
+.portal-person-tabs a[aria-current="page"] { border-color: var(--color-hero); background: var(--color-hero); }
+
+/* Status badges: same tones as AppStatusBadge */
+.portal-badge { padding: 4px 10px; font-size: .78rem; font-weight: 700; }
+.portal-badge-pending { background: rgb(228 224 216 / 70%); color: var(--color-muted); }
+
+/* Reply buttons: segmented, navy when chosen */
+.portal-reply-button { min-height: 52px; border-radius: 12px; border-color: var(--color-border); font-weight: 700; }
+.portal-reply-button:hover { border-color: var(--brand-primary); box-shadow: none; }
+.portal-reply-button[aria-pressed="true"] { border-color: var(--color-hero); background: var(--color-hero); color: #fff; box-shadow: none; }
+
+/* Scoreboard hero: next game on the home page */
+.portal-featured-game { grid-template-columns: auto 1fr; gap: 20px; padding: 22px; border-radius: var(--radius-hero); background: var(--color-hero); color: #fff; box-shadow: 0 10px 30px rgb(20 36 59 / 18%); }
+.portal-featured-game:hover { box-shadow: 0 14px 36px rgb(20 36 59 / 24%); }
+.portal-featured-game h2 { color: #fff; font-weight: 700; }
+.portal-featured-game h2 span { color: var(--color-hero-muted); }
+.portal-featured-game p { color: var(--color-hero-muted); }
+.portal-featured-game .portal-eyebrow { color: var(--color-hero-muted); }
+.portal-featured-game-arrow { border-color: var(--color-hero-border); background: transparent; color: #fff; }
+.portal-featured-game:hover .portal-featured-game-arrow { border-color: var(--brand-accent); background: var(--brand-accent); color: var(--color-hero); }
+.portal-featured-game .portal-badge-tentative { background: var(--brand-accent); color: var(--color-hero); }
+.portal-featured-game .portal-badge-pending { background: rgb(255 255 255 / 12%); color: #fff; }
+.portal-date-tile { width: auto; min-width: 84px; height: auto; padding: 10px 14px 12px; border: 1px solid var(--color-hero-border); border-radius: 16px; background: rgb(255 255 255 / 4%); }
+.portal-date-tile span { color: var(--color-hero-muted); font-size: .8rem; font-weight: 600; }
+.portal-date-tile strong { font-family: var(--font-numeric); font-size: 3.4rem; font-weight: 600; line-height: .95; color: #fff; }
+.portal-date-tile p, .portal-featured-game .portal-date-time { margin: 4px 0 0; color: var(--brand-accent); font-family: var(--font-numeric); font-size: 1.35rem; font-weight: 600; letter-spacing: .03em; }
+.portal-featured-game .portal-reply-form-row { padding-top: 16px; border-top: 1px solid var(--color-hero-border); }
+.portal-featured-game .portal-reply-button { border-color: var(--color-hero-border); background: transparent; color: #fff; }
+.portal-featured-game .portal-reply-button:hover { border-color: var(--brand-accent); }
+.portal-featured-game .portal-reply-button[aria-pressed="true"] { border-color: var(--color-canvas); background: var(--color-canvas); color: var(--color-hero); }
+.portal-featured-game-hit-area:focus-visible, .portal-featured-game .portal-reply-button:focus-visible { outline-color: var(--brand-accent); }
+
+/* Weather inside the hero */
+.portal-game-weather { border-color: var(--color-hero-border); border-radius: 16px; background: rgb(255 255 255 / 5%); color: #fff; }
+.portal-game-weather h3 { color: #fff; font-size: 1rem; }
+.portal-weather-demo-label { color: var(--color-hero-muted); }
+.portal-weather-point { background: rgb(255 255 255 / 7%); }
+.portal-weather-point time { color: var(--color-hero-muted); font-family: var(--font-numeric); font-size: .95rem; font-weight: 600; }
+.portal-weather-point span { color: #e7ecf3; }
+.portal-weather-warning { background: var(--brand-accent); color: var(--color-hero); }
+.portal-featured-game .portal-weather-note { color: var(--brand-accent) !important; }
+.portal-weather-loading { display: grid; gap: 2px; padding: 14px 16px; }
+.portal-weather-loading span { color: var(--color-hero-muted); }
+
+/* Game cards and detail */
+.portal-game-card { gap: 12px; padding: 18px; }
+.portal-game-card h3 { margin: 10px 0 2px; font-size: 1.15rem; }
+.portal-detail-hero { padding: 24px 26px; border-radius: var(--radius-hero); background: var(--color-hero); color: #fff; }
+.portal-detail-hero h1 { margin: 6px 0 4px; color: #fff; font-size: clamp(1.7rem, 4.5vw, 2.6rem); font-weight: 700; }
+.portal-detail-hero h1 span { color: var(--color-hero-muted); }
+.portal-detail-hero p, .portal-detail-hero .portal-eyebrow { color: var(--color-hero-muted); }
+.portal-detail-hero .portal-badge-pending { background: var(--brand-accent); color: var(--color-hero); }
+.portal-detail-time { color: #fff; font-family: var(--font-numeric); font-size: 1.5rem; font-weight: 600; letter-spacing: .03em; }
+.portal-reply-card, .portal-roster-card { padding: 22px; }
+.portal-reply-card h2, .portal-roster-card h2 { margin: 0; font-size: 1.15rem; }
+.portal-roster-card h3 { margin: 18px 0 8px; color: var(--color-muted); font-size: .85rem; font-weight: 600; }
+.portal-name-list span { border-radius: 999px; padding: 5px 12px; background: var(--brand-primary-soft); }
+.portal-name-list span.portal-muted { background: transparent; padding-left: 0; }
+.portal-metric-card strong, .portal-mini-metrics strong, .portal-insight-metrics strong, .portal-event-date strong { font-family: var(--font-numeric); font-weight: 600; }
+.portal-event-date { border-radius: 14px; background: var(--color-hero); }
+
+/* Dialogs */
+.portal-reply-confirmation-card, .portal-action-dialog { border-radius: 20px; }
+
+@media (max-width: 700px) {
+    .portal-header { min-height: 58px; }
+    .portal-shell { padding-top: 18px; }
+    .portal-bottom-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); border-top-color: var(--color-border); background: rgb(255 255 255 / 97%); backdrop-filter: blur(12px); }
+    .portal-bottom-nav-management { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .portal-bottom-nav a { gap: 2px; min-height: 56px; color: var(--color-muted); font-size: .72rem; font-weight: 600; }
+    .portal-bottom-nav a svg { justify-self: center; width: 40px; height: 28px; padding: 3px 9px; border-radius: 999px; fill: currentColor; }
+    .portal-bottom-nav a[aria-current="page"] { color: var(--color-text); }
+    .portal-bottom-nav a[aria-current="page"] svg { background: rgb(20 36 59 / 10%); }
+    .portal-stat { min-width: 80px; padding: 10px 12px; }
+    .portal-stat strong { font-size: 2.1rem; }
+    .portal-featured-game { grid-template-columns: auto 1fr; gap: 14px; padding: 18px 16px; }
+    .portal-date-tile { min-width: 70px; padding: 8px 10px 10px; }
+    .portal-date-tile strong { font-size: 2.8rem; }
+    .portal-date-tile p, .portal-featured-game .portal-date-time { font-size: 1.15rem; }
+    .portal-reply-button { min-height: 48px; }
+    .portal-detail-hero { padding: 20px 18px; }
+    .portal-reply-card, .portal-roster-card { padding: 18px; }
+}

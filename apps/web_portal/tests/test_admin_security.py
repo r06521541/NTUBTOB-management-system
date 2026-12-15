@@ -3289,7 +3289,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
         response = self.client.get("/dashboard")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("下一場準備好了嗎".encode(), response.data)
+        self.assertIn("嗨，Fresh Member".encode(), response.data)
         self.assertIn("示範隊".encode(), response.data)
         self.assertIn('href="/games/23"'.encode(), response.data)
         with self.client.session_transaction() as current_session:

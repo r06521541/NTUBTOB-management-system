@@ -1,27 +1,51 @@
+/* Condensed numerals shared with the Flutter app (SIL OFL 1.1, see fonts/OFL.txt). */
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/BarlowCondensed-Medium.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/BarlowCondensed-SemiBold.ttf") format("truetype");
+}
+
+/* Tokens mirror clients/flutter_app/lib/app_theme.dart (AppVisualTokens.light). */
 :root {
-  --brand-primary: #29415d;
-  --brand-primary-hover: #20344a;
-  --brand-primary-soft: #e7edf3;
-  --brand-accent: #c39a55;
-  --brand-accent-soft: #f3e9d7;
-  --color-canvas: #f5f6f8;
+  --brand-primary: #14243b;
+  --brand-primary-hover: #0c1729;
+  --brand-primary-soft: #e8ebf0;
+  --brand-accent: #e9c46a;
+  --brand-accent-soft: #fbf3dd;
+  --brand-stitch: #d64133;
+  --color-canvas: #f4f2ed;
   --color-surface: #ffffff;
-  --color-text: #18212b;
-  --color-muted: #66717e;
-  --color-border: #d9dee5;
-  --color-focus: #c39a55;
-  --color-success: #26734d;
-  --color-success-soft: #e4f2ea;
-  --color-warning: #8a641f;
-  --color-warning-soft: #f8efd9;
-  --color-danger: #a63d3d;
-  --color-danger-soft: #f8e7e7;
+  --color-text: #101828;
+  --color-muted: #5b6472;
+  --color-border: #e4e0d8;
+  --color-focus: #14243b;
+  --color-success: #17653f;
+  --color-success-soft: #e1f1e8;
+  --color-warning: #8a5a12;
+  --color-warning-soft: #fbf0d9;
+  --color-danger: #a32c21;
+  --color-danger-soft: #fbe7e4;
+  --color-hero: #14243b;
+  --color-hero-muted: #9fb0c6;
+  --color-hero-border: #3a5170;
   --color-line: #06c755;
   --color-line-hover: #05b94f;
-  --shadow-card: 0 12px 34px rgb(32 52 74 / 10%);
-  --shadow-card-raised: 0 16px 42px rgb(32 52 74 / 16%);
-  --radius-card: 20px;
-  --radius-control: 12px;
+  --shadow-card: 0 1px 2px rgb(20 36 59 / 6%), 0 4px 14px rgb(20 36 59 / 5%);
+  --shadow-card-raised: 0 2px 4px rgb(20 36 59 / 8%), 0 10px 26px rgb(20 36 59 / 10%);
+  --radius-card: 18px;
+  --radius-hero: 22px;
+  --radius-control: 14px;
+  --font-numeric: "Barlow Condensed", "Noto Sans TC", sans-serif;
 
   /* Compatibility aliases for the existing demo component styles. */
   --ink: var(--color-text);
