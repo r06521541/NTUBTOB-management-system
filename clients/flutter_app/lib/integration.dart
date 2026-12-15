@@ -3130,7 +3130,7 @@ class BasicApi {
   Future<AttendanceReport> attendanceReport(
     String id, {
     int historyLimit = 12,
-    int minimumResponseRate = 60,
+    int minimumResponseRate = 0,
   }) async {
     if (!const {5, 8, 12, 20}.contains(historyLimit) ||
         !_percentage(minimumResponseRate) ||

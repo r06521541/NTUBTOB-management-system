@@ -894,7 +894,7 @@ class _ProductionDemoApi extends BasicApi implements OfficerDemoHistorySource {
   Future<AttendanceReport> attendanceReport(
     String id, {
     int historyLimit = 12,
-    int minimumResponseRate = 60,
+    int minimumResponseRate = 0,
   }) async {
     probe.reportReads++;
     _findGame(id);
@@ -1051,7 +1051,7 @@ final _fictionalReportUiModel = SingleGameReportUiModel(
   generatedAt: DateTime.utc(2026, 10, 27, 0, 30),
   historyGames: 8,
   historyLimit: 12,
-  minimumResponseRate: 60,
+  minimumResponseRate: 0,
   attending: const [
     ReportParticipantUiModel(
       id: 'fictional-attending',

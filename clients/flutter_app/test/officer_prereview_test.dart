@@ -491,7 +491,7 @@ void main() {
     expect(find.text('未排'), findsOneWidget);
     expect(find.text('已排'), findsOneWidget);
     expect(find.widgetWithText(ActionChip, 'Quality 1'), findsOneWidget);
-    expect(find.widgetWithText(ActionChip, 'Quality 0・P'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'Quality 0・投手'), findsOneWidget);
     final unassigned = tester
         .getTopLeft(
             find.byKey(const ValueKey('lineup-position-C-player-quality-1')))
@@ -565,13 +565,55 @@ void main() {
     );
 
     expect(find.byKey(const ValueKey('lineup-warning')), findsOneWidget);
-    expect(find.text('先發 0/9・缺 9 人・候補／未安排 8 人・尚未回覆 2 人'), findsOneWidget);
+    expect(
+        tester
+            .widget<Semantics>(
+                find.byKey(const ValueKey('lineup-decision-counts')))
+            .properties
+            .label,
+        '先發 0/9・缺 9 人・候補／未安排 8 人・尚未回覆 2 人');
     for (var slot = 1; slot <= 9; slot++) {
       expect(find.byKey(ValueKey('lineup-slot-$slot')), findsOneWidget);
     }
     expect(find.byKey(const ValueKey('lineup-empty-slot-9')), findsOneWidget);
     expect(
         find.byKey(const ValueKey('lineup-batting-select-1')), findsOneWidget);
+  });
+
+  test('an unpositioned batter becomes the DH while no DH is set', () {
+    final draft = LineupDraft.fromReport(
+      lineupReport(attending: 4, unanswered: 0),
+    );
+    final [pitcher, catcher, bench, other] = draft.pool;
+    draft.assignFieldPosition(LineupFieldPosition.pitcher, pitcher);
+    draft.assignFieldPosition(LineupFieldPosition.catcher, catcher);
+
+    expect(draft.canBatAsDesignatedHitter, isTrue);
+    expect(draft.battingCandidates, containsAll([pitcher, catcher, bench]));
+    draft.assignBattingSlot(3, bench);
+    expect(draft.fieldAssignments[LineupFieldPosition.designatedHitter], bench);
+    expect(draft.battingOrder[3], bench);
+    expect(draft.nonBattingPitcher, pitcher);
+    expect(draft.battingCandidates, isNot(contains(pitcher)));
+    expect(draft.battingCandidates, isNot(contains(other)));
+    draft.assignBattingSlot(4, other);
+    expect(draft.battingOrder[4], isNull);
+
+    final batting = LineupDraft.fromReport(
+      lineupReport(attending: 3, unanswered: 0),
+    );
+    final [ace, _, spare] = batting.pool;
+    batting.assignFieldPosition(LineupFieldPosition.pitcher, ace);
+    batting.assignBattingSlot(1, ace);
+    expect(batting.canBatAsDesignatedHitter, isTrue);
+    expect(batting.battingCandidates, contains(spare));
+    batting.assignBattingSlot(2, spare);
+    expect(batting.battingOrder[2], spare);
+    expect(
+        batting.fieldAssignments[LineupFieldPosition.designatedHitter], spare);
+    expect(batting.battingOrder[1], isNull);
+    expect(batting.nonBattingPitcher, ace);
+    expect(batting.canBatAsDesignatedHitter, isFalse);
   });
 
   test('coarse fine and all resets have isolated Web parity boundaries', () {
@@ -780,7 +822,8 @@ void main() {
         .ensureVisible(find.byKey(const ValueKey('lineup-batting-select-1')));
     await tester.tap(find.byKey(const ValueKey('lineup-batting-select-1')));
     await tester.pumpAndSettle();
-    expect(find.text('目前沒有已安排守位且符合細排資格的球員。'), findsOneWidget);
+    expect(find.text('還沒有守位的球員排進棒次後會成為 DH，投手移出打序。'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'Quality 1（排為 DH）'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('lineup-batting-clear-1')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(
@@ -991,7 +1034,7 @@ void main() {
     expect(transport.calls, [
       (
         'GET',
-        '/games/game_44/attendance-report?history_limit=12&minimum_response_rate=60'
+        '/games/game_44/attendance-report?history_limit=12&minimum_response_rate=0'
       )
     ]);
     expect(report.attending.single.displayName, '已出席');
@@ -1630,10 +1673,10 @@ void main() {
     await controller.loadSingleGame('fictional-game', online: true);
     await tester.pump();
     expect(find.text('已回覆'), findsOneWidget);
-    expect(find.text('追蹤待回覆'), findsOneWidget);
-    expect(find.text('本場未回覆 1 人・符合篩選 1 人'), findsOneWidget);
+    expect(find.text('待追蹤'), findsWidgets);
+    expect(find.text('本場待追蹤 1 人・符合篩選 1 人'), findsOneWidget);
     expect(find.text('88%'), findsOneWidget);
-    expect(find.text('觀察近 8 / 12 場・最低回覆率 60%'), findsOneWidget);
+    expect(find.text('觀察近 8 / 12 場・至少回覆 1 場'), findsOneWidget);
     expect(find.textContaining('更新時間：'), findsOneWidget);
     expect(find.byKey(const ValueKey('debug-officer-report-projection')),
         findsNothing);

@@ -606,7 +606,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('report-apply-filters')));
     await tester.pumpAndSettle();
     expect(find.text('目前沒有符合條件的待追蹤球員。'), findsOneWidget);
-    expect(find.text('本場未回覆 1 人・符合篩選 0 人'), findsOneWidget);
+    expect(find.text('本場待追蹤 1 人・符合篩選 0 人'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('report-rate-filter')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('至少回覆 1 場').last);
@@ -617,7 +617,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('report-apply-filters')));
     await tester.pumpAndSettle();
-    expect(find.text('觀察前 5 場・最低回覆率 0%'), findsOneWidget);
+    expect(find.text('觀察前 5 場・至少回覆 1 場'), findsOneWidget);
     await tester.tap(find.text('鄭宇翔'));
     await tester.pumpAndSettle();
     expect(find.text('參賽回覆概況'), findsOneWidget);
@@ -658,7 +658,7 @@ void main() {
             .tap(find.byKey(const ValueKey('game-officer-jump-tracking')));
         await tester.pumpAndSettle();
         expect(find.text('虛構校友隊 vs 範例友隊'), findsOneWidget);
-        expect(find.text('追蹤待回覆').hitTestable(), findsWidgets);
+        expect(find.text('待追蹤').hitTestable(), findsWidgets);
         expect(probe.reportReads, 1);
         final fine = find.byKey(const ValueKey('game-officer-fine'));
         await tester.ensureVisible(fine);
@@ -779,12 +779,18 @@ void main() {
 
     expect(find.byKey(const ValueKey('attendance-insights')), findsOneWidget);
     expect(find.text('晚到😅 · 1 人'), findsOneWidget);
-    expect(find.text('本場未回覆 1 人・符合篩選 1 人'), findsOneWidget);
+    expect(find.text('本場待追蹤 1 人・符合篩選 1 人'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('lineup-lab-entry')));
     await tester.pumpAndSettle();
     expect(find.text('本次規劃草稿・關閉後不保留，不會正式提交或分享。'), findsOneWidget);
     expect(find.byKey(const ValueKey('lineup-warning')), findsOneWidget);
-    expect(find.text('先發 0/9・缺 9 人・候補／未安排 1 人・尚未回覆 1 人'), findsOneWidget);
+    expect(
+        tester
+            .widget<Semantics>(
+                find.byKey(const ValueKey('lineup-decision-counts')))
+            .properties
+            .label,
+        '先發 0/9・缺 9 人・候補／未安排 1 人・尚未回覆 1 人');
     await tester.tap(find.text('細排'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('lineup-empty-slot-9')), findsOneWidget);
@@ -809,7 +815,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('lineup-warning')), findsOneWidget);
-    expect(find.text('先發 0/9・缺 9 人・候補／未安排 11 人・尚未回覆 0 人'), findsOneWidget);
+    expect(
+        tester
+            .widget<Semantics>(
+                find.byKey(const ValueKey('lineup-decision-counts')))
+            .properties
+            .label,
+        '先發 0/9・缺 9 人・候補／未安排 11 人・尚未回覆 0 人');
     await tester.tap(find.text('細排'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('候補／未安排 11'));
