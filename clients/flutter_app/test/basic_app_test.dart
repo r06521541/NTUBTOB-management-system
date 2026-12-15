@@ -1800,8 +1800,9 @@ void main() {
       expect(find.text('通知廣播'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('management-report-entry')));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(AppBar, '出席報表'), findsOneWidget);
-      expect(find.text('選擇賽事，查看回覆與試排守位'), findsOneWidget);
+      expect(find.byType(AttendanceOverviewPage), findsOneWidget);
+      expect(
+          find.byKey(const ValueKey('attendance-overview-g')), findsOneWidget);
       expect(find.text('送出回覆'), findsNothing);
     },
   );
