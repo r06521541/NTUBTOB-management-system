@@ -197,6 +197,7 @@ jobs:
       - name: Verify Phase C review artifacts
         run: |
           python -m tools.portal_data_phase_c_migration verify
+          python -m tools.portal_data_head_migration verify
           python -m tools.portal_data_phase_c_evidence verify
           python -m tools.portal_data_phase_c_readiness verify
 
