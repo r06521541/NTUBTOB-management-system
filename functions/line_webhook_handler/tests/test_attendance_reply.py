@@ -195,6 +195,8 @@ class AttendanceReplyTest(unittest.TestCase):
             start_datetime=datetime.now(timezone.utc) + timedelta(hours=hours_from_now),
             cancellation_time=datetime.now(timezone.utc) if cancelled else None,
             generate_verbal_summary_for_team=lambda: "Fictional game",
+            home_team="臺大",
+            away_team="Example Opponent",
         )
 
     def run_reply(self, query="id=23&reply=1", **user_values):
@@ -205,10 +207,13 @@ class AttendanceReplyTest(unittest.TestCase):
             member=types.SimpleNamespace(name="Demo Member"),
         )
         user.__dict__.update(user_values)
-        with self.app.test_request_context(), patch.object(
-            self.webhook.requests.sessions.Session,
-            "request",
-            side_effect=AssertionError("attendance reply must not use HTTP"),
+        with (
+            self.app.test_request_context(),
+            patch.object(
+                self.webhook.requests.sessions.Session,
+                "request",
+                side_effect=AssertionError("attendance reply must not use HTTP"),
+            ),
         ):
             g.user = user
             g.user_id = "fake-line-subject"
@@ -278,6 +283,9 @@ class AttendanceReplyTest(unittest.TestCase):
 
         FakeAttendanceReply.add.assert_called_once()
         self.webhook.notify_management_message.assert_called_once()
+        message = self.webhook.notify_management_message.call_args.args[0]
+        self.assertTrue(message.startswith("【臨時改回覆】"), message)
+        self.assertTrue(message.endswith(" vs Example Opponent"), message)
 
     def test_first_reply_keeps_existing_hint(self):
         FakeAttendanceReply.search_by_member_id.return_value = []
@@ -312,7 +320,7 @@ class AttendanceReplyTest(unittest.TestCase):
         self.assertIn("Fictional game", messages[0])
 
     def test_phase_c_changed_urgent_reply_uses_shared_notification(self):
-        self.webhook.Game.search_by_id.return_value = self.make_game(hours_from_now=6)
+        self.webhook.Game.search_by_id.return_value = self.make_game(hours_from_now=1)
         person = types.SimpleNamespace(
             id=44, preferred_name=lambda: "Fake Guest Formal"
         )
@@ -329,8 +337,12 @@ class AttendanceReplyTest(unittest.TestCase):
             messages = self.run_reply()
 
         self.assertIn("Fictional game", messages[0])
+        game = self.webhook.Game.search_by_id.return_value
         self.webhook.notify_management_message.assert_called_once_with(
-            "緊急！Fake Guest Formal臨時回覆Fictional game這場：\nattending"
+            "【臨時改回覆】Fake Guest Formal改成「attending」："
+            + attendance_reply_service.officer_game_label(
+                game.start_datetime, "臺大", "Example Opponent"
+            )
         )
 
     def test_phase_c_unchanged_reply_does_not_notify(self):
@@ -358,7 +370,7 @@ class AttendanceReplyTest(unittest.TestCase):
         self.webhook.notify_management_message.assert_not_called()
 
     def test_phase_c_notification_failure_keeps_saved_reply_acknowledgement(self):
-        self.webhook.Game.search_by_id.return_value = self.make_game(hours_from_now=6)
+        self.webhook.Game.search_by_id.return_value = self.make_game(hours_from_now=1)
         person = types.SimpleNamespace(
             id=44, preferred_name=lambda: "Fake Guest Formal"
         )
@@ -390,15 +402,17 @@ class AttendanceReplyTest(unittest.TestCase):
         runtime = sys.modules["shared_module.portal_data.runtime"]
 
         for phase_c in ("false", "true"):
-            with self.subTest(
-                phase_c=phase_c
-            ), self.app.test_request_context(), patch.dict(
-                os.environ,
-                {
-                    "PORTAL_DATA_PHASE_C_ENABLED": phase_c,
-                    "PORTAL_DATA_ROLLOUT_FREEZE_ENABLED": "true",
-                },
-                clear=False,
+            with (
+                self.subTest(phase_c=phase_c),
+                self.app.test_request_context(),
+                patch.dict(
+                    os.environ,
+                    {
+                        "PORTAL_DATA_PHASE_C_ENABLED": phase_c,
+                        "PORTAL_DATA_ROLLOUT_FREEZE_ENABLED": "true",
+                    },
+                    clear=False,
+                ),
             ):
                 g.messages_to_reply = []
                 self.webhook.handle_event_default(event)
@@ -422,10 +436,13 @@ class AttendanceReplyTest(unittest.TestCase):
     def test_freeze_does_not_block_read_only_attendance_query(self):
         event = self.webhook.PostbackEvent()
         event.postback = types.SimpleNamespace(data="query-attendance-of-game?id=23")
-        with self.app.test_request_context(), patch.dict(
-            os.environ,
-            {"PORTAL_DATA_ROLLOUT_FREEZE_ENABLED": "true"},
-            clear=False,
+        with (
+            self.app.test_request_context(),
+            patch.dict(
+                os.environ,
+                {"PORTAL_DATA_ROLLOUT_FREEZE_ENABLED": "true"},
+                clear=False,
+            ),
         ):
             g.messages_to_reply = []
             self.webhook.handle_postback(event)

@@ -4370,7 +4370,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
 
     def test_game_reply_requires_csrf_and_uses_phase_c_repository(self):
         game = self.portal_game()
-        game.start_datetime = datetime.now(timezone.utc) + timedelta(hours=6)
+        game.start_datetime = datetime.now(timezone.utc) + timedelta(hours=1)
         self.game_model.search_by_id.return_value = game
         repository = MagicMock()
         self.login()
@@ -4393,12 +4393,15 @@ class MemberMatchingRouteTest(unittest.TestCase):
         self.assertEqual(saved.headers["Location"], "/games/23")
         repository.reply_to_game.assert_called_once_with(70, 23, 1)
         self.notifier.notify_management_message.assert_called_once_with(
-            f"緊急！Demo Member臨時回覆{game.generate_short_summary_for_team()}這場：\n會出席"
+            "【臨時改回覆】Demo Member改成「會出席」："
+            + self.app_module.officer_game_label(
+                game.start_datetime, game.home_team, game.away_team
+            )
         )
 
     def test_linked_game_reply_validates_event_scope_and_returns_with_prg(self):
         game = self.portal_game()
-        game.start_datetime = datetime.now(timezone.utc) + timedelta(hours=6)
+        game.start_datetime = datetime.now(timezone.utc) + timedelta(hours=1)
         self.game_model.search_by_id.return_value = game
         repository = MagicMock()
         repository.scoped_event.return_value = self._event_fixture()
@@ -4427,7 +4430,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
 
     def test_unchanged_game_reply_does_not_notify(self):
         game = self.portal_game()
-        game.start_datetime = datetime.now(timezone.utc) + timedelta(hours=6)
+        game.start_datetime = datetime.now(timezone.utc) + timedelta(hours=1)
         self.game_model.search_by_id.return_value = game
         repository = MagicMock()
         repository.reply_to_game.return_value = False
@@ -4450,7 +4453,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
 
     def test_notification_failure_does_not_turn_saved_reply_into_failure(self):
         game = self.portal_game()
-        game.start_datetime = datetime.now(timezone.utc) + timedelta(hours=6)
+        game.start_datetime = datetime.now(timezone.utc) + timedelta(hours=1)
         self.game_model.search_by_id.return_value = game
         repository = MagicMock()
         repository.reply_to_game.return_value = True
@@ -4582,6 +4585,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
                 member_id=member_id,
                 access_level=access_level,
                 status=status,
+                preferred_name=lambda: "Demo Officer",
             ),
             identity=SimpleNamespace(id=71),
         )
@@ -4838,6 +4842,162 @@ class MemberMatchingRouteTest(unittest.TestCase):
         self.assertEqual(bad_scope.status_code, 400)
         self.assertEqual(cancelled.status_code, 409)
         repository.reply_to_game.assert_not_called()
+
+    def post_game_cancellation(self, path, data, access="officer"):
+        repository = MagicMock()
+        repository.resolve_line_principal.return_value = self.command_principal(access)
+        with self.client.session_transaction() as current_session:
+            current_session.update(person_id=70, auth_identity_id=71)
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "PORTAL_DATA_PHASE_C_ENABLED": "true",
+                    "WEB_PORTAL_ADMIN_MEMBER_IDS": "",
+                },
+            ),
+            patch.object(
+                self.app_module, "phase_c_repository", return_value=repository
+            ),
+        ):
+            return self.client.post(path, data=data)
+
+    def test_officer_can_manually_cancel_and_restore_a_future_game(self):
+        token = self.get_csrf_token()
+        game = self.command_game()
+        game.cancellation_announcement_time = None
+        self.game_model.search_games.return_value = [game]
+
+        cancelled = self.post_game_cancellation(
+            "/manage/games/23/cancel", {"csrf_token": token, "confirm": "cancel"}
+        )
+        self.assertEqual(cancelled.status_code, 302)
+        self.assertTrue(cancelled.headers["Location"].endswith("/manage/games/23"))
+        self.game_model.update_cancellation_time.assert_called_once()
+        self.assertEqual(self.game_model.update_cancellation_time.call_args.args[0], 23)
+        message = self.notifier.notify_management_message.call_args.args[0]
+        self.assertTrue(message.startswith("【比賽取消】Demo Officer取消了 "), message)
+        self.assertTrue(message.endswith("，已發過邀請的話會自動通知隊員。"), message)
+        self.assertNotIn("person 70", message)
+
+        game.cancellation_time = datetime.now(timezone.utc)
+        game.cancellation_announcement_time = datetime.now(timezone.utc)
+        restored = self.post_game_cancellation(
+            "/manage/games/23/restore", {"csrf_token": token, "confirm": "restore"}
+        )
+        self.assertEqual(restored.status_code, 302)
+        self.assertEqual(
+            [call.args for call in self.game_model.update_time_field.call_args_list],
+            [
+                (23, None, "cancellation_time"),
+                (23, None, "cancellation_announcement_time"),
+            ],
+        )
+        message = self.notifier.notify_management_message.call_args.args[0]
+        self.assertTrue(message.startswith("【比賽恢復】Demo Officer恢復了 "), message)
+        self.assertTrue(
+            message.endswith("。隊員已收到取消通知，請另外告知比賽照常進行。"), message
+        )
+
+    def test_manual_game_cancellation_fails_closed(self):
+        token = self.get_csrf_token()
+        future = self.command_game()
+        future.cancellation_announcement_time = None
+        cancelled = self.command_game(cancelled=True)
+        cancelled.cancellation_announcement_time = None
+        past = self.command_game()
+        past.start_datetime = datetime.now(timezone.utc) - timedelta(hours=1)
+        cases = (
+            (
+                "bad csrf",
+                [future],
+                "cancel",
+                {"csrf_token": "x", "confirm": "cancel"},
+                "officer",
+                400,
+            ),
+            ("no confirm", [future], "cancel", {"csrf_token": token}, "officer", 400),
+            (
+                "basic member",
+                [future],
+                "cancel",
+                {"csrf_token": token, "confirm": "cancel"},
+                "basic",
+                403,
+            ),
+            (
+                "missing",
+                [],
+                "cancel",
+                {"csrf_token": token, "confirm": "cancel"},
+                "officer",
+                404,
+            ),
+            (
+                "already cancelled",
+                [cancelled],
+                "cancel",
+                {"csrf_token": token, "confirm": "cancel"},
+                "officer",
+                409,
+            ),
+            (
+                "started",
+                [past],
+                "cancel",
+                {"csrf_token": token, "confirm": "cancel"},
+                "officer",
+                409,
+            ),
+            (
+                "restore active",
+                [future],
+                "restore",
+                {"csrf_token": token, "confirm": "restore"},
+                "officer",
+                409,
+            ),
+        )
+        for label, games, action, data, access, expected in cases:
+            with self.subTest(label):
+                self.game_model.search_games.return_value = games
+                response = self.post_game_cancellation(
+                    f"/manage/games/23/{action}", data, access
+                )
+                self.assertEqual(response.status_code, expected)
+        self.game_model.update_cancellation_time.assert_not_called()
+        self.game_model.update_time_field.assert_not_called()
+        self.notifier.notify_management_message.assert_not_called()
+
+    def test_game_detail_offers_cancel_or_restore_only_for_future_games(self):
+        repository = MagicMock()
+        repository.resolve_line_principal.return_value = self.command_principal()
+        repository.attendance_summary.return_value = self.command_summary()
+        self.login()
+        with self.client.session_transaction() as current_session:
+            current_session.update(person_id=70, auth_identity_id=71)
+        future = self.command_game()
+        cancelled = self.command_game(cancelled=True)
+        past = self.command_game()
+        past.start_datetime = datetime.now(timezone.utc) - timedelta(hours=1)
+        pages = {}
+        with (
+            patch.dict(os.environ, {"PORTAL_DATA_PHASE_C_ENABLED": "true"}),
+            patch.object(
+                self.app_module, "phase_c_repository", return_value=repository
+            ),
+        ):
+            for label, game in (
+                ("future", future),
+                ("cancelled", cancelled),
+                ("past", past),
+            ):
+                self.game_model.search_games.return_value = [game]
+                pages[label] = self.client.get("/manage/games/23").data.decode()
+        self.assertIn("/manage/games/23/cancel", pages["future"])
+        self.assertIn('name="csrf_token"', pages["future"])
+        self.assertIn("/manage/games/23/restore", pages["cancelled"])
+        self.assertNotIn("data-game-cancellation", pages["past"])
 
     def test_local_preview_game_routes_match_roles_and_keep_posts_blocked(self):
         repository = MagicMock()

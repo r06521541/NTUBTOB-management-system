@@ -31,6 +31,8 @@ from shared_module.attendance_reply import (
     AttendanceReplyCommand,
     AttendanceReplyNotification,
     AttendanceReplyService,
+    officer_game_label,
+    urgent_reply_window_start,
 )
 from shared_module.message_templates.general_message import reply_text_mapping
 from shared_module.message_templates.linebot_game_message import (
@@ -78,7 +80,10 @@ def handle_event(body: str, signature: str):
     try:
         handler.handle(body, signature)
     except ApiException as e:
-        notify_alarm_log(f"Exception: {e.status_code} - {e.message}")
+        notify_alarm_log(
+            "【系統警示】LINE webhook 處理失敗：這次的事件沒有處理到。\n"
+            f"status={e.status}, reason={e.reason}"
+        )
 
 
 @handler.default()
@@ -207,7 +212,10 @@ def handle_unfollow(event: UnfollowEvent):
             )
             return
         except Exception as e:
-            notify_alarm_log(f"Exception when handling unfollow event: {e}\n")
+            notify_alarm_log(
+                "【系統警示】好友離開事件處理失敗：幹部可能沒收到好友離開通知。\n"
+                f"{type(e).__name__}"
+            )
 
 
 def handle_sticker_message(event: MessageEvent):
@@ -310,7 +318,9 @@ def handle_postback_reply_game_attendance(query: str):
                     reply=reply,
                     game_start=game.start_datetime,
                     notification=AttendanceReplyNotification(
-                        game_summary=game_verbal_summary,
+                        game_summary=officer_game_label(
+                            game.start_datetime, game.home_team, game.away_team
+                        ),
                         person_name=principal.person.preferred_name(),
                         reply_label=reply_text_mapping[reply],
                     ),
@@ -385,15 +395,16 @@ def handle_postback_reply_game_attendance(query: str):
                 game_verbal_summary=game_verbal_summary, reply=reply_text_mapping[reply]
             )
         )
-        if datetime.now(timezone.utc) > game.start_datetime - timedelta(
-            0, 0, 0, 0, 0, 12
-        ):
+        now = datetime.now(timezone.utc)
+        if urgent_reply_window_start(game.start_datetime) <= now < game.start_datetime:
             notify_management_message(
-                message_templates_management.member_rush_reply_attendance.format(
-                    game_short_summary=game_verbal_summary,
-                    member=get_user_name(g.user),
-                    reply=reply_text_mapping[reply],
-                )
+                AttendanceReplyNotification(
+                    game_summary=officer_game_label(
+                        game.start_datetime, game.home_team, game.away_team
+                    ),
+                    person_name=get_user_name(g.user),
+                    reply_label=reply_text_mapping[reply],
+                ).management_message()
             )
     else:
         add_text_message_to_reply(
