@@ -73,7 +73,7 @@ Owner 確認日：2026-08-18
 ### 已確認（Owner：2026-08-18）
 
 - Flutter 使用獨立、版本化的 JSON API，例如 `/api/v1/...`，不依賴 HTML route。
-- LINE webhook、Web Portal、Flutter 應共用 server-owned attendance reply application service；client 不複製「開打前 12 小時」判定或 Discord 行為。
+- LINE webhook、Web Portal、Flutter 應共用 server-owned attendance reply application service；client 不複製「比賽日前一天 21:00 之後」判定或 Discord 行為。
 - 出席可隨時回覆與修改；已改變才產生後端副作用，未改變不得重複通知。
 - API 必須表達 `changed=true／false`、認證／授權失敗、retry、idempotency 與通知失敗語意。
 
@@ -95,7 +95,7 @@ Owner 確認日：2026-08-18
 - 推播結果分為 `accepted`、`delivered`、`read`、`failed`；同一 Person 的有效裝置全部發送，任一裝置送達／讀取即計入 Person 層級。
 - 會員通知保留最近 90 天；Officer／Admin 稽核紀錄永久保留；badge 只計算未讀且仍有效的通知。
 - 通知中心支援篩選、分頁、全部標示已讀、deep link；Admin 最多同時置頂三則，Officer 不可置頂。
-- 出席回覆距開打少於 12 小時的既有 Discord 緊急通知由後端 application service 統一處理，Flutter 不直接呼叫 Discord。
+- 出席回覆在比賽日前一天 21:00（台灣時間）之後的既有 Discord 緊急通知由後端 application service 統一處理，Flutter 不直接呼叫 Discord。
 
 ### 延後／未決
 

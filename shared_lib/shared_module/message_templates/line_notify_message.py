@@ -1,31 +1,22 @@
 from datetime import datetime, timedelta
 
 from ..models.games import Game
-from .general_message import (
-    offseason_game_sign
-)
+from .general_message import offseason_game_sign
 
 
 def generate_no_game_message() -> str:
-    message = "一週一度的通知又來囉！不過近一個月尚未有聯盟賽呢～\n"
-    message = message + "\n請密切注意幹部的通知，或上官網確認詳細資訊！\n"
-    message = message + "\n期待下一場比賽！\U0001F4AA"
-    return message
+    return (
+        "本週賽程來囉📅 最近一個月沒有聯盟賽，大家好好休息！"
+        "有臨時比賽幹部會再通知喔。"
+    )
 
 
 def generate_error_message() -> str:
-    message = "一週一度的通知又來囉！\n"
-    message = (
-        message + "不過可能由於聯盟官網改版，或爬蟲機器人異常，撈不到應有的比賽訊息\n"
-    )
-    message = message + "請密切注意幹部的通知，或上官網確認詳細資訊\n"
-    message = message + "希望管理員能夠盡快修復！\n"
-    message = message + "\n期待下一場比賽！\U0001F4AA"
-    return message
+    return "本週賽程暫時讀不到，請先以幹部通知或聯盟官網為準，我們正在處理喔！"
 
 
 def generate_schedule_message_for_team(games: list[Game]) -> str:
-    message = "一週一度的通知又來囉！\n"
+    message = "本週賽程來囉📅\n"
 
     this_week_games, this_month_games = Game.get_games_in_this_week_and_month(games)
 
@@ -54,5 +45,3 @@ def generate_schedule_message_for_team(games: list[Game]) -> str:
         message = message + f"\n{offseason_game_sign} 黃球為季後賽\n"
     message = message + "\n期待你到場助陣！\U0001F4AA"
     return message
-
-

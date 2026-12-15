@@ -153,7 +153,7 @@ def _path_scope(path: str) -> Optional[str]:
         return "game_broadcast"
     if lower.startswith("apps/notify_cronjob_service/"):
         return "notify_cron"
-    if lower.startswith("functions/update_game_schedule/"):
+    if lower.startswith(("functions/update_game_schedule/", "functions/game_crawl/")):
         return "update_schedule"
     if lower.startswith("functions/line_webhook_handler/"):
         return "line_webhook"
