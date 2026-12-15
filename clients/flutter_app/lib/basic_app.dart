@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kDebugMode;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kDebugMode, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
@@ -13,6 +14,7 @@ import 'anonymous_crash.dart';
 import 'integration.dart';
 import 'membership_admin.dart';
 import 'identity_link.dart';
+import 'line_welcome.dart';
 import 'local_preferences.dart';
 import 'notification_center.dart';
 import 'pending_review.dart';
@@ -316,6 +318,7 @@ class BasicBootstrapApp extends StatefulWidget {
     this.pushMessaging,
     this.pushPermissionProbe,
     this.httpClient,
+    @visibleForTesting this.lineLogin,
   });
   final AppConfig config;
   final bool diagnosticEnabled;
@@ -328,6 +331,8 @@ class BasicBootstrapApp extends StatefulWidget {
   final PushPermissionProbe? pushPermissionProbe;
   // The root owns and closes even an injected client; never reuse it elsewhere.
   final http.Client? httpClient;
+  // Tests replace the native LINE SDK; production always uses it.
+  final LineLoginPort? lineLogin;
   @override
   State<BasicBootstrapApp> createState() => _BasicBootstrapAppState();
 }
@@ -369,6 +374,8 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
   AnonymousCrashQueue? _crashQueue;
   PushPermissionStatus? _pushPermission;
   bool _pushPromptShown = false;
+  // The push prompt waits while the one-time LINE tour is about to show.
+  bool _lineWelcomePending = false;
   final _permissionReporter = PushPermissionReporter(
     platform: nativePlatformName(defaultTargetPlatform) ?? '',
   );
@@ -402,7 +409,12 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
       await _preferences?.enablePush();
       unawaited(push.sync());
     }
-    if (!prompt || _pushPromptShown || !status.needsAttention) return;
+    if (!prompt ||
+        _pushPromptShown ||
+        _lineWelcomePending ||
+        !status.needsAttention) {
+      return;
+    }
     final overlayContext = _navigatorKey.currentState?.overlay?.context;
     if (overlayContext == null || !overlayContext.mounted) return;
     _pushPromptShown = true;
@@ -499,7 +511,8 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
           await basicApi.clearPendingProfileIntents();
         },
       );
-      final line = NativeLineLogin(widget.config.lineChannelId!);
+      final line =
+          widget.lineLogin ?? NativeLineLogin(widget.config.lineChannelId!);
       final google = NativeGoogleLogin(
         nativePlatformName(defaultTargetPlatform) ?? '',
         widget.config.googleClientId!,
@@ -589,8 +602,26 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
     final login = _login!;
     await login.login(platform);
     if (login.state == LoginState.authenticated) {
-      await _loadBasic();
+      // A LINE login that goes straight in belongs to a teammate the team
+      // already knew from LINE: show the moving-over tour once per device.
+      final preferences = _preferences;
+      _lineWelcomePending =
+          preferences != null && !await preferences.lineWelcomeSeen();
+      final loaded = await _loadBasic();
+      if (_lineWelcomePending) await _showLineWelcome(loaded);
     }
+  }
+
+  Future<void> _showLineWelcome(bool loaded) async {
+    final navigator = _navigatorKey.currentState;
+    if (!loaded || !mounted || navigator == null) {
+      _lineWelcomePending = false;
+      return;
+    }
+    await showLineWelcome(navigator);
+    await _preferences?.markLineWelcomeSeen();
+    _lineWelcomePending = false;
+    if (mounted) await _refreshPushPermission(prompt: true);
   }
 
   Future<void> _signInGoogle() async {

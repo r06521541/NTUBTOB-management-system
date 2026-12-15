@@ -34,6 +34,12 @@ class LocalPreferences {
       await store.read('${_prefix}onboarding') == 'complete';
   Future<void> completeOnboarding() =>
       store.write('${_prefix}onboarding', 'complete');
+
+  /// The one-time "moving over from LINE" tour on this device.
+  Future<bool> lineWelcomeSeen() async =>
+      await store.read('${_prefix}line_welcome') == 'seen';
+  Future<void> markLineWelcomeSeen() =>
+      store.write('${_prefix}line_welcome', 'seen');
   Future<bool> pushEnabled() async =>
       await store.read('${_prefix}push') == 'enabled';
   Future<void> enablePush() => store.write('${_prefix}push', 'enabled');
@@ -217,28 +223,23 @@ class _LocalPreferencesPageState extends State<LocalPreferencesPage> {
   }
 }
 
+typedef OnboardingStep = ({IconData? icon, String title, String body});
+
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({
     super.key,
     required this.onComplete,
     this.supportAction = const SupportAppInfoAction(),
+    this.steps = firstLaunchSteps,
   });
   final Widget supportAction;
   final Future<void> Function() onComplete;
-  @override
-  State<OnboardingPage> createState() => _OnboardingPageState();
-}
 
-class _OnboardingPageState extends State<OnboardingPage> {
-  final _controller = PageController();
-  int _page = 0;
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  /// Pages shown in order; the first page shows the team logo when its icon
+  /// is null.
+  final List<OnboardingStep> steps;
 
-  static const _pages = [
+  static const List<OnboardingStep> firstLaunchSteps = [
     (
       icon: null,
       title: '歡迎使用隊務系統',
@@ -261,12 +262,24 @@ class _OnboardingPageState extends State<OnboardingPage> {
       body: '沒有網路時也能看上次的資料，畫面會標示可能不是最新。',
     ),
   ];
+  @override
+  State<OnboardingPage> createState() => _OnboardingPageState();
+}
+
+class _OnboardingPageState extends State<OnboardingPage> {
+  final _controller = PageController();
+  int _page = 0;
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.appTokens;
     final textTheme = Theme.of(context).textTheme;
-    final last = _page == _pages.length - 1;
+    final last = _page == widget.steps.length - 1;
     return Scaffold(
       backgroundColor: appBrandNavy,
       appBar: AppBar(
@@ -290,7 +303,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
               controller: _controller,
               onPageChanged: (value) => setState(() => _page = value),
               children: [
-                for (final page in _pages)
+                for (final page in widget.steps)
                   SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(32, 24, 32, 24),
                     child: Column(children: [
@@ -327,7 +340,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
             child: Row(children: [
-              for (var index = 0; index < _pages.length; index++)
+              for (var index = 0; index < widget.steps.length; index++)
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
                   margin: const EdgeInsets.only(right: 6),

@@ -23,6 +23,10 @@
 
 規劃文件不自動授權 schema、migration、部署或正式環境操作。落地範圍必須另寫入當前 `TASK-xxx.md`。
 
+## 使用說明
+
+- `user-guide/LINE_TO_APP.md`：從 LINE 搬到 App 的老隊友導覽主文件（LINE 公告與 App 內導覽依此改寫）；使用流程變更時要回顧。
+
 ## 營運與部署
 
 - `operations/DEPLOYMENT_RUNBOOK.md`：production 部署批准閘門、停止條件與 rollback 原則。
