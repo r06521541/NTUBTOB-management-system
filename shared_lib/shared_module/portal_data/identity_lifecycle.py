@@ -2581,7 +2581,7 @@ class IdentityLifecycleRepository:
         game_id: int,
         at: datetime | None = None,
         history_limit: int = 12,
-        minimum_rate: int = 60,
+        minimum_rate: int = 0,
     ) -> dict | None:
         """Return attending and historically responsive unanswered players."""
         if history_limit not in {5, 8, 12, 20}:

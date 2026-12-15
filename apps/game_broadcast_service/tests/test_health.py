@@ -6,7 +6,6 @@ from datetime import timezone
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
-
 SERVICE_DIR = Path(__file__).resolve().parents[1]
 
 
@@ -63,12 +62,8 @@ def load_isolated_service_app():
         ),
         "shared_module": module("shared_module"),
         "shared_module.models": module("shared_module.models"),
-        "shared_module.models.games": module(
-            "shared_module.models.games", Game=game
-        ),
-        "shared_module.message_templates": module(
-            "shared_module.message_templates"
-        ),
+        "shared_module.models.games": module("shared_module.models.games", Game=game),
+        "shared_module.message_templates": module("shared_module.message_templates"),
         "shared_module.message_templates.linebot_game_message": module(
             "shared_module.message_templates.linebot_game_message",
             produce_invitation_messages_by_games=fail("invitation template"),
@@ -171,6 +166,7 @@ class HealthRouteTests(unittest.TestCase):
             "/invitation-announcement/trigger",
             "/cancellation-announcement/trigger",
             "/game-reminder/trigger",
+            "/rain-advisory/trigger",
         ):
             self.assertEqual(methods_by_path[path], {"POST", "OPTIONS"})
         self.assertEqual(self.app.test_client().post("/healthz").status_code, 405)
