@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from shared_lib.shared_module.attendance_reply import (
+    TAIPEI,
     AttendanceReplyCommand,
     AttendanceReplyNotification,
     AttendanceReplyService,
@@ -14,7 +15,8 @@ from shared_lib.shared_module.attendance_reply import (
 
 class AttendanceReplyServiceTest(unittest.TestCase):
     def setUp(self):
-        self.now = datetime(2026, 8, 18, 12, tzinfo=timezone.utc)
+        # 21:30 Taipei on 8/18.
+        self.now = datetime(2026, 8, 18, 13, 30, tzinfo=timezone.utc)
         self.repository = SimpleNamespace(reply_to_game=Mock(return_value=True))
         self.notifier = Mock()
         self.logger = Mock(spec=logging.Logger)
@@ -25,12 +27,12 @@ class AttendanceReplyServiceTest(unittest.TestCase):
             logger=self.logger,
         )
 
-    def command(self, *, starts_in=timedelta(hours=6), reply=1):
+    def command(self, *, starts_in=timedelta(hours=6), reply=1, game_start=None):
         return AttendanceReplyCommand(
             person_id=44,
             game_id=23,
             reply=reply,
-            game_start=self.now + starts_in,
+            game_start=game_start or self.now + starts_in,
             notification=AttendanceReplyNotification(
                 game_summary="Fictional game",
                 person_name="Fake Player",
@@ -64,30 +66,51 @@ class AttendanceReplyServiceTest(unittest.TestCase):
         self.assertEqual(result.notification_status, NotificationStatus.NOT_REQUIRED)
         self.notifier.assert_not_called()
 
-    def test_reply_more_than_twelve_hours_before_game_does_not_notify(self):
-        result = self.service.reply(self.command(starts_in=timedelta(hours=13)))
+    def taipei(self, month, day, hour, minute=0, microsecond=0):
+        return datetime(2026, month, day, hour, minute, 0, microsecond, tzinfo=TAIPEI)
 
-        self.assertTrue(result.changed)
-        self.assertFalse(result.urgent)
-        self.assertEqual(result.notification_status, NotificationStatus.NOT_REQUIRED)
-        self.notifier.assert_not_called()
+    def test_reply_before_previous_evening_cutoff_does_not_notify(self):
+        self.now = self.taipei(8, 18, 20, 59, 999999)
 
-    def test_reply_exactly_twelve_hours_before_game_does_not_notify(self):
-        result = self.service.reply(self.command(starts_in=timedelta(hours=12)))
-
-        self.assertTrue(result.changed)
-        self.assertFalse(result.urgent)
-        self.assertEqual(result.notification_status, NotificationStatus.NOT_REQUIRED)
-        self.notifier.assert_not_called()
-
-    def test_reply_just_inside_twelve_hours_notifies(self):
         result = self.service.reply(
-            self.command(starts_in=timedelta(hours=12) - timedelta(microseconds=1))
+            self.command(game_start=self.taipei(8, 19, 19)),
+        )
+
+        self.assertTrue(result.changed)
+        self.assertFalse(result.urgent)
+        self.assertEqual(result.notification_status, NotificationStatus.NOT_REQUIRED)
+        self.notifier.assert_not_called()
+
+    def test_reply_at_previous_day_21_taipei_notifies(self):
+        self.now = self.taipei(8, 18, 21)
+
+        result = self.service.reply(
+            self.command(game_start=self.taipei(8, 19, 19)),
         )
 
         self.assertTrue(result.urgent)
         self.assertEqual(result.notification_status, NotificationStatus.SUCCEEDED)
         self.notifier.assert_called_once()
+
+    def test_cutoff_uses_the_games_taipei_calendar_day(self):
+        # A 00:30 game on 8/19 has its cutoff at 21:00 on 8/18, so a reply
+        # four hours earlier (20:30 on 8/18) is not urgent yet.
+        self.now = self.taipei(8, 18, 20, 30)
+
+        result = self.service.reply(
+            self.command(game_start=self.taipei(8, 19, 0, 30)),
+        )
+
+        self.assertFalse(result.urgent)
+        self.notifier.assert_not_called()
+
+    def test_reply_after_game_start_does_not_notify(self):
+        game_start = self.taipei(8, 18, 21, 15)
+
+        result = self.service.reply(self.command(game_start=game_start))
+
+        self.assertFalse(result.urgent)
+        self.notifier.assert_not_called()
 
     def test_notification_failure_is_a_safe_result_after_persistence(self):
         self.notifier.side_effect = RuntimeError("fake secret-bearing SDK detail")
@@ -172,7 +195,20 @@ class AttendanceReplyServiceTest(unittest.TestCase):
 
         self.assertEqual(
             notification.management_message(),
-            "緊急！Fake Player臨時回覆Fictional game這場：\nattending",
+            "【臨時改回覆】Fake Player改成「attending」：Fictional game",
+        )
+
+    def test_officer_game_label_names_the_opponent_in_taipei_time(self):
+        from shared_module.attendance_reply import officer_game_label
+
+        start = datetime(2026, 12, 25, 3, tzinfo=timezone.utc)
+        self.assertEqual(
+            officer_game_label(start, "臺大", "Example Opponent"),
+            "12/25（五）11:00 vs Example Opponent",
+        )
+        self.assertEqual(
+            officer_game_label(start, "Example Host", "台大"),
+            "12/25（五）11:00 vs Example Host",
         )
 
     def test_game_already_started_at_notification_time_does_not_notify(self):

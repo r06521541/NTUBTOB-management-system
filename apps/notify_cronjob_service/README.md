@@ -31,3 +31,21 @@ classification `rollout_freeze` before database, analyzer, clock, LINE or Discor
 work. This successful no-op avoids Scheduler retry storms during a separately
 approved transition. `GET /healthz` and the non-attendance future-game route keep
 their existing contracts. The freeze is not authorization to invoke either route.
+
+## Attendance nudges (App)
+
+`POST /run-attendance-nudges` writes App notifications; nothing is sent to LINE.
+Meant for a daily Cloud Scheduler job in the evening (not created yet; creating
+it needs Owner approval).
+
+- Players with no reply get one reminder per invited game, from three days
+  before the game.
+- Officers and admins get an alert five, three and one day before a game when fewer
+  players than `ATTENDANCE_ALERT_MIN_PLAYERS` (default 10) replied that they
+  can come.
+
+Each notification is stored once (see
+`shared_module.portal_data.system_notifications`), so retries are safe. Push
+is delivered by the mobile push drain job; without it the notifications only
+appear in the App inbox. The route honours the rollout freeze like the
+attendance count.

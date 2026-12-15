@@ -1,12 +1,18 @@
 # 專案狀態
 
-更新：2026-12-12。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
+更新：2026-12-14。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
 [`archive/`](archive/)。外部狀態是最近一次紀錄，不是即時盤點，動手前要重新唯讀確認。
 
 ## 正式環境（最近紀錄）
 
 - Web Portal `web-portal-00054-rtp` 100%（image commit `0d6efac`）；identity maintenance 開啟。
-- LINE webhook `line-webhook-handler-00013-yab`（公開、驗 signature）；notify cron `notify-cronjob-service-00017-qms`（private）。
+- 2026-12-14 部署 main `2da5fb0`（賽程同步、新爬蟲與定稿文字）：
+  - `update-game-schedule-00029-dow`（加掛 `CHANNEL_ACCESS_TOKEN`）、`game-crawl-00012-lej`（讀聯盟 JSON）；
+  - `notify-cronjob-service-00018-xwk`、`game-broadcast-service-00035-vc9`（private）；
+  - `line-webhook-handler-00014-zas`（公開、驗 signature）。
+  - 回復版本依序為 `00028-bij`、`00011-qar`、`00017-qms`、`00034-6rf`、`00013-yab`。
+- Phase C（`PORTAL_DATA_PHASE_C_ENABLED`）在 Web Portal、notify cron、LINE webhook 都是開啟；三者必須一致。
+- Scheduler `BroadcastGameCancellation` 改為每天 16:30（含週六）。
 - 正式 DB 在 Alembic revision `0009_event_management_writes`。管理權仍由 `WEB_PORTAL_ADMIN_MEMBER_IDS` allowlist 決定。
 - 197 位 Member／Person、56 組已配對 LINE 身分（Phase C 時的資料）。
 
@@ -29,6 +35,12 @@
 - 帳號刪除（DEC-116）：App 內申請、Portal「帳號刪除申請」頁由管理員執行、App 告知 30 天內完成。
 - Apple 首次登入與 Portal 人工核可（DEC-112），預設關閉。
 - Event 通知與 guest-player 生命週期、持久管理員權限（尚未 cutover）。
+- Web Portal 比賽頁的「手動取消／恢復比賽」（未來場次、幹部限定），不需 migration；只寫既有的
+  `cancellation_time`，取消者記在 Discord 管理訊息。
+- App 自動通知：notify cron `POST /run-attendance-nudges`（開賽前 3 天內提醒未回覆者、前 5、3、1 天能到少於
+  10 人時各警示幹部一次）、game broadcast `POST /rain-advisory/trigger`（比賽日早上降雨機率 ≥50% 發 App＋LINE）。
+  程式已隨 2026-12-14 部署上線、文字已定稿，但尚未建 Scheduler：寫入 App 通知需要 `0011` 的欄位，正式 DB 在
+  `0009` 時會失敗（雨天提醒連 LINE 也不會發）。
 
 ## App
 
@@ -48,5 +60,24 @@
    正式隱私政策、保存期限與商店隱私問卷尚未決定。
 3. 推播上線：正式 DB 套用 `0014`、建立 token 金鑰 Secret、drain job 與 Scheduler、正式 Firebase／APNs，
    各自需要 Owner 核准；Officer 發布 → 預覽 → 確認這段只能在正式環境首次驗收。
-4. 持久管理員權限 cutover、Event 功能上線，依需要另排。
-5. iOS 上傳前改用 Xcode 27（Apple 2027-04 起要求）。
+4. 正式 DB 套用 `0011` 之後，為未回覆提醒（20:00）與雨天提醒（07:00）各建一個 Scheduler（Owner 核准）。
+5. 持久管理員權限 cutover、Event 功能上線，依需要另排。
+6. iOS 上傳前改用 Xcode 27（Apple 2027-04 起要求）。
+7. 比賽來源欄位與手動新增比賽（待做，需 migration，編號排在 App 推播權限回報的 `0015` 之後）：
+   - `games` 加上來源（聯盟／聯盟臨時賽／友誼賽等手動）、聯盟比賽 `id`、取消者與原因。聯盟資料有固定 `id`，
+     有了這欄就能精確配對，同日規則只當 fallback。
+   - 同步不因官網沒有而取消手動比賽；只跳過手動取消的場次。
+   - 手動建立的「聯盟臨時賽」之後出現在官網時併入原紀錄（保留出席回覆、補上聯盟 `id`）：同一天同隊伍只有一個候選就併入，
+     時段不同視為改時間並發異動通知；同隊伍同一天有多個候選時依時間順序配對，數量不符就不自動處理、通知幹部。
+     友誼賽等非聯盟比賽永不自動併入。
+8. 帳號開通通知（E4，Owner 2026-12-13 核定；待 #306 那串合併後做，需 migration）：不經 LINE。
+   - 進入等待核可就請使用者允許通知，推播 token 存在新的小表，綁待核可的登入身分（不建 Person、不給工作階段，
+     只能收「帳號開通」這一則）。核可時寫入開通通知、由推播 drain 送出後刪除；不核可、封鎖或逾期也刪除。
+   - 不論是否允許通知，App 回到前景時自動檢查核可狀態，核可後直接進入，不必再登入一次。
+9. 刪除完成通知（E6）：申請刪除時說明「30 天內完成、完成後自動登出」，並要求填 email，完成後寄信、寄出即刪。
+   待 Owner 選寄信服務（Gmail API 或 SendGrid 等，需新 Secret）；需 migration 與隱私說明更新。
+10. 暫停出席通知（Owner 2026-12-14 核定；待 #306 那串合併後做，需 migration）：給出國、長期不能打的人。
+   - 「待追蹤」＝近 12 場（已邀請、未取消）有回過一次、這場還沒回覆的人；未回覆提醒、人數警示、出席報表共用。
+   - 幹部（人員頁）和本人（App 設定）都能開關；暫停的人不收未回覆提醒、不算待追蹤。
+   - 他最後一次回覆已不在近 12 場內時自動解除，之後回來回覆就恢復正常追蹤。
+   - App 出席報表的預設門檻目前仍是 60%，在那串的畫面裡一起改成 0%。

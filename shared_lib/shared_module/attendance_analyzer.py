@@ -33,6 +33,14 @@ def get_attendance_of_game(
     return _legacy_attendance(game_id)
 
 
+def get_unreplied_count(game_id: int) -> int | None:
+    """Active team players who have not replied, or None when unknown."""
+    if not is_phase_c_enabled():
+        return None
+    summary = get_identity_lifecycle_repository().attendance_summary(game_id)
+    return max(summary.team_player_total - summary.team_player_replied, 0)
+
+
 def _legacy_attendance(game_id: int) -> dict[int, list[object]]:
     from .models.game_attendance_replies import GameAttendanceReply
     from .models.members import Member
