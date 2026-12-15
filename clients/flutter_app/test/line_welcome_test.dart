@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -80,7 +81,22 @@ Future<void> _signInWithLine(WidgetTester tester, MemoryStore store) async {
   await tester.pumpAndSettle();
 }
 
+Finder _screenshot(String asset) => find.byWidgetPredicate((widget) =>
+    widget is Image &&
+    widget.image is AssetImage &&
+    (widget.image as AssetImage).assetName == asset);
+
 void main() {
+  test('every tour screenshot is bundled and described', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    for (final step in lineWelcomeSteps.skip(1)) {
+      expect(step.image, isNotNull, reason: step.title);
+      expect(step.imageLabel, isNotEmpty, reason: step.title);
+      final bytes = await rootBundle.load(step.image!);
+      expect(bytes.lengthInBytes, greaterThan(0), reason: step.image);
+    }
+  });
+
   testWidgets('a direct LINE sign-in shows the moving-over tour once',
       (tester) async {
     final store = await _store();
@@ -91,6 +107,8 @@ void main() {
     for (var page = 1; page < lineWelcomeSteps.length; page++) {
       await tester.tap(find.byKey(const ValueKey('next-onboarding')));
       await tester.pumpAndSettle();
+      // Each how-to page shows where the thing is with a demo screenshot.
+      expect(_screenshot(lineWelcomeSteps[page].image!), findsOneWidget);
     }
     expect(find.text('找不到東西？'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('complete-onboarding')));

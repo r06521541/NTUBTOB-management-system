@@ -223,7 +223,15 @@ class _LocalPreferencesPageState extends State<LocalPreferencesPage> {
   }
 }
 
-typedef OnboardingStep = ({IconData? icon, String title, String body});
+/// One tour page. [image] is an optional asset screenshot shown instead of the
+/// icon; [imageLabel] describes it for screen readers.
+typedef OnboardingStep = ({
+  IconData? icon,
+  String title,
+  String body,
+  String? image,
+  String? imageLabel,
+});
 
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({
@@ -244,22 +252,30 @@ class OnboardingPage extends StatefulWidget {
       icon: null,
       title: '歡迎使用隊務系統',
       body: '用同一個入口掌握賽事、回覆與隊務通知。',
+      image: null,
+      imageLabel: null,
     ),
     (
       icon: Icons.sports_baseball_outlined,
       title: '賽事與回覆',
       body: '看賽程與活動，一鍵回覆能不能出席。',
+      image: null,
+      imageLabel: null,
     ),
     (
       icon: Icons.notifications_active_outlined,
       title: '開啟通知，不漏接',
       body: '賽程異動、幹部提醒回覆、活動邀請都會推播到手機。'
           '登入後會詢問一次；之後也能從首頁上方開啟。',
+      image: null,
+      imageLabel: null,
     ),
     (
       icon: Icons.cloud_off_outlined,
       title: '離線也能看',
       body: '沒有網路時也能看上次的資料，畫面會標示可能不是最新。',
+      image: null,
+      imageLabel: null,
     ),
   ];
   @override
@@ -308,7 +324,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     padding: const EdgeInsets.fromLTRB(32, 24, 32, 24),
                     child: Column(children: [
                       const SizedBox(height: 24),
-                      if (page.icon == null)
+                      if (page.image case final image?)
+                        _OnboardingScreenshot(
+                            asset: image, label: page.imageLabel ?? page.title)
+                      else if (page.icon == null)
                         const AppTeamLogo(size: 176)
                       else
                         Container(
@@ -374,6 +393,29 @@ class _OnboardingPageState extends State<OnboardingPage> {
             ]),
           ),
         ]),
+      ),
+    );
+  }
+}
+
+class _OnboardingScreenshot extends StatelessWidget {
+  const _OnboardingScreenshot({required this.asset, required this.label});
+  final String asset;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final height =
+        (MediaQuery.sizeOf(context).height * 0.48).clamp(240.0, 440.0);
+    return Container(
+      constraints: BoxConstraints(maxHeight: height),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: appBrandGold, width: 2),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: Image.asset(asset, semanticLabel: label, fit: BoxFit.contain),
       ),
     );
   }
