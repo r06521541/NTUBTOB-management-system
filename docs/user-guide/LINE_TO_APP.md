@@ -34,12 +34,16 @@ LINE 公告、App 內導覽（`clients/flutter_app/lib/line_welcome.dart`）都�
 ### 示範畫面
 
 導覽第 2–5 頁各有一張示範截圖（`clients/flutter_app/assets/tour/`），用金框標出「在哪裡、長怎樣」，其餘部分調暗。
-截圖只能用虛構展示資料（`CLIENT_MODE=fake` 的 demo build），不能用真實隊員資料。畫面改版時要重截：
+為了讓老隊友看得懂，截圖用的是公開的真實隊名與賽程（Owner 同意：臺大 12/25 對輔大、真理的雙重賽、1/1 對東吳），
+隊員一律用「隊友」，不放真實隊員姓名或帳號。App 內建的展示資料仍維持虛構，寫實內容只在截圖時暫時替換、不 commit。
+畫面改版時要重截：
 
-1. 用 demo build 開模擬器（1080×2400），「展示設定」選「雙重賽待回覆」讓首頁有賽事；行事曆點有比賽的日期。
+1. 在本機暫時把 `production_demo.dart` 的雙重賽賽事、通知文字與展示時鐘換成近期真實賽程，build demo（`CLIENT_MODE=fake`）
+   開模擬器（1080×2400）；模擬器時區是 UTC，賽事時間直接填當地時間；通知的 `visible_until` 要是建立時間加 90 天。
+   「展示設定」選「雙重賽待回覆」，行事曆點有比賽的日期。
 2. 分別截首頁、行事曆、通知、我的四個分頁。
 3. 從展示橫幅下方裁到分頁列底部（y 362–2340），把要看的區塊與對應分頁加金框、其餘調暗，縮成 480 px 寬的 PNG。
-4. 覆蓋 `home.png`、`calendar.png`、`notifications.png`、`support.png`，並確認 `line_welcome.dart` 的 `imageLabel` 說明仍符合畫面。
+4. 覆蓋 `home.png`、`calendar.png`、`notifications.png`、`support.png`，確認 `line_welcome.dart` 的 `imageLabel` 說明仍符合畫面，再把 `production_demo.dart` 還原。
 
 ## LINE 公告範本
 
