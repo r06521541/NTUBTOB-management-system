@@ -11,6 +11,7 @@ import 'game_day_tools.dart';
 import 'account_deletion.dart';
 import 'anonymous_crash.dart';
 import 'integration.dart';
+import 'membership_admin.dart';
 import 'identity_link.dart';
 import 'local_preferences.dart';
 import 'notification_center.dart';
@@ -1021,6 +1022,8 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
                         onLogout: _logout,
                         pushPermission: _pushPermission,
                         onEnablePush: _push == null ? null : _enablePush,
+                        membershipAdmin:
+                            SessionMembershipAdminClient(_api!.session),
                       ),
                     ),
                   )
@@ -1477,6 +1480,7 @@ class BasicGamesView extends StatefulWidget {
     this.onEnablePush,
     this.pushPermissionClient,
     this.recipientDirectory,
+    this.membershipAdmin,
   });
   final BasicApi api;
   final Person person;
@@ -1500,6 +1504,9 @@ class BasicGamesView extends StatefulWidget {
   final Future<void> Function()? onEnablePush;
   final PushPermissionOverviewClient? pushPermissionClient;
   final NotificationRecipientDirectory? recipientDirectory;
+
+  /// Administrator membership tools; asked once, when 我的 is first opened.
+  final MembershipAdminClient? membershipAdmin;
 
   /// Test injection can disable the diagnostic, but cannot enable it in a
   /// release build because rendering is always additionally gated by
@@ -1545,7 +1552,23 @@ class _BasicGamesViewState extends State<BasicGamesView> {
   late final _memberActionKey = GlobalKey<_MemberActionHomeState>();
   _HomeTab _selectedTab = _HomeTab.home;
 
+  bool _isAdmin = false;
+  bool _adminChecked = false;
+
+  Future<void> _checkAdmin() async {
+    final client = widget.membershipAdmin;
+    if (_adminChecked || client == null || !widget.online) return;
+    _adminChecked = true;
+    try {
+      final admin = await client.isAdmin();
+      if (mounted && admin) setState(() => _isAdmin = true);
+    } catch (_) {
+      // Not knowing is the same as not being an administrator.
+    }
+  }
+
   void _selectTab(_HomeTab tab) {
+    if (tab == _HomeTab.account) _checkAdmin();
     final firstVisit = !_visitedTabs.contains(tab);
     setState(() {
       _selectedTab = tab;
@@ -1740,6 +1763,19 @@ class _BasicGamesViewState extends State<BasicGamesView> {
         lastSyncedAt: widget.lastSyncedAt,
         online: widget.online,
       ),
+      if (_isAdmin && widget.membershipAdmin != null)
+        _AccountMenuGroup(label: '管理', children: [
+          _AccountMenuTile(
+            key: const ValueKey('membership-admin-entry'),
+            icon: Icons.manage_accounts_outlined,
+            title: '成員資格管理',
+            subtitle: '人員資格、客座球員、待審核申請',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) =>
+                  MembershipAdminPage(client: widget.membershipAdmin!),
+            )),
+          ),
+        ]),
       if (preferenceTiles.isNotEmpty)
         _AccountMenuGroup(label: '偏好與帳號', children: preferenceTiles),
       _AccountMenuGroup(label: '說明與資料', children: [

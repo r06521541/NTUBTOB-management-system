@@ -682,6 +682,7 @@ class IdentityLifecycleRepository:
                         "status": qualification.status,
                         "valid_from": qualification.valid_from,
                         "valid_until": qualification.valid_until,
+                        "version": qualification.version,
                     }
                 )
             identity_rows = session.execute(

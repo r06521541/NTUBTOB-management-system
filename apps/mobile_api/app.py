@@ -39,6 +39,7 @@ class Dependencies:
     apple_lifecycle_ready: Callable[[], bool] | None = None
     apple_notifications: object | None = None
     account_deletion: AccountDeletionService | None = None
+    membership: object | None = None
 
 
 def create_app(dependencies: Dependencies) -> Flask:
@@ -632,6 +633,69 @@ def create_app(dependencies: Dependencies) -> Flask:
     @app.get("/api/v1/officer/notification-recipients")
     def notification_recipients():
         return jsonify(dependencies.publishing.recipient_directory(authenticate()))
+
+    def membership():
+        if dependencies.membership is None:
+            raise MobileApiError("membership management is unavailable")
+        return dependencies.membership
+
+    @app.get("/api/v1/admin/access")
+    def admin_access():
+        principal = authenticate()
+        if dependencies.membership is None:
+            return jsonify({"admin": False})
+        return jsonify(dependencies.membership.access(principal))
+
+    @app.get("/api/v1/admin/membership")
+    def admin_membership():
+        return jsonify(membership().directory(authenticate()))
+
+    @app.post("/api/v1/admin/people/<person_key>/qualifications")
+    def admin_change_qualification(person_key):
+        body = json_body(
+            {
+                "action",
+                "qualification",
+                "reason",
+                "request_id",
+                "valid_from",
+                "valid_until",
+            }
+        )
+        return jsonify(
+            membership().change_qualification(authenticate(), person_key, body)
+        )
+
+    @app.post("/api/v1/admin/people/<person_key>/guest")
+    def admin_change_guest(person_key):
+        body = json_body(
+            {
+                "action",
+                "expected_version",
+                "reason",
+                "request_id",
+                "valid_from",
+                "valid_until",
+            }
+        )
+        return jsonify(membership().change_guest(authenticate(), person_key, body))
+
+    @app.post("/api/v1/admin/identities/<identity_key>/approval")
+    def admin_approve_identity(identity_key):
+        body = json_body(
+            {
+                "kind",
+                "member_id",
+                "display_name",
+                "formal_name",
+                "qualifications",
+                "reason",
+                "request_id",
+            }
+        )
+        return jsonify(
+            membership().approve_identity(authenticate(), identity_key, body)
+        )
 
     @app.get("/api/v1/officer/push-permissions")
     def push_permission_overview():

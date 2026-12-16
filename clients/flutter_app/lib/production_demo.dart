@@ -9,6 +9,7 @@ import 'account_deletion.dart';
 import 'basic_app.dart';
 import 'foundation.dart';
 import 'integration.dart';
+import 'membership_admin.dart';
 import 'local_preferences.dart';
 import 'officer_prereview.dart';
 import 'notification_center.dart';
@@ -86,6 +87,7 @@ class ProductionDemoShell extends StatefulWidget {
 }
 
 class _ProductionDemoShellState extends State<ProductionDemoShell> {
+  final _membership = _DemoMembershipState();
   bool _controlsExpanded = false;
   static final _lastSyncedAt = DateTime.utc(2026, 10, 27, 0, 30);
   static final _games = <Game>[
@@ -495,6 +497,8 @@ class _ProductionDemoShellState extends State<ProductionDemoShell> {
                     onEnablePush: () => _enableDemoPush(context),
                     pushPermissionClient: const _DemoPushPermissionClient(),
                     recipientDirectory: const _DemoRecipientDirectory(),
+                    membershipAdmin: _DemoMembershipAdmin(
+                        _membership, person.accessLevel != AccessLevel.basic),
                     onRefresh: () async => true,
                     deletionClient: _deletionClient(person),
                   ),
@@ -601,6 +605,185 @@ class _RejectingProductionDemoTransport implements ApiTransport {
 }
 
 /// Publishes nothing: previews one fictional recipient and confirms locally.
+/// Fictional membership data shared across demo rebuilds so changes stick.
+class _DemoMembershipState {
+  final people = <MembershipPerson>[
+    const MembershipPerson(
+      personId: 'person_9101',
+      name: '謝明哲',
+      displayName: '明哲',
+      status: 'active',
+      accessLevel: 'officer',
+      member: true,
+      qualifications: [
+        MembershipQualification(qualification: 'team_player', state: 'active'),
+      ],
+    ),
+    const MembershipPerson(
+      personId: 'person_9102',
+      name: '劉品安',
+      displayName: '品安',
+      status: 'active',
+      accessLevel: 'basic',
+      member: true,
+      qualifications: [
+        MembershipQualification(qualification: 'team_player', state: 'active'),
+        MembershipQualification(qualification: 'staff', state: 'active'),
+      ],
+    ),
+    MembershipPerson(
+      personId: 'person_9201',
+      name: '林客座',
+      displayName: '阿林',
+      status: 'active',
+      accessLevel: 'basic',
+      member: false,
+      qualifications: [
+        MembershipQualification(
+          qualification: 'guest_player',
+          state: 'active',
+          validFrom: DateTime.utc(2026, 8, 31, 16),
+          validUntil: DateTime.utc(2027, 2, 28, 16),
+          version: 1,
+        ),
+      ],
+    ),
+    const MembershipPerson(
+      personId: 'person_9202',
+      name: '陳朋友',
+      displayName: '小陳',
+      status: 'active',
+      accessLevel: 'basic',
+      member: false,
+      qualifications: [],
+    ),
+    const MembershipPerson(
+      personId: 'person_9103',
+      name: '王示範',
+      displayName: '示範',
+      status: 'inactive',
+      accessLevel: 'basic',
+      member: true,
+      qualifications: [
+        MembershipQualification(qualification: 'team_player', state: 'revoked'),
+      ],
+    ),
+  ];
+  final pending = <PendingIdentity>[
+    const PendingIdentity(
+        identityId: 'identity_9301',
+        provider: 'line',
+        nickname: '虛構新申請者',
+        stale: false),
+  ];
+}
+
+class _DemoMembershipAdmin implements MembershipAdminClient {
+  const _DemoMembershipAdmin(this.state, this.admin);
+  final _DemoMembershipState state;
+  final bool admin;
+
+  @override
+  Future<bool> isAdmin() async => admin;
+
+  @override
+  Future<MembershipDirectory> load() async => MembershipDirectory(
+        people: List.of(state.people),
+        pendingIdentities: List.of(state.pending),
+        memberTargets: const [
+          MemberTarget(9101, '謝明哲'),
+          MemberTarget(9102, '劉品安'),
+          MemberTarget(9103, '王示範'),
+        ],
+        identityWritesEnabled: true,
+      );
+
+  void _replace(
+      String personId,
+      List<MembershipQualification> Function(List<MembershipQualification>)
+          change) {
+    final index =
+        state.people.indexWhere((person) => person.personId == personId);
+    final person = state.people[index];
+    state.people[index] = MembershipPerson(
+      personId: person.personId,
+      name: person.name,
+      displayName: person.displayName,
+      status: person.status,
+      accessLevel: person.accessLevel,
+      member: person.member,
+      qualifications: change(List.of(person.qualifications)),
+    );
+  }
+
+  static DateTime _taipeiMidnight(DateTime day) =>
+      DateTime.utc(day.year, day.month, day.day).subtract(
+        const Duration(hours: 8),
+      );
+
+  @override
+  Future<void> changeQualification(String personId,
+      {required String action,
+      required String qualification,
+      required String reason,
+      DateTime? validFrom,
+      DateTime? validUntil}) async {
+    _replace(personId, (items) {
+      items.removeWhere((item) => item.qualification == qualification);
+      return [
+        ...items,
+        MembershipQualification(
+            qualification: qualification,
+            state: action == 'grant' ? 'active' : 'revoked'),
+      ];
+    });
+  }
+
+  @override
+  Future<void> changeGuest(String personId,
+      {required String action,
+      required int expectedVersion,
+      required String reason,
+      DateTime? validFrom,
+      DateTime? validUntil}) async {
+    _replace(personId, (items) {
+      final old = items
+          .where((item) => item.qualification == 'guest_player')
+          .firstOrNull;
+      items.removeWhere((item) => item.qualification == 'guest_player');
+      final from =
+          validFrom == null ? old?.validFrom : _taipeiMidnight(validFrom);
+      final until = validUntil == null
+          ? old?.validUntil
+          : _taipeiMidnight(validUntil).add(const Duration(days: 1));
+      return [
+        ...items,
+        MembershipQualification(
+          qualification: 'guest_player',
+          state: action == 'revoke'
+              ? 'revoked'
+              : (from != null && from.isAfter(DateTime.now().toUtc())
+                  ? 'scheduled'
+                  : 'active'),
+          validFrom: from,
+          validUntil: until,
+          version: expectedVersion + 1,
+        ),
+      ];
+    });
+  }
+
+  @override
+  Future<void> approveIdentity(String identityId,
+      {required String kind,
+      required String reason,
+      int? memberId,
+      String? displayName,
+      List<String> qualifications = const []}) async {
+    state.pending.removeWhere((item) => item.identityId == identityId);
+  }
+}
+
 class _DemoRecipientDirectory implements NotificationRecipientDirectory {
   const _DemoRecipientDirectory();
 
