@@ -42,31 +42,33 @@
             </div>
         </form>
         {% if include_weather %}
-            {% if weather %}{% include '_dashboard_weather.html' %}{% elif weather_pending %}<section class="portal-game-weather portal-weather-loading" data-dashboard-weather-url="{{ url_for('dashboard_weather', game_id=game.id) }}" role="status"><strong>天氣載入中…</strong><span>賽事資訊可以先使用</span></section>{% endif %}
+            {% if weather %}{% include '_dashboard_weather.html' %}{% elif weather_pending %}<section class="portal-game-weather portal-weather-loading" data-dashboard-weather-url="{{ url_for('dashboard_weather', game_id=game.id) }}" role="status"><strong>天氣載入中…</strong><span>可以先回覆出席。</span></section>{% endif %}
         {% endif %}
     </article>
 {% endmacro %}
 {% block content %}
     <section class="portal-hero">
         <div>
-            <p class="portal-eyebrow">TEAM PORTAL</p>
-            <h1>下一場準備好了嗎？</h1>
-            <p>重要的賽程與活動資訊，都整理在這裡。</p>
+            <h1>嗨{% if member and member.name %}，{{ member.name }}{% endif %}</h1>
+            <p role="status">
+                {% if unanswered_count %}
+                    還有出席回覆等你確認，先從下一場開始。
+                {% elif next_game %}
+                    近期賽事都已回覆，謝謝你！
+                {% else %}
+                    目前沒有近期賽事，有新賽程時再來看看。
+                {% endif %}
+            </p>
         </div>
-        <div class="portal-stat" aria-label="待回覆賽事數量">
-            <strong>{{ unanswered_count }}場</strong><span>待回覆</span>
+        <div class="portal-stat{% if not unanswered_count %} portal-stat-complete{% endif %}"
+             aria-label="待回覆賽事數量">
+            <strong>{{ unanswered_count }}</strong><span>場待回覆</span>
         </div>
     </section>
-    {% if unanswered_count %}
-        <aside class="portal-notice" role="status">
-            <strong>你有尚未回覆的賽事</strong><span>及早回覆，讓球隊更容易安排陣容。</span>
-        </aside>
-    {% endif %}
     <section data-dashboard-group="next-game-day">
         <div class="portal-section-heading">
             <div>
-                <p class="portal-eyebrow">NEXT GAME DAY</p>
-                <h2>下一個比賽日</h2>
+                <h2>{{ '下一個比賽日' if same_day_games else '下一場賽事' }}</h2>
             </div>
         </div>
         {% if next_game %}
@@ -80,16 +82,15 @@
         {% endif %}
         {% else %}
             <section class="portal-card portal-empty">
-                <h2>目前沒有已開放的未來賽事</h2>
-                <p>有新的賽程後，會顯示在這裡。</p>
+                <h2>目前沒有賽事</h2>
+                <p>有新賽事時會顯示在這裡。</p>
             </section>
         {% endif %}
     </section>
     <section data-dashboard-group="upcoming">
         <div class="portal-section-heading">
             <div>
-                <p class="portal-eyebrow">UPCOMING</p>
-                <h2>近期賽程</h2>
+                <h2>接下來的賽事</h2>
             </div>
         </div>
         {% if games %}
@@ -133,8 +134,8 @@
         </div>
         {% else %}
         <section class="portal-card portal-empty">
-            <h2>沒有其他近期賽程</h2>
-            <p>前往完整賽程查看所有已開放比賽吧！</p>
+            <h2>目前沒有其他賽事</h2>
+            <p>有新賽事時會顯示在這裡。</p>
         </section>
         {% endif %}
     </section>
@@ -145,11 +146,10 @@
             aria-labelledby="dashboard-reply-dialog-title"
             aria-describedby="dashboard-reply-dialog-description">
         <div class="portal-reply-confirmation-card">
-            <p class="portal-eyebrow">ATTENDANCE REPLY</p>
             <h2 id="dashboard-reply-dialog-title">確認出席回覆</h2>
             <p id="dashboard-reply-dialog-description">
                 <strong data-dashboard-reply-game></strong>
-                將更新為「<strong data-dashboard-reply-status></strong>」。
+                這次選擇：<strong data-dashboard-reply-status></strong>
             </p>
             <div class="portal-reply-confirmation-actions">
                 <button class="portal-button portal-button-secondary"

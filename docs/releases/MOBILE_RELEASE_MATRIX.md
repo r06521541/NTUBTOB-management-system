@@ -3,6 +3,9 @@
 狀態日期：2026-09-16
 範圍：去識別化 repository contract；已完成外部證據只引用TASK-198，不由本矩陣授權新操作。
 
+> DEC-117（2026-12-16）起，iOS TestFlight 與 Android Closed Testing 改接正式後端給隊友使用；下表中「不得使用production／只連 staging」
+> 的敘述以 DEC-117 為準，repository 的 release contract 與 validator 需另行更新後才可打包正式 candidate。
+
 ## 使用方式與證據語意
 
 本矩陣區分四個 release channel，避免把 Android Closed Testing 的較小產品範圍推論成公開版 readiness，或把

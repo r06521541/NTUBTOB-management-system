@@ -1,26 +1,24 @@
 {% extends '_portal_base.html' %} {% block title %}人員管理｜臺大棒球校友隊{%
     endblock %} {% block content %}
     <section class="portal-title">
-        <p class="portal-eyebrow">PEOPLE</p>
         <h1>人員管理</h1>
-        <p>查看人員、校友會成員連結與目前狀態。</p>
+        <p>查看隊員資料、校友會成員和目前狀態。</p>
     </section>
     <nav class="portal-filter-row" aria-label="Person 管理導覽">
-        <a href="{{ url_for('admin_people') }}" aria-current="page">People</a><a href="{{ url_for('admin_pending_identities') }}">待配對／待核可身分</a>
+        <a href="{{ url_for('admin_people') }}" aria-current="page">所有人員</a><a href="{{ url_for('admin_pending_identities') }}">待配對／待核可身分</a>
     </nav>
     <p><a class="portal-button portal-button-primary" href="{{ url_for('admin_create_member') }}">新增校友會成員</a></p>
     <section class="portal-card portal-roster-card">
-        <h2>搜尋人員</h2>
+        <h2>搜尋</h2>
         <form class="portal-form" method="get">
             <label>
-                人員、會員或暱稱<input name="q" value="{{ query }}" maxlength="120" /></label><label><input type="checkbox" name="show_inactive" value="1"{% if show_inactive %} checked{% endif %} /> 顯示非 active 人員</label><button class="portal-button portal-button-primary" type="submit">套用</button>
+                姓名或暱稱<input name="q" value="{{ query }}" maxlength="120" /></label><label><input type="checkbox" name="show_inactive" value="1"{% if show_inactive %} checked{% endif %} /> 也顯示停用的人</label><button class="portal-button portal-button-primary" type="submit">套用</button>
             </form>
-            <p class="portal-muted">{% if show_inactive %}目前同時顯示 active 與非 active 人員。{% else %}目前只顯示 active 人員。{% endif %}</p>
+            <p class="portal-muted">{% if show_inactive %}正在顯示所有人，包含停用的人。{% else %}只顯示啟用中的人。{% endif %}</p>
             <p class="portal-muted">第 {{ page }} / {{ total_pages }} 頁</p>
         </section>
         <section class="portal-section-heading">
             <div>
-                <p class="portal-eyebrow">DIRECTORY</p>
                 <h2>人員列表</h2>
             </div>
         </section>
@@ -38,7 +36,7 @@
                         {% endif %}
                         <p>
                             {% if person.member_id %}{{ portal_copy.member }} #{{ person.member_id
-                            }}{% else %}尚未連結 Member{% endif %}
+                            }}{% else %}還沒連結校友會成員{% endif %}
                         </p>
                     </a>
                             {% endfor %}
@@ -46,7 +44,7 @@
         {% else %}
             <section class="portal-card portal-empty">
                 <h2>找不到符合條件的 {{ portal_copy.person }}</h2>
-                <p>請調整搜尋關鍵字。</p>
+                <p>換個關鍵字試試看。</p>
             </section>
         {% endif %}
         <nav class="portal-filter-row" aria-label="Person 分頁">

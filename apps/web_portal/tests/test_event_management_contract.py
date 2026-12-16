@@ -35,7 +35,7 @@ class EventManagementWebContractTests(unittest.TestCase):
         self.assertIn("發布時固定邀請名單", edit)
         self.assertIn("不會發送通知", edit)
         self.assertIn("邀請名單已固定", edit)
-        self.assertIn("資格池預覽", edit)
+        self.assertIn("邀請名單預覽", edit)
         self.assertIn("candidate.display_name", edit)
         self.assertIn("candidate.person_id", edit)
         self.assertNotIn("provider_subject", edit)

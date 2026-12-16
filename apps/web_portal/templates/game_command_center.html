@@ -1,24 +1,24 @@
 {% extends '_portal_base.html' %} {% block title %}比賽管理｜臺大棒球校友隊{% endblock
     %} {% block content %}
 <section class="portal-title">
-    <p class="portal-eyebrow">GAME COMMAND CENTER</p>
-    <h1>比賽事項總覽</h1>
+    <h1>賽務管理</h1>
+    <p>看各場回覆、追蹤未回覆、排先發。</p>
 </section>
 <nav class="portal-command-nav" aria-label="比賽管理導覽">
-    <a aria-current="page" href="{{ url_for('game_command_center') }}">比賽總覽</a><a href="{{ url_for('game_insights') }}">出席洞察</a>
+    <a aria-current="page" href="{{ url_for('game_command_center') }}">賽事</a><a href="{{ url_for('game_insights') }}">出席趨勢</a>
 </nav>
 <nav class="portal-filter-row" aria-label="比賽範圍">
     {% for value,label in [('future','未來'),('recent','近 30
-        天'),('past','較早比賽'),('cancelled','已取消')] %}<a href="{{ url_for('game_command_center', scope=value, name_style=name_style) }}"
+        天'),('past','更早'),('cancelled','已取消')] %}<a href="{{ url_for('game_command_center', scope=value, name_style=name_style) }}"
    {% if scope == value %} aria-current="page" {% endif %}>{{ label }}</a>{% endfor %}
 </nav>
 <p class="portal-muted">
-    更新時間：{{ data_time.strftime("%Y-%m-%d %H:%M") }}
+    更新於 {{ data_time.strftime("%Y-%m-%d %H:%M") }}
 </p>
 {% if load_error %}
     <section class="portal-card portal-empty" role="alert">
-        <h2>目前無法讀取比賽資料</h2>
-        <p>請稍後重新整理。</p>
+        <h2>賽事暫時無法載入</h2>
+        <p>請稍後重新整理再試一次。</p>
     </section>
 {% elif rows %}
     <div class="portal-command-grid">
@@ -32,27 +32,27 @@
         <p>{{ game.location }}</p>
         {% if row.attendance %}
             <div class="portal-mini-metrics">
-                <span>已記錄回覆
-                    <strong>{{ row.attendance.counts.values() |sum }}</strong></span><span>目前可試排
-                        <strong>{{ row.attendance.candidates|length }}</strong></span><span>team／guest
+                <span>已回覆
+                    <strong>{{ row.attendance.counts.values() |sum }}</strong></span><span>可上場
+                        <strong>{{ row.attendance.candidates|length }}</strong></span><span>正式／客座
                             <strong>{{ row.attendance.qualifications.team_player }}/{{
                             row.attendance.qualifications.guest_player }}</strong></span>
                         </div>
         {% else %}
-            <p class="portal-notice">此場出席資料暫時無法讀取。</p>
+            <p class="portal-notice">這場的出席回覆暫時無法載入。</p>
         {% endif %}
         <div class="portal-actions">
             <a class="portal-button portal-button-primary"
-               href="{{ url_for('game_command_detail', game_id=game.id, name_style=name_style) }}">查看詳情</a>{% if not game.cancellation_time and row.attendance %}<a class="portal-button portal-button-secondary"
-   href="{{ url_for('lineup_lab', game_id=game.id, name_style=name_style) }}">試排守位</a>{% endif %}
+               href="{{ url_for('game_command_detail', game_id=game.id, name_style=name_style) }}">查看</a>{% if not game.cancellation_time and row.attendance %}<a class="portal-button portal-button-secondary"
+   href="{{ url_for('lineup_lab', game_id=game.id, name_style=name_style) }}">守位試排</a>{% endif %}
         </div>
         </article>
     {% endfor %}
             </div>
         {% else %}
             <section class="portal-card portal-empty">
-                <h2>這個範圍目前沒有比賽</h2>
-                <p>可以切換其他範圍看看。</p>
+                <h2>這個範圍沒有賽事</h2>
+                <p>換個範圍看看。</p>
             </section>
         {% endif %}
 {% endblock %}

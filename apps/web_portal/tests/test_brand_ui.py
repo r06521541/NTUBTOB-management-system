@@ -32,12 +32,12 @@ class BrandUiContractTest(unittest.TestCase):
     def test_shared_tokens_define_brand_and_semantic_color_roles(self):
         stylesheet = (STATIC_DIR / "brand.css").read_text(encoding="utf-8")
         expected_tokens = (
-            "--brand-primary: #29415d",
-            "--brand-primary-hover: #20344a",
-            "--brand-accent: #c39a55",
-            "--color-canvas: #f5f6f8",
-            "--color-text: #18212b",
-            "--color-danger: #a63d3d",
+            "--brand-primary: #14243b",
+            "--brand-primary-hover: #0c1729",
+            "--brand-accent: #e9c46a",
+            "--color-canvas: #f4f2ed",
+            "--color-text: #101828",
+            "--color-danger: #a32c21",
             "--color-line: #06c755",
         )
         for token in expected_tokens:

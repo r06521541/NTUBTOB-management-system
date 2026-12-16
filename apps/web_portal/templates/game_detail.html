@@ -1,6 +1,6 @@
 {% extends '_portal_base.html' %} {% block title %}賽事詳情｜臺大棒球校友隊{% endblock
     %} {% block content %}
-<a class="portal-back-link" href="{{ url_for('member_dashboard') }}">← 返回主頁</a>
+<a class="portal-back-link" href="{{ url_for('member_dashboard') }}">← 回首頁</a>
 <section class="portal-card portal-detail-hero">
     <div>
         <p class="portal-eyebrow">
@@ -8,20 +8,19 @@
                 game.get_is_home_team() else '客場' }}
         </p>
         <h1>{{ game.home_team }} <span>vs</span> {{ game.away_team }}</h1>
-        <p>{{ game.get_formatted_start_time_with_colon() }}–{{ game.get_formatted_end_time() }} · {{ game.location }}</p>
+        <p><span class="portal-detail-time">{{ game.get_formatted_start_time_with_colon() }}–{{ game.get_formatted_end_time() }}</span> · {{ game.location }}</p>
         {% if game.cancellation_time %}
             <p class="portal-badge portal-badge-declined">這場賽事已取消</p>
         {% endif %}
     </div>
-    <span class="portal-badge {{ 'portal-badge-declined' if game.cancellation_time else 'portal-badge-pending' }}">{{ '已取消' if game.cancellation_time else '已開放回覆' }}</span>
+    <span class="portal-badge {{ 'portal-badge-declined' if game.cancellation_time else 'portal-badge-pending' }}">{{ '已取消' if game.cancellation_time else '開放回覆中' }}</span>
 </section>
 {% if not game.cancellation_time %}
     <section class="portal-card portal-reply-card" aria-labelledby="reply-heading">
         <div>
-            <p class="portal-eyebrow">MY RESPONSE</p>
-            <h2 id="reply-heading">我的出席狀態</h2>
+            <h2 id="reply-heading">我的回覆</h2>
             <p class="portal-muted">
-                目前：{% if my_reply %}<strong>{{ reply_text_mapping[my_reply.reply] }}</strong>{% else %}尚未回覆{% endif %}
+                目前回覆：{% if my_reply %}<strong>{{ reply_text_mapping[my_reply.reply] }}</strong>{% else %}尚未回覆{% endif %}
             </p>
         </div>
         <form method="post"
@@ -41,17 +40,17 @@
 {% endif %}
 <section class="portal-roster-grid">
     <section class="portal-card portal-roster-card">
-        <div class="portal-card-top"><h2>目前出席狀況</h2>{% if can_manage_games %}<a class="portal-button portal-button-secondary" href="{{ url_for('game_attendance_report', game_id=game.id) }}">出席報告</a>{% endif %}</div>
+        <div class="portal-card-top"><h2>出席狀態</h2>{% if can_manage_games %}<a class="portal-button portal-button-secondary" href="{{ url_for('game_attendance_report', game_id=game.id) }}">出席報表</a>{% endif %}</div>
         {% for reply_type in [1, 3, 4, 2, 5] %}
             <h3>{{ reply_text_mapping[reply_type] }} · {{ attendance_mapping.get(reply_type, ()) |length }} 人</h3>
             <div class="portal-name-list">
-                {% for member in attendance_mapping.get(reply_type, ()) %}<span>{% if can_manage_games %}<a href="{{ url_for('admin_person_detail', person_id=member.person_id, tab='attendance') if can_manage_people else url_for('person_game_insight', person_id=member.person_id) }}">{{ member.name }}</a>{% else %}{{ member.name }}{% endif %}</span>{% else %}<span class="portal-muted">目前沒有回覆</span>{% endfor %}
+                {% for member in attendance_mapping.get(reply_type, ()) %}<span>{% if can_manage_games %}<a href="{{ url_for('admin_person_detail', person_id=member.person_id, tab='attendance') if can_manage_people else url_for('person_game_insight', person_id=member.person_id) }}">{{ member.name }}</a>{% else %}{{ member.name }}{% endif %}</span>{% else %}<span class="portal-muted">還沒有人</span>{% endfor %}
             </div>
         {% endfor %}
     </section>
     <section class="portal-card portal-roster-card">
-        <h2>下一步</h2>
-        <p class="portal-muted">需要查看暫存守位安排嗎？</p>
+        <h2>守位試排</h2>
+        <p class="portal-muted">用目前的出席名單排排看守位。</p>
         <a class="portal-button portal-button-secondary"
            href="{{ url_for('lineup_lab', game_id=game.id, name_style=name_style) }}">開啟守位試排</a>
     </section>

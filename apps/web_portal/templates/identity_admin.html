@@ -1,16 +1,15 @@
 {% extends '_portal_base.html' %} {% block title %}身分與資格管理｜臺大棒球校友隊{%
     endblock %} {% block content %}
     <section class="portal-title">
-        <p class="portal-eyebrow">IDENTITY ADMIN</p>
         <h1>{{ portal_copy.pending_identity }}</h1>
-        <p>管理 LINE／Apple 待審身分、人員連結與資格狀態。</p>
-        <p>原因與備註只填本次管理操作所需資訊；姓名請填專用欄位，避免在文字中重複加入電話、Email、證件資料或他人私事。</p>
+        <p>確認 LINE／Apple 登入的申請，並連結到對的隊員。</p>
+        <p>原因與備註只填本次管理操作所需資訊；姓名填在姓名欄，不要寫電話、Email、證件資料或別人的私事。</p>
     </section>
     {% if not pending_only|default(false) %}
-        <p><a href="{{ url_for('admin_people') }}">前往人員管理列表</a></p>
+        <p><a href="{{ url_for('admin_people') }}">到人員管理</a></p>
     {% endif %}
     {% if not identity_maintenance_enabled %}
-        <p role="status">目前為唯讀模式；所有變更按鈕均停用。</p>
+        <p role="status">目前只能查看，資料維護功能還沒開啟。</p>
     {% endif %}
     <div id="identity-admin-root">
     {% if fictional_demo_mode|default(false) %}
@@ -24,7 +23,7 @@
                 <h3>{{ item.nickname }}</h3>
                 <p>{{ 'Apple' if provider == 'apple' else 'LINE' }} 身分</p>
                 {% if provider == 'apple' and not item.person_id %}
-                    <p>請核對申請者身分後明確選擇配對目標；不依姓名或 email 自動配對。核可為非會員時只給一般權限，不會自動變成管理員或球員。</p>
+                    <p>請先確認申請者是誰，再自己選要連結的隊員；系統不會依姓名或 Email 自動配對。核可為非會員時只有一般權限，不會自動變成管理員或球員。</p>
                     <p>配對既有成員會沿用該成員的權限（可能包含管理權），並補上球員資格；之前被撤銷的資格不會恢復。</p>
                 {% endif %}
                 {% if item.fictional_sample|default(false) %}<span class="portal-badge portal-badge-tentative">FICTIONAL DEMO</span>{% endif %}
@@ -163,7 +162,7 @@
                     </fieldset>
                 </form>
             {% elif provider == 'line' and item.identity_id == current_identity_id %}
-                <p>目前登入使用的 LINE 身分不可重新配對。</p>
+                <p>你現在登入用的 LINE 不能重新配對。</p>
             {% endif %}
             {% if item.review_status == 'open' %}
                 <form method="post" action="{{ url_for('identity_admin_action') }}">
@@ -185,12 +184,12 @@
             {% endif %}
         </article>
 {% else %}
-    <p>目前沒有 LINE／Apple 身分。</p>
+    <p>目前沒有待確認的登入申請。</p>
 {% endfor %}
 </section>
 {% if not pending_only|default(false) %}
     <section aria-labelledby="people-heading">
-        <h2 id="people-heading">People</h2>
+        <h2 id="people-heading">所有人員</h2>
         {% for person in dashboard.people %}
             <article class="account-card">
                 <h3>{{ person.formal_name or person.display_name }}</h3>
@@ -296,12 +295,12 @@
                 </section>
 {% endif %}
 <section aria-labelledby="audit-heading">
-    <h2 id="audit-heading">近期稽核</h2>
+    <h2 id="audit-heading">最近的操作紀錄</h2>
     <ol>
         {% for entry in dashboard.audit %}
             <li class="portal-audit-entry"><time>{{ entry.created_at }}</time><strong>{{ entry.action }}</strong><span>{{ entry.reason }}{% if entry.fictional_sample|default(false) %} · 展示資料{% endif %}</span></li>
         {% else %}
-            <li class="portal-muted">目前沒有近期稽核紀錄。</li>
+            <li class="portal-muted">最近沒有操作紀錄。</li>
         {% endfor %}
     </ol>
 </section>

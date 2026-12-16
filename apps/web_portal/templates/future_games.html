@@ -1,9 +1,8 @@
 {% extends '_portal_base.html' %} {% block title %}賽程｜臺大棒球校友隊{% endblock %}
 {% block content %}
     <section class="portal-title">
-        <p class="portal-eyebrow">SCHEDULE</p>
-        <h1>賽程</h1>
-        <p>查看近期賽事與你的出席狀態。</p>
+        <h1>球隊賽程</h1>
+        <p>查看賽事，安排下一次上場。</p>
     </section>
     <nav class="portal-filter-row" aria-label="賽程範圍">
         <a href="{{ url_for('future_games') }}" aria-current="page">未來一個月</a><a href="https://cabl.org.tw/schedule.php"
@@ -13,8 +12,7 @@
     {% if this_week_games or this_month_games %}
         <section class="portal-section-heading">
             <div>
-                <p class="portal-eyebrow">THIS WEEK</p>
-                <h2>本週賽事</h2>
+                <h2>這週賽事</h2>
             </div>
         </section>
         {% if this_week_games %}
@@ -32,14 +30,13 @@
             </div>
         {% else %}
             <section class="portal-card portal-empty">
-                <h2>本週沒有賽事</h2>
-                <p>可以先查看本月其他比賽。</p>
+                <h2>這週沒有賽事</h2>
+                <p>可以看看這個月的其他比賽。</p>
             </section>
         {% endif %}
         <section class="portal-section-heading">
             <div>
-                <p class="portal-eyebrow">UPCOMING</p>
-                <h2>本月其他賽事</h2>
+                <h2>這個月的其他賽事</h2>
             </div>
         </section>
         {% if this_month_games %}
@@ -48,7 +45,7 @@
                     <a class="portal-card portal-card-link portal-game-card"
                        href="{{ url_for('game_detail', game_id=game.id) }}">
                         <div class="portal-card-top">
-                            <span class="portal-eyebrow">{{ game.get_game_sign() }} {{ game.get_formatted_date() }}</span><span class="portal-badge portal-badge-pending">詳細資料 →</span>
+                            <span class="portal-eyebrow">{{ game.get_game_sign() }} {{ game.get_formatted_date() }}</span><span class="portal-badge portal-badge-pending">查看 →</span>
                         </div>
                         <h3>
                             {{ game.get_opponent() }}
@@ -60,14 +57,14 @@
             </div>
         {% else %}
             <section class="portal-card portal-empty">
-                <h2>近一個月沒有其他賽事</h2>
-                <p>請留意幹部公告或聯盟官網。</p>
+                <h2>這個月沒有其他賽事</h2>
+                <p>有新賽事時會顯示在這裡。</p>
             </section>
         {% endif %}
     {% else %}
         <section class="portal-card portal-empty">
-            <h2>近一個月尚未有聯盟賽</h2>
-            <p>請密切注意幹部通知，或前往聯盟官網確認最新資訊。</p>
+            <h2>目前沒有近期賽事</h2>
+            <p>有新賽程時再來看看，也可以到聯盟官網確認。</p>
         </section>
     {% endif %}
 {% endblock %}
