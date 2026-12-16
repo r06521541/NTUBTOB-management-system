@@ -1,19 +1,24 @@
 # 專案狀態
 
-更新：2026-12-14。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
+更新：2026-12-16。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
 [`archive/`](archive/)。外部狀態是最近一次紀錄，不是即時盤點，動手前要重新唯讀確認。
 
 ## 正式環境（最近紀錄）
 
-- Web Portal `web-portal-00054-rtp` 100%（image commit `0d6efac`）；identity maintenance 開啟。
+- Web Portal `web-portal-00055-4nk` 100%（2026-12-16 部署 main `4bf47bc`，回復版本 `00054-rtp`）；identity maintenance 開啟。
+  新版必須設定 `WEB_PORTAL_ADMIN_AUTHORITY_MODE: "legacy_allowlist"`（與 DB `portal_authority_state` 一致），
+  缺少時所有人都無法登入；部署工具不檢查這個 key，部署前要確認 env 檔有這一行。Owner 已登入驗收。
 - 2026-12-14 部署 main `2da5fb0`（賽程同步、新爬蟲與定稿文字）：
   - `update-game-schedule-00029-dow`（加掛 `CHANNEL_ACCESS_TOKEN`）、`game-crawl-00012-lej`（讀聯盟 JSON）；
   - `notify-cronjob-service-00018-xwk`、`game-broadcast-service-00035-vc9`（private）；
   - `line-webhook-handler-00014-zas`（公開、驗 signature）。
   - 回復版本依序為 `00028-bij`、`00011-qar`、`00017-qms`、`00034-6rf`、`00013-yab`。
 - Phase C（`PORTAL_DATA_PHASE_C_ENABLED`）在 Web Portal、notify cron、LINE webhook 都是開啟；三者必須一致。
-- Scheduler `BroadcastGameCancellation` 改為每天 16:30（含週六）。
-- 正式 DB 在 Alembic revision `0009_event_management_writes`。管理權仍由 `WEB_PORTAL_ADMIN_MEMBER_IDS` allowlist 決定。
+- Scheduler `BroadcastGameCancellation` 改為每天 16:30（含週六）；2026-12-16 新增 `BroadcastRainAdvisory`
+  （每天 07:00 → game broadcast `POST /rain-advisory/trigger`）。
+- 正式 DB 在 Alembic revision `0014_mobile_push_fcm`（2026-12-16 由 Owner 以
+  [`portal-data-0009-to-0014.sql`](../operations/sql/portal-data-0009-to-0014.sql) 套用，前後檢查皆符合、既有資料筆數不變）。
+  `portal_authority_state` 為 `legacy_allowlist`：管理權仍由 `WEB_PORTAL_ADMIN_MEMBER_IDS` allowlist 決定。
 - 197 位 Member／Person、56 組已配對 LINE 身分（Phase C 時的資料）。
 
 ## Staging（Owner 自建隔離沙盒）
@@ -28,8 +33,7 @@
 
 ## 已在 main、尚未上線
 
-- Migrations `0010`～`0014`：Apple provider lifecycle、Event 通知與 guest-player、持久管理員權限、帳號刪除申請、
-  FCM 推播。上線需依序套用並經 Owner 核准。
+- `0010`～`0014` 的 schema 已在正式 DB，但用到它們的 Portal 新版與 mobile API 尚未部署到正式環境。
 - 推播（FCM／APNs）：裝置註冊、token 加密保存、drain job；正式環境的 token 金鑰 Secret、drain job 與 Scheduler、
   Firebase／APNs 設定都尚未建立。
 - 帳號刪除（DEC-116）：App 內申請、Portal「帳號刪除申請」頁由管理員執行、App 告知 30 天內完成。
@@ -39,8 +43,8 @@
   `cancellation_time`，取消者記在 Discord 管理訊息。
 - App 自動通知：notify cron `POST /run-attendance-nudges`（開賽前 3 天內提醒未回覆者、前 5、3、1 天能到少於
   10 人時各警示幹部一次）、game broadcast `POST /rain-advisory/trigger`（比賽日早上降雨機率 ≥50% 發 App＋LINE）。
-  程式已隨 2026-12-14 部署上線、文字已定稿，但尚未建 Scheduler：寫入 App 通知需要 `0011` 的欄位，正式 DB 在
-  `0009` 時會失敗（雨天提醒連 LINE 也不會發）。
+  程式已隨 2026-12-14 部署上線、文字已定稿。雨天提醒的 Scheduler 已建；未回覆提醒只發 App 通知，正式 App
+  上線前沒人看得到，所以 Scheduler 等 App 上線再建。
 
 ## App
 
@@ -54,13 +58,13 @@
 
 ## 下一步／待決定
 
-1. 帳號刪除上線：部署 Portal 與 mobile_api、正式 DB 套用 `0010`～`0013`、Portal 設定 Apple 撤銷所需的三個
+1. 帳號刪除上線：部署 Portal 與 mobile_api、Portal 設定 Apple 撤銷所需的三個
    runtime 值（Secret），各自需要 Owner 核准；先在 staging 用 DEC-115 測試身分驗收。
 2. 隱私說明草稿 [`MOBILE_PRIVACY_DRAFT`](../releases/MOBILE_PRIVACY_DRAFT.md) 同步「30 天內完成」與保留範圍；
    正式隱私政策、保存期限與商店隱私問卷尚未決定。
-3. 推播上線：正式 DB 套用 `0014`、建立 token 金鑰 Secret、drain job 與 Scheduler、正式 Firebase／APNs，
+3. 推播上線：建立 token 金鑰 Secret、drain job 與 Scheduler、正式 Firebase／APNs，
    各自需要 Owner 核准；Officer 發布 → 預覽 → 確認這段只能在正式環境首次驗收。
-4. 正式 DB 套用 `0011` 之後，為未回覆提醒（20:00）與雨天提醒（07:00）各建一個 Scheduler（Owner 核准）。
+4. 正式 App 上線時，為未回覆提醒建 20:00 的 Scheduler（notify cron `POST /run-attendance-nudges`，Owner 核准）。
 5. 持久管理員權限 cutover、Event 功能上線，依需要另排。
 6. iOS 上傳前改用 Xcode 27（Apple 2027-04 起要求）。
 7. 比賽來源欄位與手動新增比賽（待做，需 migration，編號排在 App 推播權限回報的 `0015` 之後）：
