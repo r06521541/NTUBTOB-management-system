@@ -1,9 +1,8 @@
 {% extends '_portal_base.html' %} {% block title %}活動｜臺大棒球校友隊{% endblock %}
 {% block content %}
     <section class="portal-title">
-        <p class="portal-eyebrow">EVENTS</p>
-        <h1>我的活動</h1>
-        <p>查看你受邀參加的近期活動與行程。</p>
+        <h1>球隊活動</h1>
+        <p>查看行程並回覆出席。</p>
     </section>
     {% if events %}
         <div class="portal-event-list">
@@ -29,8 +28,8 @@
         </div>
     {% else %}
         <section class="portal-card portal-empty">
-            <h2>目前沒有近期活動</h2>
-            <p>新的受邀活動發布後，會顯示在這裡。</p>
+            <h2>目前沒有活動</h2>
+            <p>受邀且已發布的活動會顯示在這裡。</p>
         </section>
     {% endif %}
 {% endblock %}

@@ -1,11 +1,10 @@
-{% extends '_portal_base.html' %} {% block title %}Qualification｜臺大棒球校友隊{%
+{% extends '_portal_base.html' %} {% block title %}參與資格｜臺大棒球校友隊{%
     endblock %} {% block content %}
     <a class="portal-back-link"
-       href="{{ url_for('admin_person_detail', person_id=person.person_id) }}">← 返回人員詳情</a>
+       href="{{ url_for('admin_person_detail', person_id=person.person_id) }}">← 回人員資料</a>
     <section class="portal-title">
-        <p class="portal-eyebrow">QUALIFICATIONS</p>
         <h1>{{ person.formal_name or person.display_name }}</h1>
-        <p>Member #{{ person.member_id or '—' }} · 校友會會員一律具備球員資格。</p>
+        <p>校友會成員 #{{ person.member_id or '—' }} · 校友會成員都是正式球員。</p>
     </section>
     <section class="portal-card portal-roster-card">
         <h2>目前資格</h2>
@@ -16,13 +15,13 @@
                     }}{% endif %}</span>{% endfor %}
         </div>
 {% else %}
-    <p class="portal-muted" role="status">目前沒有額外資格。</p>
+    <p class="portal-muted" role="status">沒有其他資格。</p>
 {% endif %}
 </section>
 {% set has_team_player = qualifications|selectattr("name", "equalto", "team_player")|list %}
 {% if not has_team_player %}
 <section class="portal-card portal-roster-card">
-    <h2>資格異動</h2>
+    <h2>調整資格</h2>
     <form class="portal-form" method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden"
        name="request_id"
@@ -44,7 +43,7 @@
             </div>
         </form>
         {% if not identity_maintenance_enabled|default(false) %}
-            <p class="portal-muted" role="status">目前為唯讀模式；正式維護開關未啟用。</p>
+            <p class="portal-muted" role="status">目前只能查看，資料維護功能還沒開啟。</p>
         {% endif %}
     </section>
 {% endif %}

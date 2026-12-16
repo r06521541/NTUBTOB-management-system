@@ -2,7 +2,7 @@
     endblock %} {% block content %}
     {% set match_status = game.get_status_label() %}
     {% set status_class = 'portal-badge-pending' if match_status == '即將開打' else 'portal-badge-tentative' if match_status == '進行中' else 'portal-badge-declined' %}
-    <a class="portal-back-link" href="{{ url_for('game_command_center') }}">← 返回比賽事項總覽</a>
+    <a class="portal-back-link" href="{{ url_for('game_command_center') }}">← 回賽務管理</a>
     <section class="portal-card portal-detail-hero">
         <div>
             <h2>{{ game.home_team }} <span>vs</span> {{ game.away_team }}</h1>
@@ -33,7 +33,7 @@
             {% endif %}
         </section>
     {% endif %}
-    <p class="portal-muted">更新時間：{{ data_time.strftime("%Y-%m-%d %H:%M") }}</p>
+    <p class="portal-muted">更新於 {{ data_time.strftime("%Y-%m-%d %H:%M") }}</p>
     {% if snapshot %}
         <section class="portal-insight-grid portal-reply-status-grid">
             {% for reply in [1, 2, 3, 4, 5] %}
@@ -44,17 +44,17 @@
         </section>
         <section class="portal-roster-grid">
             <article class="portal-card portal-roster-card">
-                <h2>回覆名單</h2>
+                <h2>誰回覆了什麼</h2>
                 {% for reply in [1, 2, 3, 4, 5] %}
                     <h3>{{ reply_text_mapping[reply] }}</h3>
                     <div class="portal-name-list">
                         {% for name in snapshot.names[reply] %}<span>{{ name }}</span>{% else
-                        %}<span class="portal-muted">無</span>{% endfor %}
+                        %}<span class="portal-muted">還沒有人</span>{% endfor %}
                 </div>
     {% endfor %}
     </article>
     <aside class="portal-card portal-roster-card">
-        <h2>人數摘要</h2>
+        <h2>人數</h2>
         <dl class="portal-account-list">
             <div>
                 <dt>已回覆</dt>
@@ -69,7 +69,7 @@
                 </dd>
             </div>
             <div>
-                <dt>已回覆之正式／客座球員</dt>
+                <dt>已回覆的正式／客座球員</dt>
                 <dd>
                     {{ snapshot.qualifications.team_player }}／{{
                         snapshot.qualifications.guest_player }}
@@ -77,13 +77,13 @@
             </div>
         </dl>
         {% if not game.cancellation_time %}<a class="portal-button portal-button-primary"
-   href="{{ url_for('lineup_lab', game_id=game.id, name_style=name_style) }}">試排守位</a>{% endif %}
+   href="{{ url_for('lineup_lab', game_id=game.id, name_style=name_style) }}">守位試排</a>{% endif %}
     </aside>
     </section>
 {% else %}
     <section class="portal-card portal-empty" role="alert">
-        <h2>出席資料暫時無法讀取</h2>
-        <p>比賽摘要仍可查看。</p>
+        <h2>出席回覆暫時無法載入</h2>
+        <p>上面的賽事資訊還是可以看。</p>
     </section>
 {% endif %}
 {% endblock %}

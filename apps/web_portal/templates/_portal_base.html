@@ -1,9 +1,27 @@
+{%- set nav_sections = {
+    'member_dashboard': 'home', 'game_detail': 'home', 'future_games': 'home',
+    'events': 'events', 'event_detail': 'events',
+    'attendance': 'attendance',
+    'account': 'account',
+    'management_hub': 'manage', 'manage_events': 'manage', 'edit_managed_event': 'manage',
+    'manage_guests': 'manage', 'game_command_center': 'manage', 'game_command_detail': 'manage',
+    'game_insights': 'manage', 'lineup_lab': 'manage', 'game_attendance_report': 'manage',
+    'person_game_insight': 'manage', 'admin_people': 'manage', 'admin_person_detail': 'manage',
+    'manage_person_qualifications': 'manage', 'admin_create_member': 'manage',
+    'admin_pending_identities': 'manage', 'admin_account_deletions': 'manage',
+} -%}
+{%- macro nav_current(section) -%}
+    {%- if nav_sections.get(request.endpoint) == section %} aria-current="page"{% endif -%}
+{%- endmacro -%}
+{%- macro nav_icon(path) -%}
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="{{ path }}" /></svg>
+{%- endmacro -%}
 <!DOCTYPE html>
 <html lang="zh-Hant">
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="theme-color" content="#29415d" />
+        <meta name="theme-color" content="#14243b" />
         <title>{% block title %}臺大棒球校友隊{% endblock %}</title>
         <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" />
         <link rel="stylesheet" href="{{ url_for('static', filename='brand.css') }}" />
@@ -26,14 +44,14 @@
                 <span><strong>NTUBTOB</strong><small>臺大棒球校友隊</small></span>
             </a>
             <nav class="portal-desktop-nav" aria-label="主要導覽">
-                <a href="{{ url_for('member_dashboard') }}">首頁</a>
-                <a href="{{ url_for('events') }}">活動</a>
-                <a href="{{ url_for('attendance') }}">出席</a>
-                <a href="{{ url_for('account') }}">個人</a>
+                <a href="{{ url_for('member_dashboard') }}"{{ nav_current('home') }}>首頁</a>
+                <a href="{{ url_for('events') }}"{{ nav_current('events') }}>活動</a>
+                <a href="{{ url_for('attendance') }}"{{ nav_current('attendance') }}>出席</a>
+                <a href="{{ url_for('account') }}"{{ nav_current('account') }}>個人</a>
                 {% if can_manage_games|default(false) %}
-                    <a href="{{ url_for('management_hub') }}">管理</a>
+                    <a href="{{ url_for('management_hub') }}"{{ nav_current('manage') }}>管理</a>
                 {% elif can_manage_events|default(false) %}
-                    <a href="{{ url_for('manage_events') }}">活動管理</a>
+                    <a href="{{ url_for('manage_events') }}"{{ nav_current('manage') }}>活動管理</a>
                 {% endif %}
             </nav>
         </header>
@@ -42,11 +60,11 @@
         </main>
         <nav class="portal-bottom-nav{% if can_manage_games|default(false) or can_manage_events|default(false) %} portal-bottom-nav-management{% endif %}"
              aria-label="手機主要導覽">
-            <a href="{{ url_for('member_dashboard') }}"><span aria-hidden="true">⌂</span>首頁</a>
-            <a href="{{ url_for('events') }}"><span aria-hidden="true">◇</span>活動</a>
-            <a href="{{ url_for('attendance') }}"><span aria-hidden="true">✓</span>出席</a>
-            <a href="{{ url_for('account') }}"><span aria-hidden="true">○</span>個人</a>
-            {% if can_manage_games|default(false) %}<a href="{{ url_for('management_hub') }}"><span aria-hidden="true">◆</span>管理</a>{% elif can_manage_events|default(false) %}<a href="{{ url_for('manage_events') }}"><span aria-hidden="true">◆</span>活動管理</a>{% endif %}
+            <a href="{{ url_for('member_dashboard') }}"{{ nav_current('home') }}>{{ nav_icon('M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z') }}首頁</a>
+            <a href="{{ url_for('events') }}"{{ nav_current('events') }}>{{ nav_icon('M17 12h-5v5h5v-5zM16 1v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-1V1h-2zm3 18H5V8h14v11z') }}活動</a>
+            <a href="{{ url_for('attendance') }}"{{ nav_current('attendance') }}>{{ nav_icon('M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z') }}出席</a>
+            <a href="{{ url_for('account') }}"{{ nav_current('account') }}>{{ nav_icon('M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z') }}個人</a>
+            {% if can_manage_games|default(false) %}<a href="{{ url_for('management_hub') }}"{{ nav_current('manage') }}>{{ nav_icon('M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z') }}管理</a>{% elif can_manage_events|default(false) %}<a href="{{ url_for('manage_events') }}"{{ nav_current('manage') }}>{{ nav_icon('M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z') }}活動管理</a>{% endif %}
         </nav>
         <div class="portal-loading-overlay"
              data-portal-loading

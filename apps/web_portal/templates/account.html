@@ -1,13 +1,12 @@
 {% extends '_portal_base.html' %} {% block title %}我的帳號｜臺大棒球校友隊{% endblock
     %} {% block content %}
 <section class="portal-title">
-    <p class="portal-eyebrow">MY ACCOUNT</p>
     <h1>我的帳號</h1>
-    <p>管理你在本平台的顯示資訊與登入狀態。</p>
+    <p>查看目前帳號、登入方式和顯示名稱。</p>
 </section>
 <section class="portal-card portal-roster-card" id="login-methods">
     <h2>新增登入方式</h2>
-    <p class="portal-muted">只支援在 LINE 與 Google 之間新增另一種登入方式；完成前會再次驗證目前已連結的方式。</p>
+    <p class="portal-muted">可以再加一種登入方式（LINE 或 Google）。完成前會請你用目前的方式再登入一次。</p>
     <ul>
         {% for method in linked_methods %}<li>{{ method.label }} · {{ method.linked_at }}</li>{% endfor %}
     </ul>
@@ -20,7 +19,7 @@
     </form>
     {% endfor %}{% else %}
         {% if not link_summary %}
-        <p>新的 {{ 'Google' if link_candidate_provider == 'google' else 'LINE' }} 認證已驗證。請重新驗證目前已連結的登入方式。</p>
+        <p>新的 {{ 'Google' if link_candidate_provider == 'google' else 'LINE' }} 已確認。再用目前的登入方式驗證一次就完成了。</p>
         {% for method in linked_methods %}{% if method.provider != link_candidate_provider %}
         <form method="post" action="{{ url_for('identity_link_web.begin', provider=method.provider) }}">
             <input type="hidden" name="csrf_token" value="{{ profile_csrf_token }}" />
@@ -29,8 +28,8 @@
         </form>
         {% endif %}{% endfor %}
         {% else %}
-        <p><strong>確認將 {{ 'Google' if link_summary.candidate_provider == 'google' else 'LINE' }} 加入此帳戶。</strong></p>
-        <p>目前驗證方式：{{ 'Google' if link_summary.proof_provider == 'google' else 'LINE' }}；帳戶：{{ link_summary.person.display_name }}</p>
+        <p><strong>要把 {{ 'Google' if link_summary.candidate_provider == 'google' else 'LINE' }} 加到這個帳號嗎？</strong></p>
+        <p>目前驗證方式：{{ 'Google' if link_summary.proof_provider == 'google' else 'LINE' }}；帳號：{{ link_summary.person.display_name }}</p>
         <form method="post" action="{{ url_for('identity_link_web.confirm') }}">
             <input type="hidden" name="csrf_token" value="{{ profile_csrf_token }}" />
             <input type="hidden" name="purpose" value="self_link" /><input type="hidden" name="confirmed" value="true" />
@@ -39,7 +38,7 @@
         {% endif %}
         <form method="post" action="{{ url_for('identity_link_web.cancel') }}">
             <input type="hidden" name="csrf_token" value="{{ profile_csrf_token }}" />
-            <button class="portal-button portal-button-secondary" type="submit">取消此裝置上的連結流程</button>
+            <button class="portal-button portal-button-secondary" type="submit">取消新增</button>
         </form>
     {% endif %}
 </section>
@@ -88,12 +87,12 @@
     </section>
 {% endif %}
 <section class="portal-card portal-roster-card">
-    <h2>安全與登出</h2>
-    <p class="portal-muted">這只會登出本平台，不會登出 LINE App。</p>
+    <h2>登出</h2>
+    <p class="portal-muted">登出這台裝置，不會刪除帳號，也不會登出 LINE App。</p>
     <form method="post"
           action="{{ url_for('logout') }}"
           data-clear-lineup-storage>
-        <input type="hidden" name="csrf_token" value="{{ logout_csrf_token }}" /><button class="portal-button portal-button-secondary" type="submit">登出平台</button>
+        <input type="hidden" name="csrf_token" value="{{ logout_csrf_token }}" /><button class="portal-button portal-button-secondary" type="submit">登出</button>
     </form>
 </section>
 {% endblock %}

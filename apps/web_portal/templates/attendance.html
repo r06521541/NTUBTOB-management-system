@@ -1,9 +1,8 @@
 {% extends '_portal_base.html' %} {% block title %}出席｜臺大棒球校友隊{% endblock %}
 {% block content %}
     <section class="portal-title">
-        <p class="portal-eyebrow">ATTENDANCE</p>
-        <h1>出席總覽</h1>
-        <p>查看每場賽事的隊員回覆狀況。</p>
+        <h1>出席狀態</h1>
+        <p>看看每場賽事大家的回覆。</p>
     </section>
     <nav class="portal-filter-row">
         <span class="portal-muted">更新於 {{ update_time }}</span>
@@ -15,8 +14,8 @@
     </nav>
     {% if load_error %}
         <section class="portal-card portal-empty" role="alert">
-            <h2>部分出席資料暫時無法讀取</h2>
-            <p>請稍後重新整理。</p>
+            <h2>部分出席回覆暫時無法載入</h2>
+            <p>請稍後重新整理再試一次。</p>
         </section>
     {% endif %}
     {% if games_with_attendance %}
@@ -46,14 +45,14 @@
                         </div>
                     {% endif %}
                     {% endfor %}
-                    {% if can_manage_games %}<div class="portal-attendance-report-action"><a class="portal-attendance-report-link" href="{{ url_for('game_attendance_report', game_id=game.id) }}"><span><small>OFFICER INSIGHT</small><strong>查看出席報告</strong></span><span aria-hidden="true">↗</span></a></div>{% endif %}
+                    {% if can_manage_games %}<div class="portal-attendance-report-action"><a class="portal-attendance-report-link" href="{{ url_for('game_attendance_report', game_id=game.id) }}"><span><small>幹部隊務</small><strong>出席報表</strong></span><span aria-hidden="true">↗</span></a></div>{% endif %}
                 </section>
             {% endfor %}
     </div>
 {% else %}
     <section class="portal-card portal-empty">
-        <h2>目前沒有已開放的賽事</h2>
-        <p>有新的邀請後，出席狀況會顯示在這裡。</p>
+        <h2>目前沒有賽事</h2>
+        <p>有新賽事時會顯示在這裡。</p>
     </section>
 {% endif %}
 {% endblock %}
