@@ -1,20 +1,20 @@
-{% extends '_portal_base.html' %}{% block title %}追認既有帳戶｜臺大棒球校友隊{% endblock %}
+{% extends '_portal_base.html' %}{% block title %}我曾用其他方式登入｜臺大棒球校友隊{% endblock %}
 {% block content %}<section class="portal-card portal-roster-card">
 <h1>我曾用其他方式登入</h1>
-<p>需要用新、舊兩種登入方式各驗證一次並確認後，才會合併帳戶。</p>
+<p>新、舊兩種登入方式各登入一次，確認後就會合併成同一個帳號。</p>
 {% if not candidate_provider %}
   {% for provider in ('google', 'line') %}<form method="post" action="{{ url_for('identity_link_web.begin', provider=provider) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden" name="purpose" value="recovery_link" />
-  <input type="hidden" name="stage" value="candidate" /><button type="submit">驗證陌生 {{ 'Google' if provider == 'google' else 'LINE' }} 認證</button></form>{% endfor %}
+  <input type="hidden" name="stage" value="candidate" /><button type="submit">先用 {{ 'Google' if provider == 'google' else 'LINE' }} 登入</button></form>{% endfor %}
 {% elif not summary %}
-  <p>請選擇你曾連結的另一種登入方式重新驗證。</p>
+  <p>再用你以前用過的登入方式登入一次。</p>
   {% for provider in ('google', 'line') %}{% if provider != candidate_provider %}<form method="post" action="{{ url_for('identity_link_web.begin', provider=provider) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden" name="purpose" value="recovery_link" />
-  <input type="hidden" name="stage" value="proof" /><button type="submit">以 {{ 'Google' if provider == 'google' else 'LINE' }} 追認</button></form>{% endif %}{% endfor %}
+  <input type="hidden" name="stage" value="proof" /><button type="submit">用 {{ 'Google' if provider == 'google' else 'LINE' }} 登入</button></form>{% endif %}{% endfor %}
 {% else %}
-  <p><strong>確認將 {{ 'Google' if summary.candidate_provider == 'google' else 'LINE' }} 加入 {{ summary.person.display_name }} 的帳戶。</strong></p>
+  <p><strong>要把 {{ 'Google' if summary.candidate_provider == 'google' else 'LINE' }} 加入 {{ summary.person.display_name }} 的帳號嗎？</strong></p>
   <form method="post" action="{{ url_for('identity_link_web.confirm') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
   <input type="hidden" name="purpose" value="recovery_link" /><input type="hidden" name="confirmed" value="true" /><button type="submit">確認連結並登入</button></form>
 {% endif %}
-{% if candidate_provider %}<form method="post" action="{{ url_for('identity_link_web.cancel') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button type="submit">取消此裝置上的連結流程</button></form>{% endif %}
+{% if candidate_provider %}<form method="post" action="{{ url_for('identity_link_web.cancel') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button type="submit">取消</button></form>{% endif %}
 </section>{% endblock %}

@@ -257,7 +257,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
             self.assertEqual(current_session["member_matching_csrf_token"], token)
         self.line_user_model.search_all_unknowns.assert_called()
         self.member_model.search_all.assert_called()
-        self.assertIn("配對維護暫停中".encode(), second.data)
+        self.assertIn("配對功能暫停中".encode(), second.data)
         self.assertGreaterEqual(second.data.count(b"disabled"), 3)
 
     def test_identity_maintenance_guard_fails_closed_before_side_effects(self):
@@ -923,9 +923,9 @@ class MemberMatchingRouteTest(unittest.TestCase):
         self.assertIn('href="/line/login?next=/future-games"', page)
         self.assertIn('href="/line/login?mode=browser&amp;next=/future-games"', page)
         self.assertIn("在 LINE 中登入", page)
-        self.assertIn("使用電腦瀏覽器登入", page)
-        self.assertIn("請回到 LINE", page)
-        self.assertIn("同一支手機也不適合使用 QR Code 登入", page)
+        self.assertIn("用電腦瀏覽器登入", page)
+        self.assertIn("回到 LINE", page)
+        self.assertIn("同一支手機也沒辦法掃 QR Code 登入", page)
         self.assertIn("/static/images/logo_square.png", page)
         self.assertNotIn("https://storage.googleapis.com", page)
 
@@ -1438,7 +1438,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
         profile_request.assert_not_called()
         self.line_user_model.search_by_id.assert_not_called()
         self.member_model.search_by_id.assert_not_called()
-        self.assertIn("返回登入說明".encode(), response.data)
+        self.assertIn("回登入頁".encode(), response.data)
         self.assertNotIn(b"fake-code", response.data)
         self.assertNotIn(b"tampered-state", response.data)
         with self.client.session_transaction() as current_session:
@@ -2708,7 +2708,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
             response = self.client.get("/match-member")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("目前登入使用的 LINE 身分不可重新配對".encode(), response.data)
+        self.assertIn("你現在登入用的 LINE 不能重新配對".encode(), response.data)
         self.assertNotIn(b'value="remap"', response.data)
 
     def test_roster_rejects_missing_or_invalid_member_session_before_queries(self):
@@ -3553,7 +3553,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
             failed = self.client.get("/events")
 
         self.assertEqual(empty.status_code, 200)
-        self.assertIn("目前沒有近期活動".encode(), empty.data)
+        self.assertIn("目前沒有活動".encode(), empty.data)
         self.assertEqual(failed.status_code, 503)
         self.assertIn("活動暫時無法載入".encode(), failed.data)
         self.assertNotIn(b"sentinel", failed.data)
@@ -4197,7 +4197,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
 
         page = response.data.decode()
         self.assertEqual(response.status_code, 200)
-        self.assertIn("資格池預覽", page)
+        self.assertIn("邀請名單預覽", page)
         self.assertIn("符合 3 人", page)
         self.assertIn("虛構人工邀請對象（人員 #10）", page)
         self.assertIn('action="/manage/events/event_7/publish"', page)
@@ -4283,7 +4283,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
             )
 
         self.assertEqual(page.status_code, 200)
-        self.assertIn("收件者固定來自已發布快照，目前共 3 人", page.data.decode())
+        self.assertIn("會寄給邀請名單上的 3 人", page.data.decode())
         self.assertNotIn('name="recipient', page.data.decode())
         self.assertEqual(rejected.status_code, 400)
         self.assertEqual(saved.status_code, 302)
@@ -4793,12 +4793,12 @@ class MemberMatchingRouteTest(unittest.TestCase):
                 self.client.get("/games/23/attendance-report"),
             )
         self.assertTrue(all(response.status_code == 200 for response in pages))
-        self.assertIn("GAME COMMAND CENTER".encode(), pages[0].data)
-        self.assertIn("人數摘要".encode(), pages[1].data)
-        self.assertIn("依目前的回覆紀錄分類".encode(), pages[2].data)
+        self.assertIn("賽務管理".encode(), pages[0].data)
+        self.assertIn("誰回覆了什麼".encode(), pages[1].data)
+        self.assertIn("最近賽事的回覆數".encode(), pages[2].data)
         self.assertIn(b'id="lineup-lab"', pages[3].data)
         self.assertIn("虛構隊員".encode(), pages[3].data)
-        self.assertIn("參賽回覆概況".encode(), pages[4].data)
+        self.assertIn("回覆紀錄".encode(), pages[4].data)
         self.assertIn("尚未回覆".encode(), pages[5].data)
         self.assertIn("目前不參加／未定".encode(), pages[5].data)
         repository.game_attendance_report.assert_called_once_with(

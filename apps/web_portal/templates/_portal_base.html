@@ -3,7 +3,12 @@
     'events': 'events', 'event_detail': 'events',
     'attendance': 'attendance',
     'account': 'account',
-    'management_hub': 'manage', 'manage_events': 'manage',
+    'management_hub': 'manage', 'manage_events': 'manage', 'edit_managed_event': 'manage',
+    'manage_guests': 'manage', 'game_command_center': 'manage', 'game_command_detail': 'manage',
+    'game_insights': 'manage', 'lineup_lab': 'manage', 'game_attendance_report': 'manage',
+    'person_game_insight': 'manage', 'admin_people': 'manage', 'admin_person_detail': 'manage',
+    'manage_person_qualifications': 'manage', 'admin_create_member': 'manage',
+    'admin_pending_identities': 'manage', 'admin_account_deletions': 'manage',
 } -%}
 {%- macro nav_current(section) -%}
     {%- if nav_sections.get(request.endpoint) == section %} aria-current="page"{% endif -%}

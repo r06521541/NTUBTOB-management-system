@@ -1,9 +1,8 @@
 {% extends '_portal_base.html' %}
 {% block title %}人員總覽｜臺大棒球校友隊{% endblock %}
 {% block content %}
-<a class="portal-back-link" href="{{ url_for('admin_people') }}">← 返回人員列表</a>
+<a class="portal-back-link" href="{{ url_for('admin_people') }}">← 回人員管理</a>
 <section class="portal-title">
-  <p class="portal-eyebrow">PERSON OVERVIEW</p>
   <h1>{{ person.formal_name or person.display_name }}</h1>
   <p>{{ portal_copy.person }} #{{ person.person_id }}{% if person.member_id %} · {{ portal_copy.member }} #{{ person.member_id }}{% endif %}</p>
 </section>
@@ -12,7 +11,7 @@
     <a href="{{ url_for('admin_person_detail', person_id=person.person_id, tab=key) }}"{% if active_tab == key %} aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
 </nav>
-<details class="portal-person-mobile-menu"><summary>目前：{% if active_tab == 'profile' %}基本資料{% elif active_tab == 'member' %}校友會成員{% elif active_tab == 'qualifications' %}參與資格{% else %}參賽紀錄{% endif %}</summary><nav aria-label="選擇人員資料頁面">{% for key, label in [('profile','基本資料'),('member','校友會成員'),('qualifications','參與資格'),('attendance','參賽紀錄')] %}<a href="{{ url_for('admin_person_detail', person_id=person.person_id, tab=key) }}"{% if active_tab == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav></details>
+<details class="portal-person-mobile-menu"><summary>{% if active_tab == 'profile' %}基本資料{% elif active_tab == 'member' %}校友會成員{% elif active_tab == 'qualifications' %}參與資格{% else %}參賽紀錄{% endif %}</summary><nav aria-label="選擇人員資料頁面">{% for key, label in [('profile','基本資料'),('member','校友會成員'),('qualifications','參與資格'),('attendance','參賽紀錄')] %}<a href="{{ url_for('admin_person_detail', person_id=person.person_id, tab=key) }}"{% if active_tab == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav></details>
 
 {% if active_tab == 'profile' %}
 <section class="portal-card portal-roster-card">
@@ -33,7 +32,7 @@
 {% if can_change_access %}<section class="portal-card portal-roster-card"><h2>平台權限</h2>
   {% if person.access_level in ['basic','officer'] and person.person_id != session.person_id %}{% set target_access = 'officer' if person.access_level == 'basic' else 'basic' %}
   <form class="portal-form" method="post" action="{{ url_for('change_person_access', person_id=person.person_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="request_id" value="{{ 'person-access-' ~ person.person_id ~ '-' ~ target_access if fictional_access_reason else 'person-access-' ~ person.person_id ~ '-' ~ request_nonce }}"><label>原因<input name="reason" minlength="3" maxlength="300"{% if fictional_access_reason %} value="{{ fictional_access_reason }}" readonly{% endif %} required></label><button class="portal-button portal-button-primary" name="action" value="{{ 'promote_officer' if person.access_level == 'basic' else 'demote_basic' }}" type="submit">{{ '指派為幹部' if person.access_level == 'basic' else '解除幹部' }}</button></form>
-  {% else %}<p class="portal-muted">此帳號不可由本介面變更。</p>{% endif %}
+  {% else %}<p class="portal-muted">這個帳號的權限不能在這裡變更。</p>{% endif %}
   {% if not fictional_access_reason and person.person_id != session.person_id %}
   <form class="portal-form" method="post" action="{{ url_for('change_person_access', person_id=person.person_id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -42,18 +41,18 @@
     <label>管理員權限變更原因<input name="reason" minlength="3" maxlength="300" required></label>
     <button class="portal-button portal-button-primary" name="action" value="{{ 'revoke_admin' if person.access_level == 'admin' else 'grant_admin' }}" type="submit">{{ '解除系統管理者' if person.access_level == 'admin' else '指派為系統管理者' }}</button>
   </form>
-  <p class="portal-muted">此高風險操作只接受五分鐘內完成的登入驗證，並使用頁面載入時的版本避免覆寫競爭變更。</p>
+  <p class="portal-muted">這是高風險操作：需要五分鐘內重新登入過；如果有人同時修改，這次變更不會覆蓋過去。</p>
   {% endif %}
 </section>{% endif %}
 
 {% elif active_tab == 'member' %}
-{% if person.member %}<section class="portal-card portal-roster-card"><div class="portal-card-top"><h2>校友會成員資料</h2><span class="portal-badge portal-badge-attending">Member #{{ person.member.id }}</span></div><dl class="portal-account-list"><div><dt>正式姓名</dt><dd>{{ person.member.name }}</dd></div><div><dt>入學年度</dt><dd>{{ person.member.enroll_year or '未設定' }}</dd></div><div><dt>系所</dt><dd>{{ person.member.major or '未設定' }}</dd></div><div><dt>背號</dt><dd>{{ person.member.number if person.member.number is not none else '未設定' }}</dd></div><div><dt>守位</dt><dd>{{ person.member.positions or '未設定' }}</dd></div></dl></section>
-{% else %}<section class="portal-card portal-empty"><h2>尚未連結至校友會成員</h2><p>此人員目前沒有校友會成員資料。</p></section>{% endif %}
+{% if person.member %}<section class="portal-card portal-roster-card"><div class="portal-card-top"><h2>校友會成員資料</h2><span class="portal-badge portal-badge-attending">#{{ person.member.id }}</span></div><dl class="portal-account-list"><div><dt>正式姓名</dt><dd>{{ person.member.name }}</dd></div><div><dt>入學年度</dt><dd>{{ person.member.enroll_year or '未設定' }}</dd></div><div><dt>系所</dt><dd>{{ person.member.major or '未設定' }}</dd></div><div><dt>背號</dt><dd>{{ person.member.number if person.member.number is not none else '未設定' }}</dd></div><div><dt>守位</dt><dd>{{ person.member.positions or '未設定' }}</dd></div></dl></section>
+{% else %}<section class="portal-card portal-empty"><h2>還沒連結校友會成員</h2><p>這個人目前沒有校友會成員資料。</p></section>{% endif %}
 
 {% elif active_tab == 'qualifications' %}
 <section class="portal-card portal-roster-card"><div class="portal-card-top"><h2>參與資格</h2><a class="portal-button portal-button-secondary" href="{{ url_for('manage_person_qualifications', person_id=person.person_id) }}">管理資格</a></div>
-{% if person.member %}<p class="portal-insight-positive"><strong>符合當然資格</strong> · 校友會成員具備當然球員資格。</p>{% endif %}
-<div class="portal-insight-list">{% for item in person.qualifications %}<div><strong>{{ item.name }}</strong><span>{{ item.status }}{% if item.valid_from or item.valid_until %} · {{ item.valid_from or '不限' }}～{{ item.valid_until or '不限' }}{% endif %}</span></div>{% else %}<p class="portal-muted">目前沒有額外資格紀錄。</p>{% endfor %}</div></section>
+{% if person.member %}<p class="portal-insight-positive"><strong>正式球員</strong> · 校友會成員都是正式球員。</p>{% endif %}
+<div class="portal-insight-list">{% for item in person.qualifications %}<div><strong>{{ item.name }}</strong><span>{{ item.status }}{% if item.valid_from or item.valid_until %} · {{ item.valid_from or '不限' }}～{{ item.valid_until or '不限' }}{% endif %}</span></div>{% else %}<p class="portal-muted">沒有其他資格。</p>{% endfor %}</div></section>
 
 {% elif active_tab == 'attendance' %}
 {% include '_person_attendance_insight.html' %}

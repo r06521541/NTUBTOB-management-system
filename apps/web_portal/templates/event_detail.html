@@ -1,6 +1,6 @@
 {% extends '_portal_base.html' %} {% block title %}{{ event.title }}｜臺大棒球校友隊{% endblock %}
 {% block content %}
-    <a class="portal-back-link" href="{{ url_for('events') }}">← 返回活動</a>
+    <a class="portal-back-link" href="{{ url_for('events') }}">← 回活動</a>
     <section class="portal-card portal-event-detail-hero{% if event.status == 'cancelled' %} portal-event-card-cancelled{% endif %}">
         <div>
             <p class="portal-eyebrow">{{ event.type_label }}</p>
@@ -13,9 +13,8 @@
     {% if event.attendance %}
         <section class="portal-card portal-event-attendance">
             <div>
-                <p class="portal-eyebrow">MY RESPONSE</p>
                 <h2>整體活動出席</h2>
-                <p>目前：{{ {'attending':'參加','not_attending':'不參加','maybe':'可能參加'}.get(event.attendance.own_reply, '尚未回覆') }}</p>
+                <p>我的回覆：{{ {'attending':'參加','not_attending':'不參加','maybe':'可能參加'}.get(event.attendance.own_reply, '尚未回覆') }}</p>
                 <p class="portal-muted">參加 {{ event.attendance.counts.attending }} · 不參加 {{ event.attendance.counts.not_attending }} · 可能 {{ event.attendance.counts.maybe }} · 未回覆 {{ event.attendance.counts.unanswered }}</p>
             </div>
             <form method="post"
@@ -23,7 +22,7 @@
                   data-dashboard-reply-form
                   data-game-label="{{ event.title }}（整體活動）">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                <label><input type="checkbox" name="apply_all" value="true" /> 同時套用到所有一般行程（比賽要另外回覆）</label>
+                <label><input type="checkbox" name="apply_all" value="true" /> 同時套用到所有行程（比賽不會被一起改）</label>
                 <div class="portal-reply-actions" role="group" aria-label="整體活動出席回覆">
                     {% for value,label in [('attending','參加'),('not_attending','不參加'),('maybe','可能參加')] %}
                         <button class="portal-reply-button" type="submit" name="reply" value="{{ value }}" data-reply-label="{{ label }}" disabled{% if event.attendance.own_reply == value %} aria-pressed="true"{% endif %}>{{ label }}</button>
@@ -33,7 +32,7 @@
         </section>
     {% endif %}
     <section class="portal-section-heading">
-        <div><p class="portal-eyebrow">TIMELINE</p><h2>活動行程</h2></div>
+        <div><h2>行程</h2></div>
     </section>
     {% if event.activities %}
         <ol class="portal-event-timeline">
@@ -75,14 +74,13 @@
             {% endfor %}
         </ol>
     {% else %}
-        <section class="portal-card portal-empty"><h2>尚無行程項目</h2><p>請留意後續活動資訊。</p></section>
+        <section class="portal-card portal-empty"><h2>這個活動沒有分行程</h2><p>回覆上面的整體活動即可。</p></section>
     {% endif %}
     {% if event.attendance %}
         <dialog class="portal-reply-confirmation" data-dashboard-reply-dialog aria-labelledby="event-reply-dialog-title" aria-describedby="event-reply-dialog-description">
             <div class="portal-reply-confirmation-card">
-                <p class="portal-eyebrow">CONFIRM</p>
                 <h2 id="event-reply-dialog-title">確認出席回覆</h2>
-                <p id="event-reply-dialog-description"><strong data-dashboard-reply-game></strong> 將更新為「<strong data-dashboard-reply-status></strong>」。</p>
+                <p id="event-reply-dialog-description"><strong data-dashboard-reply-game></strong> 這次選擇：<strong data-dashboard-reply-status></strong></p>
                 <div class="portal-reply-confirmation-actions"><button type="button" class="portal-button-secondary" data-dashboard-reply-cancel>取消</button><button type="button" class="portal-button-primary" data-dashboard-reply-confirm>確認回覆</button></div>
             </div>
         </dialog>

@@ -647,7 +647,8 @@ h1, h2, h3 { color: var(--color-text); letter-spacing: -.01em; }
 .portal-featured-game h2 span { color: var(--color-hero-muted); }
 .portal-featured-game p { color: var(--color-hero-muted); }
 .portal-featured-game .portal-eyebrow { color: var(--color-hero-muted); }
-.portal-featured-game-arrow { border-color: var(--color-hero-border); background: transparent; color: #fff; }
+.portal-featured-game .portal-featured-game-arrow { border-color: var(--color-hero-border); background: transparent; color: #fff; }
+.portal-attendance-game-card .portal-featured-game-arrow { border-color: var(--color-border); background: var(--color-canvas); color: var(--brand-primary); }
 .portal-featured-game:hover .portal-featured-game-arrow { border-color: var(--brand-accent); background: var(--brand-accent); color: var(--color-hero); }
 .portal-featured-game .portal-badge-tentative { background: var(--brand-accent); color: var(--color-hero); }
 .portal-featured-game .portal-badge-pending { background: rgb(255 255 255 / 12%); color: #fff; }
@@ -677,8 +678,10 @@ h1, h2, h3 { color: var(--color-text); letter-spacing: -.01em; }
 .portal-game-card { gap: 12px; padding: 18px; }
 .portal-game-card h3 { margin: 10px 0 2px; font-size: 1.15rem; }
 .portal-detail-hero { padding: 24px 26px; border-radius: var(--radius-hero); background: var(--color-hero); color: #fff; }
-.portal-detail-hero h1 { margin: 6px 0 4px; color: #fff; font-size: clamp(1.7rem, 4.5vw, 2.6rem); font-weight: 700; }
-.portal-detail-hero h1 span { color: var(--color-hero-muted); }
+.portal-detail-hero h1, .portal-detail-hero h2 { margin: 6px 0 4px; color: #fff; font-size: clamp(1.7rem, 4.5vw, 2.6rem); font-weight: 700; }
+.portal-detail-hero h1 span, .portal-detail-hero h2 span { color: var(--color-hero-muted); font-weight: 400; }
+[data-game-cancellation] { margin-top: 16px; padding: 22px 24px; }
+[data-game-cancellation] h2 { margin: 0 0 6px; }
 .portal-detail-hero p, .portal-detail-hero .portal-eyebrow { color: var(--color-hero-muted); }
 .portal-detail-hero .portal-badge-pending { background: var(--brand-accent); color: var(--color-hero); }
 .portal-detail-time { color: #fff; font-family: var(--font-numeric); font-size: 1.5rem; font-weight: 600; letter-spacing: .03em; }
@@ -712,3 +715,5 @@ h1, h2, h3 { color: var(--color-text); letter-spacing: -.01em; }
     .portal-detail-hero { padding: 20px 18px; }
     .portal-reply-card, .portal-roster-card { padding: 18px; }
 }
+.portal-form label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 10px; color: var(--color-text); font-weight: 600; }
+.portal-form input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; padding: 0; accent-color: var(--brand-primary); }
