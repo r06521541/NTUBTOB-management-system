@@ -787,6 +787,7 @@ class BasicApiService:
             "visible_until": utc(row["visible_until"]),
             "read_at": utc(row["read_at"]),
             "destination": destination,
+            "publisher_name": row.get("publisher_name"),
         }
 
     @staticmethod

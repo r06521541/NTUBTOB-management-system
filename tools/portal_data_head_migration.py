@@ -26,6 +26,8 @@ PRECHECK = SQL_DIR / "portal-data-0009-to-0014-precheck.sql"
 POSTCHECK = SQL_DIR / "portal-data-0009-to-0014-postcheck.sql"
 SOURCE_REVISION = "0009_event_management_writes"
 TARGET_REVISION = "0014_mobile_push_fcm"
+# Latest revision in the repository; later migrations ship in their own artifacts.
+EXPECTED_HEAD = "0015_push_permission_reports"
 LOCAL_URL = (
     "postgresql+psycopg2://portal_local:local-only-password@"
     "127.0.0.1:55432/ntubtob_portal_local"
@@ -162,7 +164,7 @@ def write_artifact() -> None:
 
 def verify_artifacts() -> None:
     heads = ScriptDirectory.from_config(Config(str(ROOT / "alembic.ini"))).get_heads()
-    if heads != [TARGET_REVISION]:
+    if heads != [EXPECTED_HEAD]:
         raise HeadMigrationError(f"unexpected Alembic heads: {heads}")
     sql = _read_canonical(ARTIFACT)
     _verify_checksum(ARTIFACT, sql)

@@ -799,6 +799,28 @@ class NotificationDetailPage extends StatelessWidget {
                             .titleLarge
                             ?.copyWith(color: Colors.white)),
                   ),
+                  if (_senderLabel(notification) case final sender?) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      key: const ValueKey('notification-detail-sender'),
+                      children: [
+                        Icon(
+                            notification.publisherName == null
+                                ? Icons.schedule_send_outlined
+                                : Icons.person_outline,
+                            size: 16,
+                            color: appBrandGold),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(sender,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelLarge
+                                  ?.copyWith(color: Colors.white)),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   Text(_notificationDate(context, notification.createdAt),
                       key: const ValueKey('notification-detail-date'),
@@ -822,6 +844,21 @@ class NotificationDetailPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Who sent it: the officer's name, or 系統自動通知 for reminders the
+/// system sends on its own. Officer notices from an older server that does
+/// not report the sender show nothing rather than a guess.
+String? _senderLabel(MobileNotification notification) {
+  final publisher = notification.publisherName;
+  if (publisher != null) return '發布者：$publisher';
+  return switch (notification.type) {
+    MobileNotificationType.gameReminder ||
+    MobileNotificationType.attendanceReminder ||
+    MobileNotificationType.gameChange =>
+      '系統自動通知',
+    _ => null,
+  };
 }
 
 String _notificationDate(BuildContext context, DateTime createdAt) {

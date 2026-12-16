@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 class MigrationReadinessStaticTests(unittest.TestCase):
     def test_revision_chain_is_single_and_exact(self):
         self.assertEqual(revision_chain(), EXPECTED_REVISIONS)
-        self.assertEqual(EXPECTED_REVISIONS[-1], "0014_mobile_push_fcm")
+        self.assertEqual(EXPECTED_REVISIONS[-1], "0015_push_permission_reports")
 
     def test_historical_suites_pin_owned_revisions_and_current_suite_owns_head(self):
         historical_suites = (
@@ -78,6 +78,7 @@ class MigrationReadinessStaticTests(unittest.TestCase):
         current_suites = {
             "test_account_deletion.py": "0013_account_deletion_requests",
             "test_mobile_push.py": "0014_mobile_push_fcm",
+            "test_push_permission.py": "0015_push_permission_reports",
         }
         for name, revision in current_suites.items():
             with self.subTest(name=name):

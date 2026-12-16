@@ -24,6 +24,18 @@ PUBLISH_TYPES = {
     "team": "officer_team_broadcast",
 }
 MAX_RECIPIENTS = 500
+# Reply rate for the individual picker uses the same window as the report.
+RECIPIENT_HISTORY_GAMES = 12
+# Statuses an installation may report.
+PUSH_PERMISSION_STATUSES = ("granted", "denied", "not_determined", "unsupported")
+# Officer list order: who needs follow-up first, reachable players last.
+PUSH_PERMISSION_ORDER = (
+    "denied",
+    "not_determined",
+    "unreported",
+    "unsupported",
+    "granted",
+)
 
 
 class RejectingDeliveryAdapter:
@@ -332,6 +344,82 @@ class NotificationPublishingService:
             now=self.clock(),
         )
         return {"status": "revoked", "changed": changed}
+
+    def report_push_permission(
+        self, principal: MobilePrincipal, *, installation_id, platform, status
+    ) -> dict:
+        if (
+            not isinstance(installation_id, str)
+            or not 16 <= len(installation_id) <= 200
+            or platform not in {"ios", "android"}
+            or status not in PUSH_PERMISSION_STATUSES
+        ):
+            raise InvalidArgument("push permission report is malformed")
+        return self.repository.record_push_permission(
+            person_id=principal.person_id,
+            session_id=principal.session_id,
+            installation_id_hash=secret_hash(installation_id),
+            platform=platform,
+            status=status,
+            now=self.clock(),
+        )
+
+    def recipient_directory(self, principal: MobilePrincipal) -> dict:
+        """People an officer can notify one by one, most responsive first."""
+        self._authorize(principal)
+        directory = self.repository.notification_recipient_directory(
+            self.clock(), RECIPIENT_HISTORY_GAMES
+        )
+        total = directory["history_games"]
+        players = [
+            {
+                "person_id": f"person_{row['person_id']}",
+                "display_name": row["name"],
+                "observed_replies": row["replied"],
+                "observed_games": total,
+                "response_rate": round(row["replied"] * 100 / total) if total else None,
+            }
+            for row in directory["players"]
+        ]
+        players.sort(
+            key=lambda player: (
+                -(player["response_rate"] or 0),
+                player["display_name"].casefold(),
+                player["person_id"],
+            )
+        )
+        return {"history_games": total, "players": players}
+
+    def push_permission_overview(self, principal: MobilePrincipal) -> dict:
+        """Each player's most recently active phone, for officer follow-up."""
+        self._authorize(principal)
+        now = self.clock()
+        players = []
+        for row in self.repository.push_permission_overview(now):
+            # The phone that reported last is the one in use; older phones
+            # may be retired and should not count as reachable.
+            latest = max(row["reports"], key=lambda report: report[1], default=None)
+            summary = "unreported" if latest is None else latest[0]
+            players.append(
+                {
+                    "person_id": f"person_{row['person_id']}",
+                    "display_name": row["display_name"],
+                    "status": summary,
+                    "last_reported_at": (
+                        None if latest is None else latest[1].isoformat()
+                    ),
+                }
+            )
+        players.sort(
+            key=lambda player: (
+                PUSH_PERMISSION_ORDER.index(player["status"]),
+                player["display_name"],
+            )
+        )
+        counts = {status: 0 for status in PUSH_PERMISSION_ORDER}
+        for player in players:
+            counts[player["status"]] += 1
+        return {"generated_at": now.isoformat(), "counts": counts, "players": players}
 
     def reject_delivery(self, delivery_id: int) -> dict:
         if type(delivery_id) is not int or delivery_id <= 0:

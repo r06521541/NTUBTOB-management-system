@@ -12,7 +12,6 @@ from shared_module.mobile_notifications import (
     RejectingDeliveryAdapter,
 )
 
-
 NOW = datetime(2026, 8, 22, 12, tzinfo=timezone.utc)
 OFFICER = MobilePrincipal("session", 23, 7, "officer", "Officer", 1)
 BASIC = MobilePrincipal("basic-session", 24, 8, "basic", "Basic", 1)
@@ -50,6 +49,43 @@ class FakePublishingRepository:
         self.registrations.append(values)
         return True
 
+    def notification_recipient_directory(self, now, history_limit):
+        self.directory_window = history_limit
+        return {
+            "history_games": 4,
+            "players": [
+                {"person_id": 5, "name": "乙", "replied": 1},
+                {"person_id": 6, "name": "甲", "replied": 4},
+                {"person_id": 7, "name": "丙", "replied": 1},
+            ],
+        }
+
+    def record_push_permission(self, **values):
+        self.registrations.append(values)
+        return {"status": values["status"]}
+
+    def push_permission_overview(self, now):
+        later = datetime(2026, 8, 23, tzinfo=timezone.utc)
+        return [
+            {"person_id": 31, "display_name": "乙", "reports": []},
+            {
+                "person_id": 29,
+                "display_name": "甲",
+                "reports": [("denied", NOW), ("granted", later)],
+            },
+            {"person_id": 40, "display_name": "丙", "reports": [("denied", NOW)]},
+            {
+                "person_id": 42,
+                "display_name": "戊",
+                "reports": [("denied", later), ("granted", NOW)],
+            },
+            {
+                "person_id": 41,
+                "display_name": "丁",
+                "reports": [("unsupported", NOW)],
+            },
+        ]
+
 
 def draft():
     return {
@@ -64,9 +100,7 @@ def draft():
 class NotificationPublishingServiceTest(unittest.TestCase):
     def setUp(self):
         self.repository = FakePublishingRepository()
-        self.service = NotificationPublishingService(
-            self.repository, clock=lambda: NOW
-        )
+        self.service = NotificationPublishingService(self.repository, clock=lambda: NOW)
 
     def test_preview_is_server_expanded_bounded_and_deterministic(self):
         preview = self.service.preview(OFFICER, draft())
@@ -114,7 +148,9 @@ class NotificationPublishingServiceTest(unittest.TestCase):
             ),
         )
         for attempt in attempts:
-            with self.assertRaises((PermissionDenied, IdempotencyConflict, InvalidArgument)):
+            with self.assertRaises(
+                (PermissionDenied, IdempotencyConflict, InvalidArgument)
+            ):
                 attempt()
         self.assertEqual(self.repository.commits, [])
 
@@ -192,3 +228,99 @@ class NotificationPublishingServiceTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PushPermissionTrackingTest(unittest.TestCase):
+    def setUp(self):
+        self.repository = FakePublishingRepository()
+        self.service = NotificationPublishingService(self.repository, clock=lambda: NOW)
+
+    def test_report_stores_only_a_hash_of_the_installation(self):
+        result = self.service.report_push_permission(
+            BASIC,
+            installation_id="fictional-installation-0001",
+            platform="ios",
+            status="denied",
+        )
+        self.assertEqual(result, {"status": "denied"})
+        stored = self.repository.registrations[-1]
+        self.assertEqual(stored["person_id"], BASIC.person_id)
+        self.assertEqual(stored["session_id"], BASIC.session_id)
+        self.assertNotIn("fictional-installation", stored["installation_id_hash"])
+        self.assertEqual(len(stored["installation_id_hash"]), 64)
+        self.assertEqual(stored["now"], NOW)
+
+    def test_malformed_reports_are_rejected(self):
+        for installation_id, platform, status in (
+            ("short", "ios", "granted"),
+            ("fictional-installation-0001", "web", "granted"),
+            ("fictional-installation-0001", "ios", "maybe"),
+            ("fictional-installation-0001", "ios", "unreported"),
+            (None, "ios", "granted"),
+        ):
+            with self.subTest(platform=platform, status=status):
+                with self.assertRaises(InvalidArgument):
+                    self.service.report_push_permission(
+                        BASIC,
+                        installation_id=installation_id,
+                        platform=platform,
+                        status=status,
+                    )
+        self.assertEqual(self.repository.registrations, [])
+
+    def test_overview_needs_the_publishing_capability(self):
+        with self.assertRaises(PermissionDenied):
+            self.service.push_permission_overview(BASIC)
+
+    def test_overview_follows_each_players_latest_phone(self):
+        overview = self.service.push_permission_overview(OFFICER)
+        self.assertEqual(
+            [
+                (player["display_name"], player["status"])
+                for player in overview["players"]
+            ],
+            [
+                ("丙", "denied"),
+                ("戊", "denied"),
+                ("乙", "unreported"),
+                ("丁", "unsupported"),
+                ("甲", "granted"),
+            ],
+        )
+        self.assertEqual(
+            overview["counts"],
+            {
+                "denied": 2,
+                "not_determined": 0,
+                "unreported": 1,
+                "unsupported": 1,
+                "granted": 1,
+            },
+        )
+        self.assertEqual(overview["players"][2]["last_reported_at"], None)
+        self.assertEqual(
+            overview["players"][4]["last_reported_at"], "2026-08-23T00:00:00+00:00"
+        )
+        self.assertEqual(overview["players"][0]["person_id"], "person_40")
+
+
+class RecipientDirectoryTest(unittest.TestCase):
+    def setUp(self):
+        self.repository = FakePublishingRepository()
+        self.service = NotificationPublishingService(self.repository, clock=lambda: NOW)
+
+    def test_directory_needs_the_publishing_capability(self):
+        with self.assertRaises(PermissionDenied):
+            self.service.recipient_directory(BASIC)
+
+    def test_directory_sorts_by_reply_rate_then_name(self):
+        directory = self.service.recipient_directory(OFFICER)
+        self.assertEqual(self.repository.directory_window, 12)
+        self.assertEqual(directory["history_games"], 4)
+        self.assertEqual(
+            [
+                (p["display_name"], p["response_rate"], p["person_id"])
+                for p in directory["players"]
+            ],
+            [("甲", 100, "person_6"), ("丙", 25, "person_7"), ("乙", 25, "person_5")],
+        )

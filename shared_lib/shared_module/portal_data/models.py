@@ -806,6 +806,41 @@ class MobileDeviceRegistrationRecord(PortalDataBase):
     token_ciphertext: Mapped[Optional[str]] = mapped_column(Text, deferred=True)
 
 
+class MobilePushPermissionReportRecord(PortalDataBase):
+    """Latest notification permission an installation reported (0015)."""
+
+    __tablename__ = "mobile_push_permission_reports"
+    __table_args__ = (
+        UniqueConstraint(
+            "person_id",
+            "installation_id_hash",
+            name="uq_mobile_push_permission_installation",
+        ),
+        CheckConstraint(
+            "platform IN ('ios', 'android')",
+            name="ck_mobile_push_permission_platform",
+        ),
+        CheckConstraint(
+            "status IN ('granted', 'denied', 'not_determined', 'unsupported')",
+            name="ck_mobile_push_permission_status",
+        ),
+        {"schema": SCHEMA},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    person_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey(f"{SCHEMA}.people.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    installation_id_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    platform: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    reported_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
+
 class MobilePushAttemptRecord(PortalDataBase):
     __tablename__ = "mobile_push_attempts"
     __table_args__ = (

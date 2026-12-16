@@ -246,8 +246,14 @@ class _OnboardingPageState extends State<OnboardingPage> {
     ),
     (
       icon: Icons.sports_baseball_outlined,
-      title: '賽事與通知',
-      body: '看賽程、收通知，一鍵回覆能不能出席。',
+      title: '賽事與回覆',
+      body: '看賽程與活動，一鍵回覆能不能出席。',
+    ),
+    (
+      icon: Icons.notifications_active_outlined,
+      title: '開啟通知，不漏接',
+      body: '賽程異動、幹部提醒回覆、活動邀請都會推播到手機。'
+          '登入後會詢問一次；之後也能從首頁上方開啟。',
     ),
     (
       icon: Icons.cloud_off_outlined,

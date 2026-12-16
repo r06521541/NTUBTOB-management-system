@@ -1,8 +1,8 @@
-"""Grant or restore the staging tester's Officer role on the 0014 staging DB.
+"""Grant or restore the staging tester's Officer role on the 0014/0015 staging DB.
 
 ``mobile_staging_data`` classifies the pristine 0008 fixture and refuses the
 upgraded, in-use staging database. This operator only needs the head schema
-(exact 0014 table set), the fictional tester Person, the tester's linked LINE
+(exact 0014 or 0015 table set), the fictional tester Person, the tester's linked LINE
 identity and the append-only TASK-126 role audit chain. It changes nothing
 else: no sessions, no device registrations, no attendance.
 
@@ -44,6 +44,8 @@ try:
         _write_officer_transition,
     )
     from .mobile_staging_head_upgrade import (
+        PUSH_STEP_REVISION,
+        PUSH_STEP_TABLES,
         TARGET_REVISION,
         TARGET_TABLES,
         _revision,
@@ -64,6 +66,8 @@ except ImportError:  # pragma: no cover
         _write_officer_transition,
     )
     from mobile_staging_head_upgrade import (
+        PUSH_STEP_REVISION,
+        PUSH_STEP_TABLES,
         TARGET_REVISION,
         TARGET_TABLES,
         _revision,
@@ -78,8 +82,13 @@ def _role_state(connection, private_subject: str) -> str:
     """Classify the tester's role. Raises on anything unexpected."""
     if not connection.scalar(text("SELECT to_regnamespace('ntubtob') IS NOT NULL")):
         raise StagingContractError("Staging schema is missing; do not retry")
-    if _revision(connection) != TARGET_REVISION or _tables(connection) != TARGET_TABLES:
-        raise StagingContractError("Staging schema is not exact 0014; do not retry")
+    if (_revision(connection), _tables(connection)) not in {
+        (PUSH_STEP_REVISION, PUSH_STEP_TABLES),
+        (TARGET_REVISION, TARGET_TABLES),
+    }:
+        raise StagingContractError(
+            "Staging schema is not exact 0014 or 0015; do not retry"
+        )
     tester = (
         connection.execute(
             text(

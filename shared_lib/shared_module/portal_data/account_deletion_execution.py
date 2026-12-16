@@ -22,7 +22,7 @@ from datetime import datetime
 from typing import Callable, Optional
 from uuid import uuid4
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
@@ -40,6 +40,7 @@ from .models import (
     MobileAuthExchangeRecord,
     MobileDeviceRegistrationRecord,
     MobileNotificationRecipientRecord,
+    MobilePushPermissionReportRecord,
     MobileSessionRecord,
     PersonRecord,
 )
@@ -234,6 +235,18 @@ class AccountDeletionExecutor:
                 MobileNotificationRecipientRecord,
             ):
                 session.execute(delete(model).where(model.person_id == target_id))
+            # 0015 permission reports; absent while services run against 0014.
+            if session.scalar(
+                text(
+                    "SELECT to_regclass('ntubtob.mobile_push_permission_reports') "
+                    "IS NOT NULL"
+                )
+            ):
+                session.execute(
+                    delete(MobilePushPermissionReportRecord).where(
+                        MobilePushPermissionReportRecord.person_id == target_id
+                    )
+                )
             if identity_ids:
                 for model in (
                     AppleProviderCredentialRecord,

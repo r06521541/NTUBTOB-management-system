@@ -8,6 +8,7 @@ import 'package:ntubtob_portal/main.dart' as entrypoint;
 import 'package:ntubtob_portal/notification_center.dart';
 import 'package:ntubtob_portal/officer_prereview.dart';
 import 'package:ntubtob_portal/production_demo.dart';
+import 'package:ntubtob_portal/push_permission.dart';
 
 void main() {
   AppConfig config(ClientMode mode) => AppConfig.parse(
@@ -765,6 +766,41 @@ void main() {
     expect(probe.unexpectedTransportCalls, 0);
   });
 
+  testWidgets('notifications off: startup prompt, lasting banner, officer list',
+      (tester) async {
+    await pumpDemo(tester);
+    await tester.tap(find.byKey(const ValueKey('demo-persona-officer')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('push-permission-banner')), findsNothing);
+
+    await reveal(tester, find.byKey(const ValueKey('demo-push-off')));
+    await tester.tap(find.byKey(const ValueKey('demo-push-off')));
+    await tester.pumpAndSettle();
+    expect(
+        find.byKey(const ValueKey('push-permission-prompt')), findsOneWidget);
+    await tester
+        .tap(find.byKey(const ValueKey('push-permission-prompt-later')));
+    await tester.pumpAndSettle();
+
+    // Dismissing the prompt keeps the reminder on home.
+    expect(
+        find.byKey(const ValueKey('push-permission-banner')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('push-permission-enable')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('push-permission-banner')), findsNothing);
+    expect(find.text('已開啟通知'), findsOneWidget);
+
+    await reveal(
+        tester, find.byKey(const ValueKey('push-permission-overview-entry')));
+    await tester
+        .tap(find.byKey(const ValueKey('push-permission-overview-entry')));
+    await tester.pumpAndSettle();
+    expect(find.byType(PushPermissionOverviewPage), findsOneWidget);
+    expect(find.text('3 人收不到推播'), findsOneWidget);
+    expect(find.byKey(const ValueKey('push-permission-person_9101')),
+        findsOneWidget);
+  });
+
   testWidgets('Officer reminds one tracked player about this game', (
     tester,
   ) async {
@@ -789,7 +825,10 @@ void main() {
     expect(find.byType(OfficerNotificationPublishingPage), findsOneWidget);
     expect(find.byKey(const ValueKey('publishing-recipient')), findsOneWidget);
     expect(find.byKey(const ValueKey('publishing-person-id')), findsNothing);
-    expect(find.textContaining('提醒回覆：'), findsWidgets);
+    // A linked game fixes the title to date, time and opponent.
+    expect(
+        find.byKey(const ValueKey('publishing-fixed-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('publishing-title')), findsNothing);
     expect(
         find.byKey(const ValueKey('publishing-push-preview')), findsOneWidget);
     await tester.scrollUntilVisible(

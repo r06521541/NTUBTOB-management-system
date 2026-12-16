@@ -17,6 +17,7 @@ from shared_module.mobile_api import (
     Conflict,
     IdempotencyConflict,
     IdentityPending,
+    MobileApiError,
     MobilePrincipal,
     TokenPair,
 )
@@ -24,6 +25,7 @@ from sqlalchemy import Engine, and_, func, insert, literal, or_, select, text, u
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .domain import is_qualification_active
 from .identity_lifecycle import AUTHORITY_REVISIONS, IdentityLifecycleRepository
 from .models import (
     AccessAuditRecord,
@@ -31,6 +33,8 @@ from .models import (
     AppleProviderCredentialRecord,
     AppleProviderNotificationRecord,
     AuthIdentityRecord,
+    EventNotificationPublishAuditRecord,
+    LegacyGameAttendanceReplyRecord,
     LegacyGameRecord,
     LegacyLineUserRecord,
     LegacyMemberRecord,
@@ -42,6 +46,7 @@ from .models import (
     MobileNotificationRecipientRecord,
     MobileNotificationRecord,
     MobilePushAttemptRecord,
+    MobilePushPermissionReportRecord,
     MobileRefreshAttemptRecord,
     MobileRefreshTokenRecord,
     MobileSessionRecord,
@@ -1057,7 +1062,72 @@ class MobileRepository:
                     )
                 )
             rows = session.execute(statement).all()
-        return [self._notification_row(*row) for row in rows]
+            publishers = self._notification_publishers(
+                session, [row[0].id for row in rows], event_lifecycle_ready
+            )
+        return [
+            {
+                **self._notification_row(*row),
+                "publisher_name": publishers.get(row[0].id),
+            }
+            for row in rows
+        ]
+
+    @staticmethod
+    def _notification_publishers(
+        session: Session, notification_ids: list[int], event_lifecycle_ready: bool
+    ) -> dict[int, str]:
+        """Name of the officer who sent each notification, when one did.
+
+        Officer notices and event notices keep their sender in a publish
+        audit; automatic reminders have none and stay unnamed.
+        """
+        if not notification_ids:
+            return {}
+        actors = dict(
+            session.execute(
+                select(
+                    MobileNotificationPublishAuditRecord.notification_id,
+                    MobileNotificationPublishAuditRecord.actor_person_id,
+                ).where(
+                    MobileNotificationPublishAuditRecord.notification_id.in_(
+                        notification_ids
+                    )
+                )
+            ).all()
+        )
+        if event_lifecycle_ready:
+            actors.update(
+                session.execute(
+                    select(
+                        EventNotificationPublishAuditRecord.notification_id,
+                        EventNotificationPublishAuditRecord.actor_person_id,
+                    ).where(
+                        EventNotificationPublishAuditRecord.notification_id.in_(
+                            notification_ids
+                        )
+                    )
+                ).all()
+            )
+        if not actors:
+            return {}
+        names = {
+            person.id: (member.name if member else person.formal_name)
+            or person.display_name
+            for person, member in session.execute(
+                select(PersonRecord, LegacyMemberRecord)
+                .outerjoin(
+                    LegacyMemberRecord,
+                    LegacyMemberRecord.person_id == PersonRecord.id,
+                )
+                .where(PersonRecord.id.in_(set(actors.values())))
+            ).all()
+        }
+        return {
+            notification_id: names[person_id]
+            for notification_id, person_id in actors.items()
+            if names.get(person_id)
+        }
 
     def notification_detail(
         self, person_id: int, notification_id: int, now: datetime
@@ -1095,7 +1165,15 @@ class MobileRepository:
                 )
             )
             row = session.execute(statement).one_or_none()
-        return None if row is None else self._notification_row(*row)
+            if row is None:
+                return None
+            publishers = self._notification_publishers(
+                session, [row[0].id], event_lifecycle_ready
+            )
+        return {
+            **self._notification_row(*row),
+            "publisher_name": publishers.get(row[0].id),
+        }
 
     def notification_unread_count(self, person_id: int, now: datetime) -> int:
         statement = (
@@ -1218,12 +1296,47 @@ class MobileRepository:
                 )
             )
             return () if person_id is None else (person_id,)
-        if (
-            audience["type"] == "game"
-            and session.get(LegacyGameRecord, audience["game_id"]) is None
-        ):
-            return ()
+        if audience["type"] == "game":
+            game = session.get(LegacyGameRecord, audience["game_id"])
+            if game is None:
+                return ()
+            team = cls._active_team_recipient_ids(session, now)
+            guests = cls._game_guest_recipient_ids(session, game.start_datetime or now)
+            return tuple(sorted(set(team) | set(guests)))
         return cls._active_team_recipient_ids(session, now)
+
+    @staticmethod
+    def _game_guest_recipient_ids(
+        session: Session, game_start: datetime
+    ) -> tuple[int, ...]:
+        """Active people whose guest-player period covers the game start.
+
+        Same rule as game reply eligibility (DEC-081): a guest counts when
+        the qualification is active at the time the game begins.
+        """
+        rows = session.execute(
+            select(PersonRecord.id, PersonQualificationRecord)
+            .join(
+                PersonQualificationRecord,
+                PersonQualificationRecord.person_id == PersonRecord.id,
+            )
+            .where(
+                PersonRecord.portal_status == "active",
+                PersonQualificationRecord.qualification == "guest_player",
+            )
+        ).all()
+        return tuple(
+            sorted(
+                person_id
+                for person_id, qualification in rows
+                if is_qualification_active(
+                    qualification.status,
+                    qualification.valid_from,
+                    qualification.valid_until,
+                    game_start,
+                )
+            )
+        )
 
     def expand_notification_recipients(
         self, audience: dict, now: datetime
@@ -1453,6 +1566,158 @@ class MobileRepository:
                 }
         except IntegrityError:
             raise Conflict("device registration is unavailable") from None
+
+    @staticmethod
+    def _require_permission_reports(session: Session) -> None:
+        # The table arrives in 0015; services also run against 0014 during rollout.
+        if not session.scalar(
+            text(
+                "SELECT to_regclass('ntubtob.mobile_push_permission_reports') "
+                "IS NOT NULL"
+            )
+        ):
+            raise MobileApiError("push permission reports are unavailable")
+
+    def record_push_permission(self, **values) -> dict:
+        with Session(self.engine) as session, session.begin():
+            self._require_permission_reports(session)
+            self._lock_current_device_session(session, values, verify_platform=True)
+            report = session.scalar(
+                select(MobilePushPermissionReportRecord)
+                .where(
+                    MobilePushPermissionReportRecord.person_id == values["person_id"],
+                    MobilePushPermissionReportRecord.installation_id_hash
+                    == values["installation_id_hash"],
+                )
+                .with_for_update()
+            )
+            if report is None:
+                session.add(
+                    MobilePushPermissionReportRecord(
+                        person_id=values["person_id"],
+                        installation_id_hash=values["installation_id_hash"],
+                        platform=values["platform"],
+                        status=values["status"],
+                        reported_at=values["now"],
+                    )
+                )
+            else:
+                report.platform = values["platform"]
+                report.status = values["status"]
+                report.reported_at = values["now"]
+            return {"status": values["status"]}
+
+    def notification_recipient_directory(
+        self, now: datetime, history_limit: int
+    ) -> dict:
+        """Active team players with replies over the last invited games.
+
+        Same counting as the attendance report: a reply is any latest
+        attending or not-attending answer to an invited, not cancelled game
+        that has already started.
+        """
+        with Session(self.engine) as session:
+            games = session.scalars(
+                select(LegacyGameRecord.id)
+                .where(
+                    LegacyGameRecord.invitation_time.is_not(None),
+                    LegacyGameRecord.cancellation_time.is_(None),
+                    LegacyGameRecord.start_datetime.is_not(None),
+                    LegacyGameRecord.start_datetime < now,
+                )
+                .order_by(LegacyGameRecord.start_datetime.desc())
+                .limit(history_limit)
+            ).all()
+            people = session.execute(
+                select(PersonRecord, LegacyMemberRecord, PersonQualificationRecord)
+                .outerjoin(
+                    LegacyMemberRecord,
+                    LegacyMemberRecord.person_id == PersonRecord.id,
+                )
+                .join(
+                    PersonQualificationRecord,
+                    PersonQualificationRecord.person_id == PersonRecord.id,
+                )
+                .where(
+                    PersonRecord.portal_status == "active",
+                    PersonQualificationRecord.qualification == "team_player",
+                )
+                .order_by(PersonRecord.id)
+            ).all()
+            active = [
+                (person, member)
+                for person, member, qualification in people
+                if is_qualification_active(
+                    qualification.status,
+                    qualification.valid_from,
+                    qualification.valid_until,
+                    now,
+                )
+            ]
+            by_member = {
+                member.id: person.id for person, member in active if member is not None
+            }
+            latest: dict[tuple[int, int], int] = {}
+            if games:
+                for reply in session.scalars(
+                    select(LegacyGameAttendanceReplyRecord)
+                    .where(LegacyGameAttendanceReplyRecord.game_id.in_(games))
+                    .order_by(
+                        LegacyGameAttendanceReplyRecord.game_id,
+                        LegacyGameAttendanceReplyRecord.updated_at.desc(),
+                        LegacyGameAttendanceReplyRecord.id.desc(),
+                    )
+                ):
+                    person_id = reply.person_id or by_member.get(reply.member_id)
+                    if person_id is not None:
+                        latest.setdefault((reply.game_id, person_id), reply.reply)
+            return {
+                "history_games": len(games),
+                "players": [
+                    {
+                        "person_id": person.id,
+                        "name": (member.name if member else person.formal_name)
+                        or person.display_name,
+                        "replied": sum(
+                            latest.get((game_id, person.id)) in (1, 2, 3, 4, 5)
+                            for game_id in games
+                        ),
+                    }
+                    for person, member in active
+                ],
+            }
+
+    def push_permission_overview(self, now: datetime) -> list[dict]:
+        """Active team players with every installation's latest report."""
+        with Session(self.engine) as session:
+            self._require_permission_reports(session)
+            person_ids = self._active_team_recipient_ids(session, now)
+            if not person_ids:
+                return []
+            names = dict(
+                session.execute(
+                    select(PersonRecord.id, PersonRecord.display_name).where(
+                        PersonRecord.id.in_(person_ids)
+                    )
+                ).all()
+            )
+            reports: dict[int, list[tuple[str, datetime]]] = {}
+            for person_id, status, reported_at in session.execute(
+                select(
+                    MobilePushPermissionReportRecord.person_id,
+                    MobilePushPermissionReportRecord.status,
+                    MobilePushPermissionReportRecord.reported_at,
+                ).where(MobilePushPermissionReportRecord.person_id.in_(person_ids))
+            ):
+                reports.setdefault(person_id, []).append((status, reported_at))
+            return [
+                {
+                    "person_id": person_id,
+                    "display_name": names[person_id],
+                    "reports": reports.get(person_id, []),
+                }
+                for person_id in person_ids
+            ]
 
     def revoke_fake_device(self, **values) -> bool:
         with Session(self.engine) as session, session.begin():
