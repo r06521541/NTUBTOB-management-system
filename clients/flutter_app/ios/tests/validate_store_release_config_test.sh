@@ -254,6 +254,14 @@ expect_status 0 'staging TestFlight contract' \
   DART_DEFINES="$real_staging_defines" \
   IOS_DISTRIBUTION_CHANNEL=testflight
 
+# DEC-117: the team TestFlight build uses the production backend without the
+# public App Store Apple sign-in gates.
+# shellcheck disable=SC2086
+expect_status 0 'production TestFlight contract' \
+  $common_release_env \
+  DART_DEFINES="$real_production_defines" \
+  IOS_DISTRIBUTION_CHANNEL=testflight
+
 # A complete scan must reject trailing conflicting or malformed entries rather
 # than returning the first matching release-critical definition.
 # shellcheck disable=SC2086

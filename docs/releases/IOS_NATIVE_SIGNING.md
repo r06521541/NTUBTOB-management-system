@@ -118,12 +118,14 @@ metadata where available, and verify bindings rather than make Owner retype it):
 | Variable | Meaning |
 | --- | --- |
 | `IOS_TEAM_ID` | Existing Apple Team, ten uppercase letters/digits |
-| `IOS_API_BASE_URL` | Exact `mobile-api-staging` URL in `ntubtob-mobile-staging` |
-| `IOS_LINE_CHANNEL_ID` | Existing staging LINE Login channel, numeric |
+| `IOS_API_BASE_URL` | Exactly `https://mobile-api-556891917512.asia-east1.run.app` (production `mobile-api`, DEC-117) |
+| `IOS_LINE_CHANNEL_ID` | The Web Portal's production LINE Login channel, numeric |
 | `IOS_GOOGLE_CLIENT_ID` | Existing Google **iOS** client for this bundle |
 | `IOS_GOOGLE_SERVER_CLIENT_ID` | Existing Google Web/server client, distinct from iOS |
 
-The code's staging service-name check is not proof of GCP project ownership.
+Since DEC-117 the build uses `APP_FLAVOR=production` with the TestFlight channel; the
+Apple sign-in gates still apply only to an App Store release. The Firebase input
+must be the production project's `GoogleService-Info.plist`.
 Before live dispatch, Main must independently verify the exact configured URL,
 provider/App/Team binding, Environment protections, old run terminal/transfer
 absence, no active competing execution, reviewed main SHA and cost budget.
