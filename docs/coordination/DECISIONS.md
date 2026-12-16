@@ -1,7 +1,7 @@
 # 現行決策
 
 只列仍然有效的決策，每條保留原編號。原文（含 DEC-001～116 的完整敘述與已失效的流程決策）見
-[`archive/governance/`](archive/governance/)；歷史原文不授權現在的操作。新決策從 **DEC-117** 開始編號。
+[`archive/governance/`](archive/governance/)；歷史原文不授權現在的操作。新決策從 **DEC-118** 開始編號。
 
 ## 授權與營運
 
@@ -46,10 +46,13 @@
   mutation 必須在線。原生 LINE Login 由後端驗證 ID token 與 nonce。demo、staging、production 嚴格分離。
 - **DEC-095 App 通知**：推播、Discord、收件者展開與 audit 由後端負責，App 不持有渠道 secret。
 - **DEC-103 / 104 Android**：package `tw.org.ntubtob.portal`，Play App Signing，upload key 只從 repository 外注入；
-  Closed Testing 只連 staging。公開發布需重新核對並由 Owner 核准。
+  Closed Testing 改接正式環境（DEC-117）。公開發布需重新核對並由 Owner 核准。
 - **DEC-105 / 108～111 iOS**：Apple 發布主體為個人帳號。iOS 以 Xcode archive／export 交付；簽署材料與 ASC
   上傳金鑰保存在 GitHub Environment `ios-native-signing`，只在 ephemeral macOS runner 使用，不進 log／artifact。
-  IOS-TF-01 授權只限 Owner 本人的 staging TestFlight（已交付 build2）；其他測試者、production 或公開發布需 Owner 核准。
+  TestFlight 改接正式環境給隊友使用（DEC-117）；公開發布需 Owner 核准。
+- **DEC-117 首發渠道**（Owner 2026-12-16）：隊友用 iOS TestFlight 與 Android Closed Testing 安裝，兩者接正式後端
+  （取代原本「只連 staging」）；staging 改由本機／開發 build 測試。推播用正式專案 `ntubtob-schedule-405614` 加上
+  Firebase。首發只開 LINE 登入；Google 登入等 OAuth 改為正式發布後再開，Apple 登入維持關閉到公開上架前。
 - **DEC-107 Crash reporting**：預設關閉、使用者 opt-in、只存本機的匿名固定格式；尚未選定 provider。
 
 ## 帳號刪除
