@@ -5,7 +5,9 @@
 
 ## 正式環境（最近紀錄）
 
-- Web Portal `web-portal-00054-rtp` 100%（image commit `0d6efac`）；identity maintenance 開啟。
+- Web Portal `web-portal-00055-4nk` 100%（2026-12-16 部署 main `4bf47bc`，回復版本 `00054-rtp`）；identity maintenance 開啟。
+  新版必須設定 `WEB_PORTAL_ADMIN_AUTHORITY_MODE: "legacy_allowlist"`（與 DB `portal_authority_state` 一致），
+  缺少時所有人都無法登入；部署工具不檢查這個 key，部署前要確認 env 檔有這一行。Owner 已登入驗收。
 - 2026-12-14 部署 main `2da5fb0`（賽程同步、新爬蟲與定稿文字）：
   - `update-game-schedule-00029-dow`（加掛 `CHANNEL_ACCESS_TOKEN`）、`game-crawl-00012-lej`（讀聯盟 JSON）；
   - `notify-cronjob-service-00018-xwk`、`game-broadcast-service-00035-vc9`（private）；
