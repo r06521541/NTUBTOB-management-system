@@ -22,6 +22,8 @@ class _Messaging implements PushMessagingPort {
   bool grantOnRequest = true;
   int prompts = 0;
   int firebaseCalls = 0;
+  int showWhileOpenCalls = 0;
+  bool failShowWhileOpen = false;
   String? current = _token;
   final refreshes = StreamController<String>.broadcast();
 
@@ -49,6 +51,13 @@ class _Messaging implements PushMessagingPort {
   Stream<String> get tokenRefresh {
     firebaseCalls++;
     return refreshes.stream;
+  }
+
+  @override
+  Future<void> showWhileOpen() async {
+    firebaseCalls++;
+    showWhileOpenCalls++;
+    if (failShowWhileOpen) throw StateError('fictional provider failure');
   }
 }
 
@@ -207,6 +216,58 @@ void main() {
     await pumpEventQueue();
     await push.sync();
     expect(bodies.map((body) => body['token']), [_token, '$_token-rotated']);
+  });
+
+  test('iOS shows banners in the foreground once notifications are allowed',
+      () async {
+    final (session, bodies) = await _session0();
+    final messaging = _Messaging()..granted = true;
+    final push =
+        PushRegistration(messaging, optIn: PushOptIn.memory(initial: true));
+    addTearDown(push.dispose);
+    await push.attach(session);
+    await push.sync();
+    expect(messaging.showWhileOpenCalls, 1);
+    expect(bodies, hasLength(1));
+  });
+
+  test('foreground banners wait for opt-in and iOS permission', () async {
+    final (session, _) = await _session0();
+    final notOptedIn = _Messaging()..granted = true;
+    final first = PushRegistration(notOptedIn);
+    addTearDown(first.dispose);
+    await first.attach(session);
+    expect(notOptedIn.showWhileOpenCalls, 0);
+
+    final denied = _Messaging();
+    final second =
+        PushRegistration(denied, optIn: PushOptIn.memory(initial: true));
+    addTearDown(second.dispose);
+    await second.attach(session);
+    expect(denied.showWhileOpenCalls, 0);
+
+    final tapped = _Messaging();
+    final third = PushRegistration(tapped);
+    addTearDown(third.dispose);
+    await third.attach(session);
+    expect(tapped.showWhileOpenCalls, 0);
+    expect(await third.requestPermission(), isTrue);
+    expect(tapped.showWhileOpenCalls, 1);
+  });
+
+  test('a foreground option failure still registers the token', () async {
+    final (session, bodies) = await _session0();
+    final messaging = _Messaging()
+      ..granted = true
+      ..failShowWhileOpen = true;
+    final push =
+        PushRegistration(messaging, optIn: PushOptIn.memory(initial: true));
+    addTearDown(push.dispose);
+    await push.attach(session);
+    expect(bodies, hasLength(1));
+    messaging.failShowWhileOpen = false;
+    await push.sync();
+    expect(messaging.showWhileOpenCalls, 2);
   });
 
   test('failed registration is retried on the next sync', () async {
