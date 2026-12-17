@@ -34,6 +34,12 @@ class LocalPreferences {
       await store.read('${_prefix}onboarding') == 'complete';
   Future<void> completeOnboarding() =>
       store.write('${_prefix}onboarding', 'complete');
+
+  /// The one-time "moving over from LINE" tour on this device.
+  Future<bool> lineWelcomeSeen() async =>
+      await store.read('${_prefix}line_welcome') == 'seen';
+  Future<void> markLineWelcomeSeen() =>
+      store.write('${_prefix}line_welcome', 'seen');
   Future<bool> pushEnabled() async =>
       await store.read('${_prefix}push') == 'enabled';
   Future<void> enablePush() => store.write('${_prefix}push', 'enabled');
@@ -217,14 +223,61 @@ class _LocalPreferencesPageState extends State<LocalPreferencesPage> {
   }
 }
 
+/// One tour page. [image] is an optional asset screenshot shown instead of the
+/// icon; [imageLabel] describes it for screen readers.
+typedef OnboardingStep = ({
+  IconData? icon,
+  String title,
+  String body,
+  String? image,
+  String? imageLabel,
+});
+
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({
     super.key,
     required this.onComplete,
     this.supportAction = const SupportAppInfoAction(),
+    this.steps = firstLaunchSteps,
   });
   final Widget supportAction;
   final Future<void> Function() onComplete;
+
+  /// Pages shown in order; the first page shows the team logo when its icon
+  /// is null.
+  final List<OnboardingStep> steps;
+
+  static const List<OnboardingStep> firstLaunchSteps = [
+    (
+      icon: null,
+      title: '歡迎使用隊務系統',
+      body: '用同一個入口掌握賽事、回覆與隊務通知。',
+      image: null,
+      imageLabel: null,
+    ),
+    (
+      icon: Icons.sports_baseball_outlined,
+      title: '賽事與回覆',
+      body: '看賽程與活動，一鍵回覆能不能出席。',
+      image: null,
+      imageLabel: null,
+    ),
+    (
+      icon: Icons.notifications_active_outlined,
+      title: '開啟通知，不漏接',
+      body: '賽程異動、幹部提醒回覆、活動邀請都會推播到手機。'
+          '登入後會詢問一次；之後也能從首頁上方開啟。',
+      image: null,
+      imageLabel: null,
+    ),
+    (
+      icon: Icons.cloud_off_outlined,
+      title: '離線也能看',
+      body: '沒有網路時也能看上次的資料，畫面會標示可能不是最新。',
+      image: null,
+      imageLabel: null,
+    ),
+  ];
   @override
   State<OnboardingPage> createState() => _OnboardingPageState();
 }
@@ -238,35 +291,11 @@ class _OnboardingPageState extends State<OnboardingPage> {
     super.dispose();
   }
 
-  static const _pages = [
-    (
-      icon: null,
-      title: '歡迎使用隊務系統',
-      body: '用同一個入口掌握賽事、回覆與隊務通知。',
-    ),
-    (
-      icon: Icons.sports_baseball_outlined,
-      title: '賽事與回覆',
-      body: '看賽程與活動，一鍵回覆能不能出席。',
-    ),
-    (
-      icon: Icons.notifications_active_outlined,
-      title: '開啟通知，不漏接',
-      body: '賽程異動、幹部提醒回覆、活動邀請都會推播到手機。'
-          '登入後會詢問一次；之後也能從首頁上方開啟。',
-    ),
-    (
-      icon: Icons.cloud_off_outlined,
-      title: '離線也能看',
-      body: '沒有網路時也能看上次的資料，畫面會標示可能不是最新。',
-    ),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final tokens = context.appTokens;
     final textTheme = Theme.of(context).textTheme;
-    final last = _page == _pages.length - 1;
+    final last = _page == widget.steps.length - 1;
     return Scaffold(
       backgroundColor: appBrandNavy,
       appBar: AppBar(
@@ -290,12 +319,15 @@ class _OnboardingPageState extends State<OnboardingPage> {
               controller: _controller,
               onPageChanged: (value) => setState(() => _page = value),
               children: [
-                for (final page in _pages)
+                for (final page in widget.steps)
                   SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(32, 24, 32, 24),
                     child: Column(children: [
                       const SizedBox(height: 24),
-                      if (page.icon == null)
+                      if (page.image case final image?)
+                        _OnboardingScreenshot(
+                            asset: image, label: page.imageLabel ?? page.title)
+                      else if (page.icon == null)
                         const AppTeamLogo(size: 176)
                       else
                         Container(
@@ -327,7 +359,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
             child: Row(children: [
-              for (var index = 0; index < _pages.length; index++)
+              for (var index = 0; index < widget.steps.length; index++)
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
                   margin: const EdgeInsets.only(right: 6),
@@ -361,6 +393,29 @@ class _OnboardingPageState extends State<OnboardingPage> {
             ]),
           ),
         ]),
+      ),
+    );
+  }
+}
+
+class _OnboardingScreenshot extends StatelessWidget {
+  const _OnboardingScreenshot({required this.asset, required this.label});
+  final String asset;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final height =
+        (MediaQuery.sizeOf(context).height * 0.48).clamp(240.0, 440.0);
+    return Container(
+      constraints: BoxConstraints(maxHeight: height),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: appBrandGold, width: 2),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: Image.asset(asset, semanticLabel: label, fit: BoxFit.contain),
       ),
     );
   }

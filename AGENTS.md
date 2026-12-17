@@ -65,6 +65,8 @@ Python 3.10 的 Flask／Functions Framework 服務部署在 Google Cloud，加�
 - Python 格式：`python -m tools.repository_quality check --working-tree`；需要時
   `python -m tools.repository_quality format --paths <owned files>`。不要跑全庫 `make format`。
 - Flutter：在 `clients/flutter_app` 跑 `flutter analyze` 與相關 `flutter test`。
+- 改到 App 使用流程（分頁、出席回覆、登入、通知、支援頁）時，回顧
+  [`docs/user-guide/LINE_TO_APP.md`](docs/user-guide/LINE_TO_APP.md) 與 App 內 LINE 導覽，並在 PR 說明寫明結果。
 - 交付前：`git diff --check`、`git status --short`。
 - Windows 上 Black 多檔執行若卡住，改逐檔檢查；Makefile 依賴 Unix 工具時直接跑 Python 指令，不改 Makefile。
 - Checksum-locked 文字 artifact 先把 CRLF 轉 LF 再算 SHA-256，沿用既有 generator／verifier，不用 `Get-FileHash` 重產。

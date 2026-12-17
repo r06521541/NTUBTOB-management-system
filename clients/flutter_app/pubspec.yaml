@@ -27,6 +27,7 @@ flutter:
   assets:
     - assets/fonts/OFL.txt
     - assets/brand/team_logo.png
+    - assets/tour/
   fonts:
     - family: BarlowCondensed
       fonts:

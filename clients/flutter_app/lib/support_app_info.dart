@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
 import 'account_deletion.dart';
+import 'line_welcome.dart';
 
 class AppBuildMetadata {
   const AppBuildMetadata({this.version, this.build});
@@ -63,6 +64,26 @@ class SupportAppInfoPage extends StatelessWidget {
             subtitle: '了解資料來源、通知方式與目前安裝版本。',
           ),
           const SizedBox(height: 20),
+          _SupportGroup(children: [
+            ListTile(
+              key: const ValueKey('line-welcome-entry'),
+              contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+              leading: const _SupportIcon(icon: Icons.waving_hand_outlined),
+              title: Text('從 LINE 搬來的使用導覽',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700)),
+              subtitle: Text('以前在 LINE 做的事，現在在 App 哪裡',
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: tokens.muted)),
+              trailing: Icon(Icons.chevron_right, color: tokens.muted),
+              onTap: () => showLineWelcome(Navigator.of(context)),
+            ),
+          ]),
+          const SizedBox(height: 16),
           if (deletionClient != null) ...[
             _SupportGroup(children: [
               ListTile(
