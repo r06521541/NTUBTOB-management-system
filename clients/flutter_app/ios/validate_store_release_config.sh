@@ -314,7 +314,7 @@ fi
   fail 'TestFlight and App Store candidates must use the Release configuration'
 
 case "$app_flavor:$distribution_channel" in
-  staging:testflight|production:app-store) ;;
+  staging:testflight|production:testflight|production:app-store) ;;
   *) fail 'iOS flavor and distribution channel are missing or mixed' ;;
 esac
 
@@ -363,7 +363,9 @@ require_external_value PROVISIONING_PROFILE_SPECIFIER \
 require_external_value EXPANDED_CODE_SIGN_IDENTITY \
   "${EXPANDED_CODE_SIGN_IDENTITY:-}"
 
-if [ "$app_flavor" = staging ]; then
+# TestFlight (staging or the team's production backend, DEC-117) stops here;
+# only a public App Store release needs the Apple sign-in gates below.
+if [ "$distribution_channel" = testflight ]; then
   exit 0
 fi
 

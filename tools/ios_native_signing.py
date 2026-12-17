@@ -50,6 +50,10 @@ INPUT_NAMES = (
     "IOS_FIREBASE_PLIST_BASE64",
 )
 # GoogleService-Info.plist key -> Dart define, with a shape guard per value.
+# The one production mobile API (project ntubtob-schedule-405614, DEC-117).
+PRODUCTION_API_BASE_URL_PATTERN = (
+    r"https://mobile-api-556891917512\.asia-east1\.run\.app"
+)
 FIREBASE_VALUES = {
     "API_KEY": ("FIREBASE_API_KEY", r"[A-Za-z0-9_-]{20,100}"),
     "GOOGLE_APP_ID": ("FIREBASE_APP_ID", r"1:[0-9]{1,20}:ios:[0-9a-f]{1,40}"),
@@ -232,7 +236,7 @@ def validate_metadata(env):
         "IOS_TEAM_ID": r"[A-Z0-9]{10}",
         "IOS_VERSION": r"[1-9][0-9]{0,3}\.[0-9]{1,4}\.[0-9]{1,4}",
         "IOS_BUILD_NUMBER": r"[1-9][0-9]{0,8}",
-        "IOS_API_BASE_URL": r"https://mobile-api-staging-(?:[a-z0-9]+-[a-z]{2}\.a|[0-9]+\.asia-east1)\.run\.app",
+        "IOS_API_BASE_URL": PRODUCTION_API_BASE_URL_PATTERN,
         "IOS_LINE_CHANNEL_ID": r"[0-9]{6,20}",
         "IOS_GOOGLE_CLIENT_ID": r"[A-Za-z0-9_-]{6,200}\.apps\.googleusercontent\.com",
         "IOS_GOOGLE_SERVER_CLIENT_ID": r"[A-Za-z0-9_-]{6,200}\.apps\.googleusercontent\.com",
@@ -246,8 +250,7 @@ def validate_metadata(env):
         "google_clients",
         "CLIENTS_MUST_DIFFER",
     )
-    # Naming is only a guard. Main separately verifies the exact Cloud Run URL's
-    # isolated project/service ownership before approving the Environment/run.
+    # DEC-117: TestFlight serves the team from the one production mobile API.
     return {key: env[key] for key in patterns}
 
 
@@ -589,7 +592,7 @@ class Baseline:
     def configure(self, profile, uuid, selector, firebase=None):
         self.stage = "config"
         defs = {
-            "APP_FLAVOR": "staging",
+            "APP_FLAVOR": "production",
             "CLIENT_MODE": "real",
             "RELEASE_SCOPE": "basic",
         }

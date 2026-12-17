@@ -37,7 +37,7 @@ def metadata():
         "IOS_TEAM_ID": TEAM,
         "IOS_VERSION": "1.2.3",
         "IOS_BUILD_NUMBER": "42",
-        "IOS_API_BASE_URL": "https://mobile-api-staging-fictional-de.a.run.app",
+        "IOS_API_BASE_URL": "https://mobile-api-556891917512.asia-east1.run.app",
         "IOS_LINE_CHANNEL_ID": "1234567890",
         "IOS_GOOGLE_CLIENT_ID": "fictional-ios.apps.googleusercontent.com",
         "IOS_GOOGLE_SERVER_CLIENT_ID": "fictional-web.apps.googleusercontent.com",
@@ -264,6 +264,12 @@ class BaselineTests(unittest.TestCase):
             seen["entitlements"], {"com.apple.developer.applesignin": ["Default"]}
         )
         self.assertFalse(any(key.startswith("FIREBASE_") for key in seen["defines"]))
+        # DEC-117: TestFlight is the team's production build.
+        self.assertEqual(seen["defines"]["APP_FLAVOR"], "production")
+        self.assertEqual(
+            seen["defines"]["API_BASE_URL"],
+            "https://mobile-api-556891917512.asia-east1.run.app",
+        )
 
     def test_firebase_input_enables_push_entitlement_and_defines(self):
         api_key = "fictional-firebase-api-key-0123456789"
@@ -326,9 +332,12 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(result["failure"]["stage"], "profile_input")
         self.assertEqual(self.commands.calls, [])
 
-    def test_metadata_rejects_production_mixed_or_injected_values(self):
+    def test_metadata_rejects_unapproved_mixed_or_injected_values(self):
         for key, value in (
             ("IOS_API_BASE_URL", "https://production.invalid"),
+            # DEC-117: TestFlight no longer targets the staging API.
+            ("IOS_API_BASE_URL", "https://mobile-api-staging-fictional-de.a.run.app"),
+            ("IOS_API_BASE_URL", "https://mobile-api-556891917512.asia-east1.run.app/"),
             ("IOS_GOOGLE_CLIENT_ID", metadata()["IOS_GOOGLE_SERVER_CLIENT_ID"]),
             ("IOS_TEAM_ID", "TEAM\nINJECT=YES"),
             ("IOS_BUILD_NUMBER", "0"),
