@@ -1,6 +1,6 @@
 # 專案狀態
 
-更新：2026-12-16。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
+更新：2026-12-17。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
 [`archive/`](archive/)。外部狀態是最近一次紀錄，不是即時盤點，動手前要重新唯讀確認。
 
 ## 正式環境（最近紀錄）
@@ -20,6 +20,16 @@
   [`portal-data-0009-to-0014.sql`](../operations/sql/portal-data-0009-to-0014.sql) 套用，前後檢查皆符合、既有資料筆數不變）。
   `portal_authority_state` 為 `legacy_allowlist`：管理權仍由 `WEB_PORTAL_ADMIN_MEMBER_IDS` allowlist 決定。
 - 197 位 Member／Person、56 組已配對 LINE 身分（Phase C 時的資料）。
+- Mobile API（DEC-117，尚無 App 連線）：
+  - Cloud Run `mobile-api`（公開、`allUsers` invoker），revision `mobile-api-00002-hhz`，image main `9c657fd`，
+    網址 `https://mobile-api-556891917512.asia-east1.run.app`；服務帳號 `mobile-api-runtime`。
+  - DB 沿用 Web Portal 的 `DSN_*` 與 `supabase-database-password`；金鑰 Secret `mobile-api-access-signing-key`、
+    `mobile-api-refresh-replay-key`、`mobile-api-push-token-key`（各 v1）；服務帳號只能讀這四個 Secret。
+  - `MOBILE_API_AUDIENCE` 是 Web Portal 的 LINE Login channel（App 設定已由 Owner 補上）；
+    `MOBILE_API_GOOGLE_AUDIENCES` 與 staging 同一個 client，Google 登入只有 OAuth 測試名單可用；Apple 未設定。
+  - 推播：Firebase 在本專案（iOS／Android App 與 APNs 金鑰已由 Owner 設定）；Cloud Run job `mobile-push-drain`
+    由 Scheduler `mobile-push-drain-every-5-minutes` 觸發，2026-12-17 手動與排程各跑一次成功（尚無裝置，未實際送出推播）。
+  - 回復：刪除 service、job、Scheduler 與 `mobile-api-runtime` 的 FCM 權限；不影響其他服務。
 
 ## Staging（Owner 自建隔離沙盒）
 
@@ -33,9 +43,9 @@
 
 ## 已在 main、尚未上線
 
-- `0010`～`0014` 的 schema 已在正式 DB，但用到它們的 Portal 新版與 mobile API 尚未部署到正式環境。
-- 推播（FCM／APNs）：裝置註冊、token 加密保存、drain job；正式環境的 token 金鑰 Secret、drain job 與 Scheduler、
-  Firebase／APNs 設定都尚未建立。
+- Migration `0015_push_permission_reports`（App 推播權限回報）：升級 SQL 見 PR #325。**目前線上的 web-portal、
+  mobile-api 與 drain job 都不接受 0015**（Portal 會讓所有人無法登入），要先部署已接受 0015 的 main 再執行 SQL。
+- Web Portal 套用 App 外觀與用語（#323）與 App UI 改版（#301～#319）尚未部署／打包。
 - 帳號刪除（DEC-116）：App 內申請、Portal「帳號刪除申請」頁由管理員執行、App 告知 30 天內完成。
 - Apple 首次登入與 Portal 人工核可（DEC-112），預設關閉。
 - Event 通知與 guest-player 生命週期、持久管理員權限（尚未 cutover）。
@@ -49,11 +59,14 @@
 ## App
 
 - Flutter App：LINE／Google／Apple 登入、賽程與出席、Event／Activity、通知、帳號狀態、支援頁；離線唯讀。
+- DEC-117：隊友用 TestFlight／Android Closed Testing 安裝並接正式後端；先只開 LINE 登入。
 - iOS：`tw.org.ntubtob.portal` build 1.0.0(7) 已透過 TestFlight 給 Owner 本人內測（staging）；含推播，
   使用者允許通知前不初始化 Firebase；宣告只用豁免加密（`ITSAppUsesNonExemptEncryption` = NO）。
   已知問題：推播 build 的「開啟系統設定」按鈕沒有作用。
   Apple／LINE 真機登入、其他裝置與公開發布尚未驗收。
-- Android：Closed Testing 方向已定（DEC-103／104），連 staging。
+- iOS 打包工具改接正式 mobile-api：PR #324（CI 的 macOS runner 多次排不到）。打包前 Owner 要更新 GitHub
+  Environment `ios-native-signing` 的 `IOS_API_BASE_URL`、`IOS_LINE_CHANNEL_ID` 與正式 Firebase plist。
+- Android：Closed Testing 的 Gradle、release contract 與 App 設定載入仍限定 staging，也還沒接推播；待另開 PR。
 - 匿名 crash reporting 預設關閉、只存本機；尚無上傳端。
 
 ## 下一步／待決定
@@ -62,9 +75,10 @@
    runtime 值（Secret），各自需要 Owner 核准；先在 staging 用 DEC-115 測試身分驗收。
 2. 隱私說明草稿 [`MOBILE_PRIVACY_DRAFT`](../releases/MOBILE_PRIVACY_DRAFT.md) 同步「30 天內完成」與保留範圍；
    正式隱私政策、保存期限與商店隱私問卷尚未決定。
-3. 推播上線：建立 token 金鑰 Secret、drain job 與 Scheduler、正式 Firebase／APNs，
-   各自需要 Owner 核准；Officer 發布 → 預覽 → 確認這段只能在正式環境首次驗收。
-4. 正式 App 上線時，為未回覆提醒建 20:00 的 Scheduler（notify cron `POST /run-attendance-nudges`，Owner 核准）。
+3. 正式 App 上線（DEC-117）：合併 #324 → 更新 iOS signing Environment → 跑簽署 workflow 上傳 TestFlight →
+   Owner 本人驗收（LINE 登入、出席、通知、推播、Officer 發布）→ 開放隊友並建 20:00 未回覆提醒 Scheduler。
+   打包內容若含 0015 功能，先完成上面的 0015 順序並重新部署 mobile-api。
+4. 費用：staging drain 已改每 5 分鐘（2026-12-16）；可再考慮清舊映像檔（正式專案約 10 GB）與刪暫停的 `Test` Scheduler。
 5. 持久管理員權限 cutover、Event 功能上線，依需要另排。
 6. iOS 上傳前改用 Xcode 27（Apple 2027-04 起要求）。
 7. 比賽來源欄位與手動新增比賽（待做，需 migration，編號排在 App 推播權限回報的 `0015` 之後）：
