@@ -3714,6 +3714,33 @@ void main() {
     expect(transport.calls, hasLength(1));
   });
 
+  testWidgets('loading reply badge is as tall as the loaded one',
+      (tester) async {
+    final gate = Completer<void>();
+    final transport = QueueTransport()
+      ..getGate = gate
+      ..responses.add(ApiResponse(200, attendanceJson(ownReply: 'attending')));
+    final api = await apiFor(transport, MemoryStore());
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: NextAuthorizedGameCard(
+          api: api,
+          game: Game('g', DateTime.utc(2026, 9, 12), 120, '球場', '主隊', '客隊'),
+          online: true,
+          onOpen: () {},
+        ),
+      ),
+    ));
+    await tester.pump();
+    final loading = tester.getSize(find.ancestor(
+        of: find.text('正在確認出席'), matching: find.byType(AppStatusBadge)));
+    gate.complete();
+    await tester.pumpAndSettle();
+    final loaded = tester.getSize(find.ancestor(
+        of: find.text('能到⭕'), matching: find.byType(AppStatusBadge)));
+    expect(loading.height, loaded.height);
+  });
+
   testWidgets('home reply sheet spins until the slow save is shown on the card',
       (tester) async {
     final gate = Completer<void>();

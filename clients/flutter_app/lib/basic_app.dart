@@ -4847,9 +4847,9 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
         alwaysUse24HourFormat: true);
     return _withReply((known, reply, pending) {
       final badge = _replySaving
-          ? const AppStatusBadge(label: '更新中')
+          ? const AppStatusBadge(label: '更新中', large: true)
           : pending != null
-              ? AppStatusBadge(label: pending)
+              ? AppStatusBadge(label: pending, large: true)
               : KeyedSubtree(
                   key: widget.actionKey ??
                       ValueKey('home-reply-${widget.game.id}'),
@@ -4938,9 +4938,9 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
         '${start.hour.toString().padLeft(2, '0')}:${start.minute.toString().padLeft(2, '0')}';
     return _withReply((known, reply, pending) {
       final badge = _replySaving
-          ? const AppStatusBadge(label: '更新中')
+          ? const AppStatusBadge(label: '更新中', large: true)
           : pending != null
-              ? AppStatusBadge(label: pending)
+              ? AppStatusBadge(label: pending, large: true)
               : KeyedSubtree(
                   key: widget.actionKey ??
                       ValueKey('home-reply-${widget.game.id}'),
@@ -5077,20 +5077,20 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (!widget.online)
-              const AppStatusBadge(label: '離線・非最新')
+              const AppStatusBadge(label: '離線・非最新', large: true)
             else if (widget.replyOverride case final status?)
               status.known
                   ? _replyBadge(status.reply)
-                  : const AppStatusBadge(label: '暫時未確認')
+                  : const AppStatusBadge(label: '暫時未確認', large: true)
             else
               FutureBuilder<AttendanceSnapshot>(
                 future: _attendance,
                 builder: (_, snapshot) {
                   if (snapshot.hasError) {
-                    return const AppStatusBadge(label: '暫時無法確認');
+                    return const AppStatusBadge(label: '暫時無法確認', large: true);
                   }
                   if (!snapshot.hasData) {
-                    return const AppStatusBadge(label: '正在確認出席');
+                    return const AppStatusBadge(label: '正在確認出席', large: true);
                   }
                   return _replyBadge(snapshot.data!.ownReply);
                 },
