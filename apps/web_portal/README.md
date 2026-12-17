@@ -68,8 +68,12 @@ state, or nonce. Unknown login modes, ambiguous return targets, and external
 return URLs fail closed. No User-Agent detection or transferable cross-browser
 state is used.
 
-The LINE Developers callback URL remains
-`https://web-portal-7uz453jt3a-de.a.run.app/line/callback`. This repository's
+The Portal runs in `asia-southeast1`, next to the Supabase database. The LINE
+Developers callback URL is
+`https://web-portal-556891917512.asia-southeast1.run.app/line/callback`. The
+retired `asia-east1` service keeps its old address only to forward: with
+`WEB_PORTAL_CANONICAL_ORIGIN` set to the new origin it answers every request with
+a 308 to the same path there, before sessions, the database or LINE run. This repository's
 offline tests mock all LINE HTTP calls; they do not prove the callback URL or
 credentials configured in LINE Developers and production are correct.
 
