@@ -15,7 +15,7 @@
 
 {% if active_tab == 'profile' %}
 <section class="portal-card portal-roster-card">
-  <div class="portal-card-top"><h2>基本資料</h2><span class="portal-badge portal-badge-pending">{{ person.status }}</span></div>
+  <div class="portal-card-top"><h2>基本資料</h2><span class="portal-badge portal-badge-pending">{{ person.status|portal_label('person_status') }}</span></div>
   <dl class="portal-account-list">
     <div><dt>本名</dt><dd>{{ person.formal_name or '尚未設定' }}</dd></div>
     <div><dt>{{ portal_copy.display_name }}</dt><dd>{{ person.display_name }}</dd></div>
@@ -52,7 +52,7 @@
 {% elif active_tab == 'qualifications' %}
 <section class="portal-card portal-roster-card"><div class="portal-card-top"><h2>參與資格</h2><a class="portal-button portal-button-secondary" href="{{ url_for('manage_person_qualifications', person_id=person.person_id) }}">管理資格</a></div>
 {% if person.member %}<p class="portal-insight-positive"><strong>正式球員</strong> · 校友會成員都是正式球員。</p>{% endif %}
-<div class="portal-insight-list">{% for item in person.qualifications %}<div><strong>{{ item.name }}</strong><span>{{ item.status }}{% if item.valid_from or item.valid_until %} · {{ item.valid_from or '不限' }}～{{ item.valid_until or '不限' }}{% endif %}</span></div>{% else %}<p class="portal-muted">沒有其他資格。</p>{% endfor %}</div></section>
+<div class="portal-insight-list">{% for item in person.qualifications %}<div><strong>{{ item.name|portal_label('qualification') }}</strong><span>{{ item.status|portal_label('qualification_status') }}{% if item.valid_from or item.valid_until %} · {{ item.valid_from or '不限' }}～{{ item.valid_until or '不限' }}{% endif %}</span></div>{% else %}<p class="portal-muted">沒有其他資格。</p>{% endfor %}</div></section>
 
 {% elif active_tab == 'attendance' %}
 {% include '_person_attendance_insight.html' %}

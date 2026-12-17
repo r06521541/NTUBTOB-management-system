@@ -2408,7 +2408,8 @@ class MemberMatchingRouteTest(unittest.TestCase):
         ):
             page = self.client.get("/manage/people/80/qualifications")
         self.assertEqual(page.status_code, 200)
-        self.assertIn(b"team_player", page.data)
+        self.assertIn("正式球員（有效）".encode(), page.data)
+        self.assertNotIn(b"team_player", page.data)
         self.assertNotIn("資格異動".encode(), page.data)
 
     def test_person_detail_hides_manage_button_when_team_player_present(self):

@@ -21,6 +21,12 @@ class BrandUiContractTest(unittest.TestCase):
         environment = Environment(
             loader=FileSystemLoader(TEMPLATES_DIR), autoescape=True
         )
+        # Same names app.py registers; only parsing is checked here.
+        environment.filters.update(
+            portal_label=lambda value, kind: value,
+            clock=lambda value: value,
+            local_time=lambda value, fmt="": value,
+        )
         for name, message in expected.items():
             with self.subTest(template=name):
                 source = (TEMPLATES_DIR / name).read_text(encoding="utf-8")

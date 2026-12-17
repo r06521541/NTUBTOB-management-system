@@ -1,6 +1,6 @@
 {% extends '_portal_base.html' %}{% block title %}出席報表｜臺大棒球校友隊{% endblock %}{% block content %}
 <a class="portal-back-link" href="{{ url_for('game_command_detail', game_id=report.game_id) }}">← 回賽事</a>
-<section class="portal-title"><h1>{{ report.home_team }} vs {{ report.away_team }}</h1><p>{{ report.start_datetime.strftime('%Y/%m/%d %H:%M') }} · 出席報表</p></section>
+<section class="portal-title"><h1>{{ report.home_team }} vs {{ report.away_team }}</h1><p>{{ report.start_datetime|local_time }} · 出席報表</p></section>
 <div class="portal-attendance-report-grid">
   <section class="portal-card portal-roster-card portal-unanswered-report">
     <h2>尚未回覆</h2>

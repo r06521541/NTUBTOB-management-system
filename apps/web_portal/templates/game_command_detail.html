@@ -7,7 +7,7 @@
         <div>
             <h2>{{ game.home_team }} <span>vs</span> {{ game.away_team }}</h1>
             <p>
-                {{ game.get_formatted_date() }} {{ game.get_formatted_start_time_with_colon() }}–{{ game.get_formatted_end_time() }} · {{ game.location }}
+                {{ game.get_formatted_date() }} {{ game.get_formatted_start_time_with_colon() }}–{{ game.get_formatted_end_time()|clock }} · {{ game.location }}
             </p>
         </div>
         <span class="portal-badge {{ status_class }}">{{ match_status }}</span>

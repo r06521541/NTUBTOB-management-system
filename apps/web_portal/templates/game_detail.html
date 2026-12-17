@@ -8,7 +8,7 @@
                 game.get_is_home_team() else '客場' }}
         </p>
         <h1>{{ game.home_team }} <span>vs</span> {{ game.away_team }}</h1>
-        <p><span class="portal-detail-time">{{ game.get_formatted_start_time_with_colon() }}–{{ game.get_formatted_end_time() }}</span> · {{ game.location }}</p>
+        <p><span class="portal-detail-time">{{ game.get_formatted_start_time_with_colon() }}–{{ game.get_formatted_end_time()|clock }}</span> · {{ game.location }}</p>
         {% if game.cancellation_time %}
             <p class="portal-badge portal-badge-declined">這場賽事已取消</p>
         {% endif %}

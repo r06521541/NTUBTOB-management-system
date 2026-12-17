@@ -87,7 +87,7 @@ from role_policy import (
 from role_policy import Principal as WebPrincipal
 from role_policy import has_capability, role_label
 from sqlalchemy.exc import SQLAlchemyError
-from ui_text import PORTAL_COPY
+from ui_text import PORTAL_COPY, clock_with_colon, local_datetime, portal_label
 
 from envs import login_channel_id, login_channel_secret, secret_key
 
@@ -149,6 +149,12 @@ else:
     app.secret_key = secret_key  # 用於保持安全的session
 app.register_blueprint(demo_portal)
 app.register_blueprint(demo_events)
+app.add_template_filter(portal_label, "portal_label")
+app.add_template_filter(clock_with_colon, "clock")
+app.add_template_filter(
+    lambda value, fmt="%Y/%m/%d %H:%M": local_datetime(value, local_timezone, fmt),
+    "local_time",
+)
 
 
 @app.context_processor

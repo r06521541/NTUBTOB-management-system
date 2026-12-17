@@ -28,14 +28,14 @@
                 {% endif %}
                 {% if item.fictional_sample|default(false) %}<span class="portal-badge portal-badge-tentative">FICTIONAL DEMO</span>{% endif %}
                 <p>
-                    <span>{{ item.identity_status }}</span>
-                    {% if item.ignored %}<span>ignored</span>{% endif %} {% if item.stale
+                    <span>{{ item.identity_status|portal_label('identity_status') }}</span>
+                    {% if item.ignored %}<span>已略過</span>{% endif %} {% if item.stale
                     %}<span>超過 30 天未處理</span>{% endif %}
             </p>
             {% if item.person_id %}
                 <p>
                     {{ item.person_name }} · Person #{{ item.person_id }} · {{
-                        item.person_status }}
+                        item.person_status|portal_label('person_status') }}
                 </p>
             {% else %}
                 <p>尚未連結人員</p>
@@ -142,7 +142,7 @@
                             {% for person in eligible_member_targets if
                                 person.person_id != item.person_id %}
                                 <option value="{{ person.member_id }}">
-                                    {{ person.formal_name or person.display_name }} · {{ person.status
+                                    {{ person.formal_name or person.display_name }} · {{ person.status|portal_label('person_status')
                                     }}
                                 </option>
                             {% endfor %}
@@ -194,13 +194,13 @@
             <article class="account-card">
                 <h3>{{ person.formal_name or person.display_name }}</h3>
                 <p>
-                    Person #{{ person.person_id }} · {{ person.status }}
+                    Person #{{ person.person_id }} · {{ person.status|portal_label('person_status') }}
                     {% if person.member_id
                         %} · Member #{{ person.member_id }}{% endif %}
                         </p>
                         <p>
-                            {% for qualification in person.qualifications %}{{ qualification.name }}
-                                ({{ qualification.status }}){% if not loop.last %}、{% endif %}{% endfor
+                            {% for qualification in person.qualifications %}{{ qualification.name|portal_label('qualification') }}
+                                （{{ qualification.status|portal_label('qualification_status') }}）{% if not loop.last %}、{% endif %}{% endfor
                             %}
                         </p>
                         <form method="post" action="{{ url_for('identity_admin_action') }}">
@@ -266,9 +266,9 @@
                                    name="request_id"
                                    value="qualification-{{ person.person_id }}-{{ request_nonce }}" />
                             <select name="qualification">
-                                <option>affiliate</option>
-                                <option>staff</option>
-                                <option>team_player</option>
+                                <option value="affiliate">校友／親友</option>
+                                <option value="staff">隊務人員</option>
+                                <option value="team_player">正式球員</option>
                             </select>
                             <label>
                                 起日
@@ -298,7 +298,7 @@
     <h2 id="audit-heading">最近的操作紀錄</h2>
     <ol>
         {% for entry in dashboard.audit %}
-            <li class="portal-audit-entry"><time>{{ entry.created_at }}</time><strong>{{ entry.action }}</strong><span>{{ entry.reason }}{% if entry.fictional_sample|default(false) %} · 展示資料{% endif %}</span></li>
+            <li class="portal-audit-entry"><time>{{ entry.created_at|local_time }}</time><strong>{{ entry.action|portal_label('audit_action') }}</strong><span>{{ entry.reason }}{% if entry.fictional_sample|default(false) %} · 展示資料{% endif %}</span></li>
         {% else %}
             <li class="portal-muted">最近沒有操作紀錄。</li>
         {% endfor %}

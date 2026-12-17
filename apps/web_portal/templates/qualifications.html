@@ -10,7 +10,7 @@
         <h2>目前資格</h2>
         {% if qualifications %}
             <div class="portal-name-list">
-                {% for item in qualifications %}<span>{{ item.name }}（{{ item.status }}）{% if item.valid_from %} · {{
+                {% for item in qualifications %}<span>{{ item.name|portal_label('qualification') }}（{{ item.status|portal_label('qualification_status') }}）{% if item.valid_from %} · {{
                     item.valid_from }}{% endif %}{% if item.valid_until %}–{{ item.valid_until
                     }}{% endif %}</span>{% endfor %}
         </div>
