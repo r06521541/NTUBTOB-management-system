@@ -3741,6 +3741,52 @@ void main() {
     expect(loading.height, loaded.height);
   });
 
+  testWidgets('home reply sheet closes once stored, before the slow re-read',
+      (tester) async {
+    final reread = Completer<void>();
+    final transport = QueueTransport()
+      ..responses.addAll([
+        ApiResponse(200, attendanceJson(ownReply: null)),
+        ApiResponse(200, mutationJson()),
+        ApiResponse(200, attendanceJson(ownReply: 'attending')),
+      ]);
+    final api = await apiFor(transport, MemoryStore());
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: NextAuthorizedGameCard(
+            api: api,
+            game: Game('g', DateTime.utc(2026, 9, 12), 120, '球場', '主隊', '客隊'),
+            online: true,
+            hero: true,
+            onOpen: () {},
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home-option-g-attending')));
+    await tester.pumpAndSettle();
+    transport.getGate = reread;
+    await tester.tap(find.byKey(const ValueKey('home-reply-confirm')));
+    await tester.pumpAndSettle();
+
+    // The PUT is done but the re-read is still waiting: the sheet is gone and
+    // the card already shows the stored reply rather than a loading badge.
+    expect(transport.calls.last.$1, 'GET');
+    expect(find.byKey(const ValueKey('home-reply-sheet')), findsNothing);
+    expect(find.text('正在確認出席'), findsNothing);
+    final badge = find.descendant(
+        of: find.byKey(const ValueKey('home-reply-g')),
+        matching: find.text('能到⭕'));
+    expect(badge, findsOneWidget);
+
+    reread.complete();
+    await tester.pumpAndSettle();
+    expect(badge, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('home reply sheet spins until the slow save is shown on the card',
       (tester) async {
     final gate = Completer<void>();

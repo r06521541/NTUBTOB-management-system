@@ -4692,6 +4692,9 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
   Future<AttendanceSnapshot>? _attendance;
   bool _replyBusy = false;
   bool _replySaving = false;
+
+  /// The reply the server just stored, shown until the re-read lands.
+  AttendanceReply? _storedReply;
   @override
   void initState() {
     super.initState();
@@ -4761,12 +4764,22 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
         onSubmitting: (saving) {
           if (mounted) setState(() => _replySaving = saving);
         },
+        onStored: (reply) {
+          if (mounted) setState(() => _storedReply = reply);
+        },
         onSaved: () async {
-          await widget.onReplySaved?.call();
-          if (mounted && widget.replyOverride == null) {
-            setState(_loadAttendance);
-            // Keep the spinner until the card shows the stored reply.
-            await _attendance?.then((_) {}, onError: (_) {});
+          final stored = _storedReply;
+          try {
+            await widget.onReplySaved?.call();
+            if (mounted && widget.replyOverride == null) {
+              setState(_loadAttendance);
+              await _attendance;
+            }
+            if (mounted && _storedReply == stored) {
+              setState(() => _storedReply = null);
+            }
+          } on Object {
+            // The stored reply stays on the card; the server already has it.
           }
         },
       );
@@ -4823,6 +4836,7 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
       Widget Function(bool known, AttendanceReply? reply, String? pending)
           builder) {
     if (!widget.online) return builder(false, null, '離線・非最新');
+    if (_storedReply case final stored?) return builder(true, stored, null);
     if (widget.replyOverride case final status?) {
       return status.known
           ? builder(true, status.reply, null)
@@ -5078,6 +5092,8 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
           children: [
             if (!widget.online)
               const AppStatusBadge(label: '離線・非最新', large: true)
+            else if (_storedReply case final stored?)
+              _replyBadge(stored)
             else if (widget.replyOverride case final status?)
               status.known
                   ? _replyBadge(status.reply)
@@ -5140,14 +5156,16 @@ Future<void> _showHomeReply({
   AttendanceReply? initial,
   List<Game> sameDay = const [],
   ValueChanged<bool>? onSubmitting,
+  ValueChanged<AttendanceReply>? onStored,
 }) async {
   AttendanceReply? selected = initial;
   final others = sameDay.where((other) => other.id != game.id).toList();
   var saving = false;
   Object? failure;
 
-  // The sheet stays open with a spinner until the reply is stored and the
-  // card has re-read it, so a slow server never looks like a lost tap.
+  // The sheet stays open with a spinner until the server has stored the
+  // reply, so a slow server never looks like a lost tap. The stored reply is
+  // shown at once; the follow-up re-reads run in the background.
   Future<void> submit(
       BuildContext sheetContext, void Function(VoidCallback) update) async {
     final reply = selected;
@@ -5155,8 +5173,11 @@ Future<void> _showHomeReply({
     update(() => saving = true);
     onSubmitting?.call(true);
     try {
-      await api.reply(game.id, reply, online: true);
-      if (context.mounted && canSubmit()) await onSaved();
+      final result = await api.reply(game.id, reply, online: true);
+      if (context.mounted && canSubmit()) {
+        onStored?.call(result.reply);
+        unawaited(Future<void>(onSaved).then((_) {}, onError: (Object _) {}));
+      }
     } on Object catch (error) {
       failure = error;
     } finally {
