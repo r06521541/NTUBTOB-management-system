@@ -1,13 +1,14 @@
 # 專案狀態
 
-更新：2026-12-17。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
+更新：2026-12-17（晚）。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
 [`archive/`](archive/)。外部狀態是最近一次紀錄，不是即時盤點，動手前要重新唯讀確認。
 
 ## 正式環境（最近紀錄）
 
-- Web Portal `web-portal-00055-4nk` 100%（2026-12-16 部署 main `4bf47bc`，回復版本 `00054-rtp`）；identity maintenance 開啟。
+- Web Portal `web-portal-00056-vvt` 100%（2026-12-17 部署 main `3f1947a`，含 App 外觀 #323；回復版本 `00055-4nk`）；
+  identity maintenance 開啟。Owner 已登入驗收。已知小問題：參與資格顯示英文代碼、「建立草稿」按鈕未套新樣式、時段少冒號。
   新版必須設定 `WEB_PORTAL_ADMIN_AUTHORITY_MODE: "legacy_allowlist"`（與 DB `portal_authority_state` 一致），
-  缺少時所有人都無法登入；部署工具不檢查這個 key，部署前要確認 env 檔有這一行。Owner 已登入驗收。
+  缺少時所有人都無法登入；部署工具不檢查這個 key，部署前要確認 env 檔有這一行。
 - 2026-12-14 部署 main `2da5fb0`（賽程同步、新爬蟲與定稿文字）：
   - `update-game-schedule-00029-dow`（加掛 `CHANNEL_ACCESS_TOKEN`）、`game-crawl-00012-lej`（讀聯盟 JSON）；
   - `notify-cronjob-service-00018-xwk`、`game-broadcast-service-00035-vc9`（private）；
@@ -16,12 +17,13 @@
 - Phase C（`PORTAL_DATA_PHASE_C_ENABLED`）在 Web Portal、notify cron、LINE webhook 都是開啟；三者必須一致。
 - Scheduler `BroadcastGameCancellation` 改為每天 16:30（含週六）；2026-12-16 新增 `BroadcastRainAdvisory`
   （每天 07:00 → game broadcast `POST /rain-advisory/trigger`）。
-- 正式 DB 在 Alembic revision `0014_mobile_push_fcm`（2026-12-16 由 Owner 以
-  [`portal-data-0009-to-0014.sql`](../operations/sql/portal-data-0009-to-0014.sql) 套用，前後檢查皆符合、既有資料筆數不變）。
+- 正式 DB 在 Alembic revision `0015_push_permission_reports`（2026-12-17 由 Owner 以
+  [`portal-data-0014-to-0015.sql`](../operations/sql/portal-data-0014-to-0015.sql) 套用；0014 是 2026-12-16 以
+  [`portal-data-0009-to-0014.sql`](../operations/sql/portal-data-0009-to-0014.sql)。兩次前後檢查皆符合、既有資料筆數不變）。
   `portal_authority_state` 為 `legacy_allowlist`：管理權仍由 `WEB_PORTAL_ADMIN_MEMBER_IDS` allowlist 決定。
 - 197 位 Member／Person、56 組已配對 LINE 身分（Phase C 時的資料）。
 - Mobile API（DEC-117，尚無 App 連線）：
-  - Cloud Run `mobile-api`（公開、`allUsers` invoker），revision `mobile-api-00002-hhz`，image main `9c657fd`，
+  - Cloud Run `mobile-api`（公開、`allUsers` invoker），revision `mobile-api-00003-jhz`，image main `3f1947a`（回復 `00002-hhz`），
     網址 `https://mobile-api-556891917512.asia-east1.run.app`；服務帳號 `mobile-api-runtime`。
   - DB 沿用 Web Portal 的 `DSN_*` 與 `supabase-database-password`；金鑰 Secret `mobile-api-access-signing-key`、
     `mobile-api-refresh-replay-key`、`mobile-api-push-token-key`（各 v1）；服務帳號只能讀這四個 Secret。
@@ -43,9 +45,8 @@
 
 ## 已在 main、尚未上線
 
-- Migration `0015_push_permission_reports`（App 推播權限回報）：升級 SQL 見 PR #325。**目前線上的 web-portal、
-  mobile-api 與 drain job 都不接受 0015**（Portal 會讓所有人無法登入），要先部署已接受 0015 的 main 再執行 SQL。
-- Web Portal 套用 App 外觀與用語（#323）與 App UI 改版（#301～#319）尚未部署／打包。
+- 下一個 migration（`0016` 之後）上線前，同樣要先部署接受新 revision 的 web-portal、mobile-api 與 drain job，
+  否則 Portal 的權限檢查會讓所有人無法登入。
 - 帳號刪除（DEC-116）：App 內申請、Portal「帳號刪除申請」頁由管理員執行、App 告知 30 天內完成。
 - Apple 首次登入與 Portal 人工核可（DEC-112），預設關閉。
 - Event 通知與 guest-player 生命週期、持久管理員權限（尚未 cutover）。
@@ -64,8 +65,9 @@
   使用者允許通知前不初始化 Firebase；宣告只用豁免加密（`ITSAppUsesNonExemptEncryption` = NO）。
   已知問題：推播 build 的「開啟系統設定」按鈕沒有作用。
   Apple／LINE 真機登入、其他裝置與公開發布尚未驗收。
-- iOS 打包工具改接正式 mobile-api：PR #324（CI 的 macOS runner 多次排不到）。打包前 Owner 要更新 GitHub
-  Environment `ios-native-signing` 的 `IOS_API_BASE_URL`、`IOS_LINE_CHANNEL_ID` 與正式 Firebase plist。
+- iOS 正式版：2026-12-17 以 main `1ea6494` 跑簽署 workflow 上傳 1.0.0(8)（run 50094750685），接正式 mobile-api；
+  GitHub Environment `ios-native-signing` 已改為正式 API、Web Portal LINE channel 與正式 Firebase plist。
+  App UI 改版的最後一個 PR #319 不在這個 build 裡。
 - Android：Closed Testing 的 Gradle、release contract 與 App 設定載入仍限定 staging，也還沒接推播；待另開 PR。
 - 匿名 crash reporting 預設關閉、只存本機；尚無上傳端。
 
@@ -75,9 +77,8 @@
    runtime 值（Secret），各自需要 Owner 核准；先在 staging 用 DEC-115 測試身分驗收。
 2. 隱私說明草稿 [`MOBILE_PRIVACY_DRAFT`](../releases/MOBILE_PRIVACY_DRAFT.md) 同步「30 天內完成」與保留範圍；
    正式隱私政策、保存期限與商店隱私問卷尚未決定。
-3. 正式 App 上線（DEC-117）：合併 #324 → 更新 iOS signing Environment → 跑簽署 workflow 上傳 TestFlight →
-   Owner 本人驗收（LINE 登入、出席、通知、推播、Officer 發布）→ 開放隊友並建 20:00 未回覆提醒 Scheduler。
-   打包內容若含 0015 功能，先完成上面的 0015 順序並重新部署 mobile-api。
+3. 正式 App 上線（DEC-117）：確認 1.0.0(8) 出現在 TestFlight → Owner 本人驗收（LINE 登入、出席、通知、推播、
+   Officer 發布）→ 開放隊友並建 20:00 未回覆提醒 Scheduler（Owner 核准）。
 4. 費用：staging drain 已改每 5 分鐘（2026-12-16）；可再考慮清舊映像檔（正式專案約 10 GB）與刪暫停的 `Test` Scheduler。
 5. 持久管理員權限 cutover、Event 功能上線，依需要另排。
 6. iOS 上傳前改用 Xcode 27（Apple 2027-04 起要求）。
