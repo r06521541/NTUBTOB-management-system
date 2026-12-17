@@ -375,6 +375,7 @@ class UploadTests(unittest.TestCase):
                 "com.apple.itunes.swinfo",
             ):
                 (caches / name).mkdir()
+            (caches / "com.apple.nsservicescache.plist").write_bytes(b"x")
 
         self.known_tool_home()
         result = self.execute(self.known_tool_run(extra))
@@ -390,6 +391,8 @@ class UploadTests(unittest.TestCase):
             (caches / "com.apple.fictional.cache").mkdir()
             (caches / "fictional-private-unknown").write_bytes(b"x")
             (caches / "com.apple.fictional@private").write_bytes(b"x")
+            (logs / "FictionalReports").mkdir()
+            (logs / "fictionalPrivate42").mkdir()
 
         self.known_tool_home()
         result = self.execute(self.known_tool_run(extra))
@@ -399,7 +402,10 @@ class UploadTests(unittest.TestCase):
         caches = audit["roots"]["caches"]
         self.assertEqual(caches["unknown_changed"], 3)
         self.assertEqual(caches["unknown_apple_like"], ["com.apple.fictional.cache"])
-        self.assertEqual(audit["roots"]["logs"]["unknown_apple_like"], [])
+        self.assertEqual(
+            audit["roots"]["logs"]["unknown_apple_like"], ["FictionalReports"]
+        )
+        self.assertNotIn("fictionalPrivate42", json.dumps(result))
         self.assertNotIn("fictional-private", json.dumps(result))
         self.assertNotIn("@private", json.dumps(result))
 

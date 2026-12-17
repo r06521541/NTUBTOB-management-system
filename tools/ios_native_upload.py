@@ -40,12 +40,17 @@ KNOWN_APPLE_SIDEFILES = {
             "com.apple.itunes.altool",
             "com.apple.itunes.altoolShim",
             "com.apple.itunes.swinfo",
+            # macOS services cache touched during the build 8 upload (run 50094750685).
+            "com.apple.nsservicescache.plist",
         }
     ),
 }
-# Unknown names shaped like Apple reverse-DNS identifiers are public tool names,
-# so they may be printed to extend KNOWN_APPLE_SIDEFILES; they still STOP.
-APPLE_LIKE_NAME = re.compile(r"com\.apple\.[A-Za-z0-9][A-Za-z0-9.-]{0,95}")
+# Unknown names shaped like Apple reverse-DNS identifiers, or letters-only
+# CamelCase macOS folder names such as DiagnosticReports, are public system
+# names, so they may be printed to extend KNOWN_APPLE_SIDEFILES; they still STOP.
+APPLE_LIKE_NAME = re.compile(
+    r"com\.apple\.[A-Za-z0-9][A-Za-z0-9.-]{0,95}|[A-Z][a-z]+(?:[A-Z][a-z]+){0,7}"
+)
 MAX_METADATA = 2000
 OPTIONS = {
     "upload_app": "--upload-app",
