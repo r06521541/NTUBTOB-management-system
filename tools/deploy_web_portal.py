@@ -15,13 +15,15 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from urllib.parse import urlsplit
 from pathlib import Path
 from typing import Callable, Dict, Optional, Sequence
-
+from urllib.parse import urlsplit
 
 PROJECT_ID = "ntubtob-schedule-405614"
-REGION = "asia-east1"
+# Cloud Build and the image registry stay in asia-east1; the service runs in
+# asia-southeast1 next to the Supabase database.
+BUILD_REGION = "asia-east1"
+SERVICE_REGION = "asia-southeast1"
 SERVICE = "web-portal"
 SERVICE_DIRECTORY = "web_portal"
 SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
@@ -431,7 +433,7 @@ def poll_build(
                     "--project",
                     PROJECT_ID,
                     "--region",
-                    REGION,
+                    BUILD_REGION,
                     "--format=json",
                 ],
                 root,
@@ -570,7 +572,7 @@ def revision_converged(
                 "--project",
                 PROJECT_ID,
                 "--region",
-                REGION,
+                SERVICE_REGION,
                 "--format=json",
             ],
             root,
@@ -596,7 +598,7 @@ def revision_converged(
                 "--project",
                 PROJECT_ID,
                 "--region",
-                REGION,
+                SERVICE_REGION,
                 "--format=json",
             ],
             root,
@@ -697,7 +699,7 @@ def poll_traffic(
                     "--project",
                     PROJECT_ID,
                     "--region",
-                    REGION,
+                    SERVICE_REGION,
                     "--format=json",
                 ],
                 root,
@@ -730,7 +732,7 @@ def rollback_command(revision: str) -> list[str]:
         "--project",
         PROJECT_ID,
         "--region",
-        REGION,
+        SERVICE_REGION,
         "--to-revisions",
         f"{revision}=100",
         "--quiet",
@@ -845,7 +847,7 @@ def execute_deployment(
                     "--project",
                     PROJECT_ID,
                     "--region",
-                    REGION,
+                    SERVICE_REGION,
                     "--format=json",
                 ],
                 root,
@@ -888,7 +890,8 @@ def execute_deployment(
 
         substitution_values = [
             f"_SERVICE_NAME={SERVICE}",
-            f"_REGION={REGION}",
+            f"_REGION={BUILD_REGION}",
+            f"_SERVICE_REGION={SERVICE_REGION}",
             f"_IMAGE_TAG={approved_commit}",
             f"_WEB_PORTAL_LINE_LOGIN_SECRET_REF={line_secret_ref}",
             f"_WEB_PORTAL_SESSION_SECRET_REF={session_secret_ref}",
@@ -917,7 +920,7 @@ def execute_deployment(
                 "--project",
                 PROJECT_ID,
                 "--region",
-                REGION,
+                BUILD_REGION,
                 "--config",
                 "cloudbuild.yaml",
                 "--substitutions",
@@ -932,7 +935,7 @@ def execute_deployment(
         poll_build(root, build_id, runner, poll_timeout, poll_interval, clock, sleeper)
         failure_stage = "revision_convergence"
 
-        image_reference = f"{REGION}-docker.pkg.dev/{PROJECT_ID}/management-system-docker-repo/{SERVICE}-image:{approved_commit}"
+        image_reference = f"{BUILD_REGION}-docker.pkg.dev/{PROJECT_ID}/management-system-docker-repo/{SERVICE}-image:{approved_commit}"
         approved_digest = normalize_digest(
             command_output(
                 runner,
@@ -999,7 +1002,7 @@ def execute_deployment(
                     "--project",
                     PROJECT_ID,
                     "--region",
-                    REGION,
+                    SERVICE_REGION,
                     "--format=json",
                 ],
                 root,

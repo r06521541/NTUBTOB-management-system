@@ -217,6 +217,50 @@ class MemberMatchingRouteTest(unittest.TestCase):
         with self.client.session_transaction() as current_session:
             return current_session["member_matching_csrf_token"]
 
+    def test_retired_origin_forwards_every_path_before_queries(self):
+        new_origin = "https://web-portal-556891917512.asia-southeast1.run.app"
+        self.assertEqual(
+            self.app_module.LINE_REDIRECT_URI, f"{new_origin}/line/callback"
+        )
+        target = self.app_module._canonical_origin(new_origin)
+        with patch.object(self.app_module, "CANONICAL_ORIGIN", target):
+            old = "https://web-portal-7uz453jt3a-de.a.run.app"
+            for method, path, expected in (
+                ("get", "/attendance?game=7&x=1", "/attendance?game=7&x=1"),
+                ("get", "/", "/"),
+                ("post", "/match-member/match", "/match-member/match"),
+                ("get", "/line/callback?code=fake&state=fake", None),
+            ):
+                with self.subTest(path=path):
+                    response = getattr(self.client, method)(path, base_url=old)
+                    self.assertEqual(response.status_code, 308)
+                    self.assertEqual(
+                        response.headers["Location"],
+                        new_origin + (expected or path),
+                    )
+            self.assert_no_management_side_effects()
+            same_host = self.client.get("/", base_url=new_origin)
+            self.assertNotEqual(same_host.status_code, 308)
+
+    def test_canonical_origin_accepts_only_bare_https_origins(self):
+        parse = self.app_module._canonical_origin
+        self.assertIsNone(parse(None))
+        self.assertIsNone(parse(""))
+        self.assertEqual(
+            parse("https://Portal.Example/"),
+            ("https://Portal.Example", "portal.example"),
+        )
+        for bad in (
+            "http://portal.example",
+            "https://portal.example/path",
+            "https://portal.example?x=1",
+            "https://user:pw@portal.example",
+            "portal.example",
+        ):
+            with self.subTest(value=bad):
+                with self.assertRaises(RuntimeError):
+                    parse(bad)
+
     def test_unauthenticated_routes_redirect_before_queries(self):
         for path, method in (
             ("/match-member", self.client.get),

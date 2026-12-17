@@ -10,7 +10,6 @@ from unittest.mock import patch
 
 from tools import deploy_web_portal as deploy
 
-
 SHA = "a" * 40
 DIGEST = "sha256:" + "b" * 64
 ROLLBACK = "web-portal-00026-rtc"
@@ -780,6 +779,16 @@ class WebPortalDeploymentWrapperTests(unittest.TestCase):
         self.assertEqual(cwd, self.root / "apps" / "web_portal")
         self.assertIn("--async", build)
         substitutions = build[build.index("--substitutions") + 1]
+        # Builds and images stay in asia-east1; the service runs in asia-southeast1.
+        self.assertEqual(build[build.index("--region") + 1], "asia-east1")
+        self.assertIn("_REGION=asia-east1", substitutions)
+        self.assertIn("_SERVICE_REGION=asia-southeast1", substitutions)
+        run_regions = {
+            command[command.index("--region") + 1]
+            for command, _ in runner.commands
+            if command[:2] == ["gcloud", "run"]
+        }
+        self.assertEqual(run_regions, {"asia-southeast1"})
         self.assertEqual(build.count(substitutions), 1)
         self.assertIn(f"_IMAGE_TAG={SHA}", substitutions)
         self.assertIn(f"_WEB_PORTAL_LINE_LOGIN_SECRET_REF={LINE_REF}", substitutions)

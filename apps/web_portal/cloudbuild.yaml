@@ -90,7 +90,7 @@ steps:
         --image ${_REGION}-docker.pkg.dev/$PROJECT_ID/management-system-docker-repo/${_SERVICE_NAME}-image:${_IMAGE_TAG} \
         --update-secrets="$$secret_bindings" \
         "$${identity_cleanup[@]}" \
-        --region ${_REGION} \
+        --region ${_SERVICE_REGION} \
         --platform managed \
         --allow-unauthenticated \
         --env-vars-file .env.yaml
@@ -101,5 +101,7 @@ options:
   substitutionOption: 'ALLOW_LOOSE'
 
 substitutions:
+  # Images stay in the asia-east1 registry; the service runs next to the database.
+  _SERVICE_REGION: 'asia-southeast1'
   _WEB_IDENTITY_LINK_GOOGLE_SECRET_REF: ''
   _WEB_IDENTITY_LINK_LINE_SECRET_REF: ''

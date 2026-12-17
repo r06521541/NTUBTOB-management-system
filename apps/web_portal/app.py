@@ -532,7 +532,11 @@ app.config.from_mapping(cache_config)
 # 初始化 Cache
 cache = Cache(app)
 
-LINE_REDIRECT_URI = "https://web-portal-7uz453jt3a-de.a.run.app/line/callback"
+# The Portal runs in asia-southeast1 next to the database. The old asia-east1
+# address only forwards here (see WEB_PORTAL_CANONICAL_ORIGIN below).
+LINE_REDIRECT_URI = (
+    "https://web-portal-556891917512.asia-southeast1.run.app/line/callback"
+)
 _LINE_REDIRECT_PARTS = urlsplit(LINE_REDIRECT_URI)
 LINE_CALLBACK_ORIGIN = f"{_LINE_REDIRECT_PARTS.scheme}://{_LINE_REDIRECT_PARTS.netloc}"
 
@@ -557,6 +561,41 @@ LINE_LOGIN_REJECTION_CATEGORIES = frozenset(
 discord_notify_helper = (
     None if DEMO_MODE_ENABLED or LOCAL_PREVIEW_MODE_ENABLED else DiscordNotifyHelper()
 )
+
+
+def _canonical_origin(value: str | None) -> tuple[str, str] | None:
+    """Parse the forwarding target; anything but a bare https origin is ignored."""
+    if not value:
+        return None
+    parts = urlsplit(value.strip())
+    if (
+        parts.scheme != "https"
+        or not parts.hostname
+        or parts.path not in ("", "/")
+        or parts.query
+        or parts.fragment
+        or parts.username
+        or parts.password
+    ):
+        raise RuntimeError("WEB_PORTAL_CANONICAL_ORIGIN must be a bare https origin")
+    return f"https://{parts.netloc}", parts.netloc.lower()
+
+
+# Set only on the retired asia-east1 service: every request is forwarded to the
+# same path on the canonical Portal before sessions, databases or LINE run.
+CANONICAL_ORIGIN = _canonical_origin(os.environ.get("WEB_PORTAL_CANONICAL_ORIGIN"))
+
+
+@app.before_request
+def forward_to_canonical_origin():
+    if CANONICAL_ORIGIN is None:
+        return None
+    origin, host = CANONICAL_ORIGIN
+    if request.host.lower() == host:
+        return None
+    query = request.query_string.decode("latin-1")
+    target = origin + request.path + (f"?{query}" if query else "")
+    return redirect(target, code=308)
 
 
 @app.before_request
