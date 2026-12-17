@@ -3714,6 +3714,71 @@ void main() {
     expect(transport.calls, hasLength(1));
   });
 
+  testWidgets('home reply sheet spins until the slow save is shown on the card',
+      (tester) async {
+    final gate = Completer<void>();
+    final transport = QueueTransport()
+      ..mutationGate = gate
+      ..responses.addAll([
+        ApiResponse(200, attendanceJson(ownReply: null)),
+        ApiResponse(200, mutationJson()),
+        ApiResponse(200, attendanceJson(ownReply: 'attending')),
+      ]);
+    final api = await apiFor(transport, MemoryStore());
+    await tester.pumpWidget(MaterialApp(
+      theme: appTheme(Brightness.dark),
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: NextAuthorizedGameCard(
+            api: api,
+            game: Game('g', DateTime.utc(2026, 9, 12), 120, '球場', '主隊', '客隊'),
+            online: true,
+            hero: true,
+            onOpen: () {},
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home-option-g-attending')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home-reply-confirm')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // While the server is slow the sheet stays open with a spinner, and the
+    // card's reply block says it is updating.
+    expect(find.byKey(const ValueKey('home-reply-sheet')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-reply-saving')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-reply-updating-g')), findsOneWidget);
+    expect(find.text('更新中'), findsOneWidget);
+    expect(
+        tester
+            .widget<FilledButton>(
+                find.byKey(const ValueKey('home-reply-confirm')))
+            .onPressed,
+        isNull);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-reply-sheet')), findsNothing);
+    expect(find.byKey(const ValueKey('home-reply-updating-g')), findsNothing);
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('home-reply-g')),
+            matching: find.text('能到⭕')),
+        findsOneWidget);
+
+    // On the navy card the chosen option is gold, not a dark fill, so it
+    // stands out in the dark theme too.
+    final chip = tester.widget<ChoiceChip>(
+        find.byKey(const ValueKey('home-option-g-attending')));
+    expect(chip.selected, isTrue);
+    expect(chip.color!.resolve({WidgetState.selected}), appBrandGold);
+    expect(transport.calls.where((call) => call.$1 == 'PUT'), hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('detail keeps confirmed Chinese status separate from draft',
       (tester) async {
     final transport = QueueTransport()

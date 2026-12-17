@@ -4691,6 +4691,7 @@ class NextAuthorizedGameCard extends StatefulWidget {
 class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
   Future<AttendanceSnapshot>? _attendance;
   bool _replyBusy = false;
+  bool _replySaving = false;
   @override
   void initState() {
     super.initState();
@@ -4757,16 +4758,51 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
             widget.online &&
             widget.game.id == game.id &&
             widget.api == api,
+        onSubmitting: (saving) {
+          if (mounted) setState(() => _replySaving = saving);
+        },
         onSaved: () async {
           await widget.onReplySaved?.call();
           if (mounted && widget.replyOverride == null) {
             setState(_loadAttendance);
+            // Keep the spinner until the card shows the stored reply.
+            await _attendance?.then((_) {}, onError: (_) {});
           }
         },
       );
     } finally {
       if (mounted) setState(() => _replyBusy = false);
     }
+  }
+
+  /// Dims the reply options and says the reply is being updated while the
+  /// confirmation sheet is saving it.
+  Widget _savingOverlay({required bool onHero, required Widget child}) {
+    if (!_replySaving) return child;
+    final tokens = context.appTokens;
+    final color = onHero ? Colors.white : tokens.text;
+    return Stack(alignment: Alignment.center, children: [
+      Opacity(opacity: 0.35, child: IgnorePointer(child: child)),
+      Semantics(
+        liveRegion: true,
+        child: Row(
+          key: ValueKey('home-reply-updating-${widget.game.id}'),
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2.4, color: color),
+            ),
+            const SizedBox(width: 10),
+            Text('出席回覆更新中…',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleSmall
+                    ?.copyWith(color: color, fontWeight: FontWeight.w700)),
+          ],
+        ),
+      ),
+    ]);
   }
 
   Widget _replyAction({required bool unanswered}) {
@@ -4810,12 +4846,15 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
         TimeOfDay.fromDateTime(start),
         alwaysUse24HourFormat: true);
     return _withReply((known, reply, pending) {
-      final badge = pending != null
-          ? AppStatusBadge(label: pending)
-          : KeyedSubtree(
-              key: widget.actionKey ?? ValueKey('home-reply-${widget.game.id}'),
-              child: _replyBadge(reply),
-            );
+      final badge = _replySaving
+          ? const AppStatusBadge(label: '更新中')
+          : pending != null
+              ? AppStatusBadge(label: pending)
+              : KeyedSubtree(
+                  key: widget.actionKey ??
+                      ValueKey('home-reply-${widget.game.id}'),
+                  child: _replyBadge(reply),
+                );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -4874,12 +4913,15 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
             ),
           ),
           const SizedBox(height: 10),
-          _attendanceReplyOptions(
-            keyPrefix: 'home-option-${widget.game.id}',
+          _savingOverlay(
             onHero: true,
-            selected: reply,
-            isEnabled: (_) => widget.online && known && !_replyBusy,
-            onReply: (option) => _replyFromHome(option),
+            child: _attendanceReplyOptions(
+              keyPrefix: 'home-option-${widget.game.id}',
+              onHero: true,
+              selected: reply,
+              isEnabled: (_) => widget.online && known && !_replyBusy,
+              onReply: (option) => _replyFromHome(option),
+            ),
           ),
         ],
       );
@@ -4895,12 +4937,15 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
     final clock =
         '${start.hour.toString().padLeft(2, '0')}:${start.minute.toString().padLeft(2, '0')}';
     return _withReply((known, reply, pending) {
-      final badge = pending != null
-          ? AppStatusBadge(label: pending)
-          : KeyedSubtree(
-              key: widget.actionKey ?? ValueKey('home-reply-${widget.game.id}'),
-              child: _replyBadge(reply),
-            );
+      final badge = _replySaving
+          ? const AppStatusBadge(label: '更新中')
+          : pending != null
+              ? AppStatusBadge(label: pending)
+              : KeyedSubtree(
+                  key: widget.actionKey ??
+                      ValueKey('home-reply-${widget.game.id}'),
+                  child: _replyBadge(reply),
+                );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -4957,11 +5002,14 @@ class _NextAuthorizedGameCardState extends State<NextAuthorizedGameCard> {
             ]),
           ),
           const SizedBox(height: 12),
-          _attendanceReplyOptions(
-            keyPrefix: 'home-option-${widget.game.id}',
-            selected: reply,
-            isEnabled: (_) => widget.online && known && !_replyBusy,
-            onReply: (option) => _replyFromHome(option),
+          _savingOverlay(
+            onHero: false,
+            child: _attendanceReplyOptions(
+              keyPrefix: 'home-option-${widget.game.id}',
+              selected: reply,
+              isEnabled: (_) => widget.online && known && !_replyBusy,
+              onReply: (option) => _replyFromHome(option),
+            ),
           ),
         ],
       );
@@ -5091,80 +5139,124 @@ Future<void> _showHomeReply({
   required Future<void> Function() onSaved,
   AttendanceReply? initial,
   List<Game> sameDay = const [],
+  ValueChanged<bool>? onSubmitting,
 }) async {
   AttendanceReply? selected = initial;
   final others = sameDay.where((other) => other.id != game.id).toList();
+  var saving = false;
+  Object? failure;
+
+  // The sheet stays open with a spinner until the reply is stored and the
+  // card has re-read it, so a slow server never looks like a lost tap.
+  Future<void> submit(
+      BuildContext sheetContext, void Function(VoidCallback) update) async {
+    final reply = selected;
+    if (saving || reply == null || !context.mounted || !canSubmit()) return;
+    update(() => saving = true);
+    onSubmitting?.call(true);
+    try {
+      await api.reply(game.id, reply, online: true);
+      if (context.mounted && canSubmit()) await onSaved();
+    } on Object catch (error) {
+      failure = error;
+    } finally {
+      onSubmitting?.call(false);
+      if (sheetContext.mounted) Navigator.pop(sheetContext);
+    }
+  }
+
   try {
-    final reply = await showModalBottomSheet<AttendanceReply>(
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (sheetContext) => StatefulBuilder(
-        builder: (context, update) => SafeArea(
-          child: SingleChildScrollView(
-            key: const ValueKey('home-reply-sheet'),
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text('確認出席回覆',
-                      style: Theme.of(context).textTheme.titleLarge),
-                ),
-                const SizedBox(height: 14),
-                _GameReplyHeading(game: game),
-                const SizedBox(height: 14),
-                _attendanceReplyOptions(
-                  keyPrefix: 'home-reply-option',
-                  dialog: true,
-                  selected: selected,
-                  onReply: (option) => update(() => selected = option),
-                ),
-                for (final other in others) ...[
-                  const SizedBox(height: 12),
-                  AppNoticePanel(
-                    key: ValueKey('home-reply-same-day-${other.id}'),
-                    title: '同一天還有比賽',
-                    message:
-                        '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(other.startAt.toLocal()))}'
-                        ' ${other.homeTeam ?? '主隊'} vs ${other.awayTeam ?? '客隊'}'
-                        '需要另外回覆。',
+        builder: (context, update) => PopScope(
+          canPop: !saving,
+          child: SafeArea(
+            child: SingleChildScrollView(
+              key: const ValueKey('home-reply-sheet'),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text('確認出席回覆',
+                        style: Theme.of(context).textTheme.titleLarge),
                   ),
-                ],
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                          onPressed: () => Navigator.pop(sheetContext),
-                          style: OutlinedButton.styleFrom(
-                              minimumSize: const Size.fromHeight(52)),
-                          child: const Text('取消')),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton(
-                          key: const ValueKey('home-reply-confirm'),
-                          onPressed: selected == null
-                              ? null
-                              : () => Navigator.pop(sheetContext, selected),
-                          style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(52)),
-                          child: const Text('確認回覆')),
+                  const SizedBox(height: 14),
+                  _GameReplyHeading(game: game),
+                  const SizedBox(height: 14),
+                  _attendanceReplyOptions(
+                    keyPrefix: 'home-reply-option',
+                    dialog: true,
+                    selected: selected,
+                    isEnabled: (_) => !saving,
+                    onReply: (option) => update(() => selected = option),
+                  ),
+                  for (final other in others) ...[
+                    const SizedBox(height: 12),
+                    AppNoticePanel(
+                      key: ValueKey('home-reply-same-day-${other.id}'),
+                      title: '同一天還有比賽',
+                      message:
+                          '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(other.startAt.toLocal()))}'
+                          ' ${other.homeTeam ?? '主隊'} vs ${other.awayTeam ?? '客隊'}'
+                          '需要另外回覆。',
                     ),
                   ],
-                ),
-              ],
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                            onPressed: saving
+                                ? null
+                                : () => Navigator.pop(sheetContext),
+                            style: OutlinedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(52)),
+                            child: const Text('取消')),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton(
+                            key: const ValueKey('home-reply-confirm'),
+                            onPressed: selected == null || saving
+                                ? null
+                                : () => submit(sheetContext, update),
+                            style: FilledButton.styleFrom(
+                                minimumSize: const Size.fromHeight(52)),
+                            child: saving
+                                ? const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      SizedBox.square(
+                                        key: ValueKey('home-reply-saving'),
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2.4),
+                                      ),
+                                      SizedBox(width: 10),
+                                      Text('送出中'),
+                                    ],
+                                  )
+                                : const Text('確認回覆')),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
-    if (reply == null || !context.mounted || !canSubmit()) return;
-    await api.reply(game.id, reply, online: true);
-    if (context.mounted && canSubmit()) await onSaved();
   } on Object catch (error) {
+    failure = error;
+  }
+  final error = failure;
+  if (error != null) {
     if (!context.mounted || !canSubmit()) return;
     final message = switch (error) {
       MutationPendingException() ||
@@ -7165,7 +7257,8 @@ Widget _attendanceReplyOptions({
       final tokens = context.appTokens;
       final scheme = Theme.of(context).colorScheme;
       final idleText = onHero ? Colors.white : tokens.text;
-      final selectedFill = onHero ? tokens.canvas : scheme.primary;
+      // Gold stands out on the navy card in both light and dark themes.
+      final selectedFill = onHero ? appBrandGold : scheme.primary;
       final selectedText = onHero ? appBrandNavy : scheme.onPrimary;
       Widget row(List<AttendanceReply> replies, {required bool primary}) => Row(
             children: [
