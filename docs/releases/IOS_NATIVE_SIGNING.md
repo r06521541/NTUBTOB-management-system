@@ -118,7 +118,7 @@ metadata where available, and verify bindings rather than make Owner retype it):
 | Variable | Meaning |
 | --- | --- |
 | `IOS_TEAM_ID` | Existing Apple Team, ten uppercase letters/digits |
-| `IOS_API_BASE_URL` | Exactly `https://mobile-api-556891917512.asia-east1.run.app` (production `mobile-api`, DEC-117) |
+| `IOS_API_BASE_URL` | Exactly `https://mobile-api-556891917512.asia-southeast1.run.app` (production `mobile-api` in asia-southeast1, next to the database; DEC-117) |
 | `IOS_LINE_CHANNEL_ID` | The Web Portal's production LINE Login channel, numeric |
 | `IOS_GOOGLE_CLIENT_ID` | Existing Google **iOS** client for this bundle |
 | `IOS_GOOGLE_SERVER_CLIENT_ID` | Existing Google Web/server client, distinct from iOS |
