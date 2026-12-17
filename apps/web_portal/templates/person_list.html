@@ -29,7 +29,7 @@
                        href="{{ url_for('admin_person_detail', person_id=person.person_id) }}">
                         <div class="portal-card-top">
                             <h3>{{ person.formal_name or person.display_name }}</h3>
-                            <span class="portal-badge portal-badge-pending">{{ person.status }}</span>
+                            <span class="portal-badge portal-badge-pending">{{ person.status|portal_label('person_status') }}</span>
                         </div>
                         {% if person.display_name and person.display_name != person.formal_name %}
                             <p>{{ portal_copy.display_name }}：{{ person.display_name }}</p>
