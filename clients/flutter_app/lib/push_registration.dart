@@ -64,6 +64,10 @@ abstract interface class PushMessagingPort {
   Future<String?> token();
 
   Stream<String> get tokenRefresh;
+
+  /// Lets iOS show the banner, badge and sound while the App is open.
+  /// Only called once the user has allowed notifications.
+  Future<void> showWhileOpen();
 }
 
 class FirebasePushMessaging implements PushMessagingPort {
@@ -110,6 +114,16 @@ class FirebasePushMessaging implements PushMessagingPort {
   Stream<String> get tokenRefresh async* {
     yield* (await _messaging()).onTokenRefresh;
   }
+
+  // Without this, iOS drops the banner for a push that arrives while the App
+  // is in the foreground; it would only appear in the in-app center.
+  @override
+  Future<void> showWhileOpen() async =>
+      (await _messaging()).setForegroundNotificationPresentationOptions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
 }
 
 /// Registers this installation's FCM token for the signed-in session.
@@ -148,6 +162,7 @@ class PushRegistration implements NotificationPermissionPort {
   String? _registeredToken;
   Future<void>? _syncing;
   bool _again = false;
+  bool _showingWhileOpen = false;
   StreamSubscription<String>? _refresh;
 
   /// Called whenever the app reaches the authenticated state.
@@ -188,6 +203,7 @@ class PushRegistration implements NotificationPermissionPort {
       if (session == null || !await optIn.enabled()) return;
       _listenForRefresh();
       if (!await messaging.authorized()) return;
+      await _showWhileOpen();
       final token = await messaging.token();
       if (token == null || token.isEmpty) return;
       final generation = session.generation;
@@ -210,6 +226,16 @@ class PushRegistration implements NotificationPermissionPort {
       }
     } on Object {
       // Push is best effort; never surface provider or token details.
+    }
+  }
+
+  Future<void> _showWhileOpen() async {
+    if (_showingWhileOpen) return;
+    try {
+      await messaging.showWhileOpen();
+      _showingWhileOpen = true;
+    } on Object {
+      // Foreground banners are a nicety; registration still goes ahead.
     }
   }
 
