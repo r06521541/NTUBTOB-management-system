@@ -5528,7 +5528,7 @@ class _OfficerNotificationPublishingPageState
   final _title = TextEditingController();
   final _body = TextEditingController();
   final _personId = TextEditingController();
-  final _confirmation = TextEditingController();
+  var _armed = false;
   PublishingAudience audience = PublishingAudience.team;
   String? gameId;
 
@@ -5594,7 +5594,6 @@ class _OfficerNotificationPublishingPageState
     _title.dispose();
     _body.dispose();
     _personId.dispose();
-    _confirmation.dispose();
     super.dispose();
   }
 
@@ -5640,10 +5639,10 @@ class _OfficerNotificationPublishingPageState
         draft = nextDraft;
         preview = nextPreview;
         commandKey = _ids.next();
-        _confirmation.clear();
+        _armed = false;
       });
     } on Object {
-      if (mounted) setState(() => outcome = '預覽失敗，通知還沒發布');
+      if (mounted) setState(() => outcome = '預覽失敗，通知還沒預約');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -5659,7 +5658,7 @@ class _OfficerNotificationPublishingPageState
         currentKey == null) {
       return;
     }
-    if (_confirmation.text != currentPreview['confirmation_text']) return;
+    if (!_armed) return;
     setState(() => busy = true);
     try {
       await widget.client.confirm(currentDraft, currentPreview, currentKey);
@@ -5668,10 +5667,11 @@ class _OfficerNotificationPublishingPageState
         preview = null;
         draft = null;
         commandKey = null;
-        outcome = '通知已發布';
+        _armed = false;
+        outcome = '已預約成功';
       });
     } on Object {
-      if (mounted) setState(() => outcome = '發布失敗；請重新預覽收件人');
+      if (mounted) setState(() => outcome = '預約失敗；請重新預覽收件人');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -5851,11 +5851,10 @@ class _OfficerNotificationPublishingPageState
     final tokens = context.appTokens;
     final textTheme = Theme.of(context).textTheme;
     final reminder = widget.reminder;
-    final confirmationText = preview?['confirmation_text'] as String?;
     return Scaffold(
       backgroundColor: tokens.canvas,
       appBar: AppBar(
-        title: Text(reminder == null ? '發布隊務通知' : '提醒回覆'),
+        title: Text(reminder == null ? '預約隊務通知' : '提醒回覆'),
         backgroundColor: tokens.canvas,
       ),
       body: ListView(
@@ -6068,24 +6067,27 @@ class _OfficerNotificationPublishingPageState
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Text('發出後無法收回。確認無誤請輸入 $confirmationText',
+                    Text('預約後會依序推播與寄出，無法收回。請確認收件人無誤。',
                         style: textTheme.bodySmall),
                     const SizedBox(height: 12),
-                    TextField(
+                    OutlinedButton(
                       key: const ValueKey('publishing-confirmation'),
-                      controller: _confirmation,
-                      onChanged: (_) => setState(() {}),
-                      decoration: _field('請輸入 $confirmationText'),
+                      style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48)),
+                      onPressed: !busy && !_armed
+                          ? () => setState(() => _armed = true)
+                          : null,
+                      child: Text(_armed
+                          ? '收件人已確認'
+                          : '預約通知給 ${preview!['recipient_count']} 人'),
                     ),
                     const SizedBox(height: 12),
                     FilledButton(
                       key: const ValueKey('publishing-confirm'),
                       style: FilledButton.styleFrom(
                           minimumSize: const Size.fromHeight(48)),
-                      onPressed: !busy && _confirmation.text == confirmationText
-                          ? _confirm
-                          : null,
-                      child: const Text('確認發布'),
+                      onPressed: !busy && _armed ? _confirm : null,
+                      child: const Text('再次確認，送出預約'),
                     ),
                   ]),
             ),
@@ -6097,7 +6099,7 @@ class _OfficerNotificationPublishingPageState
               liveRegion: true,
               child: AppStatusBadge(
                 label: outcome!,
-                tone: outcome == '通知已發布'
+                tone: outcome == '已預約成功'
                     ? AppStatusTone.success
                     : AppStatusTone.danger,
               ),
@@ -6554,7 +6556,7 @@ class _OfficerNotificationEntries extends StatelessWidget {
               icon: Icons.campaign_outlined,
               iconColor: appBrandGold,
               iconBackground: appBrandNavy,
-              title: '發布通知',
+              title: '預約通知',
               subtitle: '寄給個人、某場或全隊',
               onTap: onPublish,
             ),
