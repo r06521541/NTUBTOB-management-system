@@ -25,6 +25,7 @@ from shared_module.mobile_api import (
     MobileAuthService,
     PendingReviewService,
 )
+from shared_module.mobile_events import EventManagementService
 from shared_module.mobile_membership import (
     MembershipAdminService,
     parse_admin_member_ids,
@@ -167,19 +168,24 @@ data = IdentityLifecycleRepository(engine)
 # the mode is unset nobody is an administrator in the App.
 admin_mode = admin_authority_mode()
 membership = None
+events = None
 if admin_mode is not None:
     admin_member_ids = (
         parse_admin_member_ids(os.environ.get("WEB_PORTAL_ADMIN_MEMBER_IDS"))
         if admin_mode == "legacy_allowlist"
         else frozenset()
     )
+    team_portal = PostgresTeamPortalRepository(
+        engine, admin_member_ids, allow_persisted_event_managers=True
+    )
+    # Officers manage events through the same repository and allowlist the
+    # Web Portal uses.
+    events = EventManagementService(team_portal)
     membership = MembershipAdminService(
         IdentityLifecycleRepository(
             engine, admin_member_ids, authority_mode=admin_mode
         ),
-        PostgresTeamPortalRepository(
-            engine, admin_member_ids, allow_persisted_event_managers=True
-        ),
+        team_portal,
         identity_writes_enabled=lambda: is_identity_maintenance_enabled()
         and not is_rollout_freeze_enabled(),
     )
@@ -198,5 +204,6 @@ app = create_app(
         apple_notifications,
         AccountDeletionService(AccountDeletionRepository(engine)),
         membership,
+        events,
     )
 )

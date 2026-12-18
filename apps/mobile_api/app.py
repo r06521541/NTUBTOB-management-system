@@ -40,6 +40,7 @@ class Dependencies:
     apple_notifications: object | None = None
     account_deletion: AccountDeletionService | None = None
     membership: object | None = None
+    events: object | None = None
 
 
 def create_app(dependencies: Dependencies) -> Flask:
@@ -696,6 +697,77 @@ def create_app(dependencies: Dependencies) -> Flask:
         return jsonify(
             membership().approve_identity(authenticate(), identity_key, body)
         )
+
+    def events():
+        if dependencies.events is None:
+            raise MobileApiError("event management is unavailable")
+        return dependencies.events
+
+    event_fields = {"title", "event_type", "start_at", "end_at", "eligibility"}
+    activity_fields = {"title", "activity_type", "start_at", "end_at", "request_id"}
+
+    @app.get("/api/v1/officer/events")
+    def officer_events():
+        return jsonify(events().list(authenticate()))
+
+    @app.post("/api/v1/officer/events")
+    def officer_create_event():
+        body = json_body(event_fields)
+        return jsonify(events().create(authenticate(), body)), 201
+
+    @app.get("/api/v1/officer/events/<event_key>")
+    def officer_event(event_key):
+        return jsonify(events().get(authenticate(), event_key))
+
+    @app.put("/api/v1/officer/events/<event_key>")
+    def officer_update_event(event_key):
+        body = json_body(event_fields | {"expected_version", "request_id"})
+        return jsonify(events().update(authenticate(), event_key, body))
+
+    @app.post("/api/v1/officer/events/<event_key>/publish")
+    def officer_publish_event(event_key):
+        body = json_body({"request_id"})
+        return jsonify(events().publish(authenticate(), event_key, body))
+
+    @app.post("/api/v1/officer/events/<event_key>/cancel")
+    def officer_cancel_event(event_key):
+        body = json_body({"request_id"})
+        return jsonify(events().cancel(authenticate(), event_key, body))
+
+    @app.post("/api/v1/officer/events/<event_key>/activities")
+    def officer_add_activity(event_key):
+        body = json_body(activity_fields)
+        return jsonify(events().add_activity(authenticate(), event_key, body)), 201
+
+    @app.put("/api/v1/officer/events/<event_key>/activities/<activity_key>")
+    def officer_update_activity(event_key, activity_key):
+        body = json_body(activity_fields)
+        return jsonify(
+            events().update_activity(authenticate(), event_key, activity_key, body)
+        )
+
+    @app.post("/api/v1/officer/events/<event_key>/activities/<activity_key>/action")
+    def officer_change_activity(event_key, activity_key):
+        body = json_body({"action", "request_id"})
+        return jsonify(
+            events().change_activity(authenticate(), event_key, activity_key, body)
+        )
+
+    @app.post("/api/v1/officer/events/<event_key>/notification/preview")
+    def officer_preview_event_notification(event_key):
+        return jsonify(events().preview_notification(authenticate(), event_key))
+
+    @app.post("/api/v1/officer/events/<event_key>/notification")
+    def officer_confirm_event_notification(event_key):
+        body = json_body(
+            {
+                "notification_type",
+                "preview_revision",
+                "typed_confirmation",
+                "request_id",
+            }
+        )
+        return jsonify(events().confirm_notification(authenticate(), event_key, body))
 
     @app.get("/api/v1/officer/push-permissions")
     def push_permission_overview():
