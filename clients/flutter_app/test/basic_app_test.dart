@@ -3846,12 +3846,13 @@ void main() {
             matching: find.text('能到⭕')),
         findsOneWidget);
 
-    // On the navy card the chosen option is gold, not a dark fill, so it
-    // stands out in the dark theme too.
+    // On the navy card the chosen option is a light fill in the same colour
+    // family (no accent colour), so it stands out in the dark theme too.
     final chip = tester.widget<ChoiceChip>(
         find.byKey(const ValueKey('home-option-g-attending')));
     expect(chip.selected, isTrue);
-    expect(chip.color!.resolve({WidgetState.selected}), appBrandGold);
+    expect(chip.color!.resolve({WidgetState.selected}), Colors.white);
+    expect(chip.labelStyle!.color, appBrandNavy);
     expect(transport.calls.where((call) => call.$1 == 'PUT'), hasLength(1));
     expect(tester.takeException(), isNull);
   });

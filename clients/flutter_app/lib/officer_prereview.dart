@@ -2307,38 +2307,6 @@ class _LineupEntryCard extends StatelessWidget {
   }
 }
 
-class _InitialAvatar extends StatelessWidget {
-  const _InitialAvatar({required this.name, this.size = 36, this.hero = false});
-
-  final String name;
-  final double size;
-  final bool hero;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.appTokens;
-    final initial = name.trim().isEmpty ? '?' : name.trim().characters.first;
-    return ExcludeSemantics(
-      child: Container(
-        width: size,
-        height: size,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: hero ? appBrandNavy : tokens.canvas,
-          shape: BoxShape.circle,
-        ),
-        child: Text(initial,
-            style: TextStyle(
-                fontSize: size * .42,
-                fontWeight: FontWeight.w700,
-                color: hero
-                    ? appBrandGold
-                    : Theme.of(context).colorScheme.primary)),
-      ),
-    );
-  }
-}
-
 class _TrackingRow extends StatelessWidget {
   const _TrackingRow({
     super.key,
@@ -2363,8 +2331,6 @@ class _TrackingRow extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Row(children: [
-            _InitialAvatar(name: participant.displayName),
-            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -2453,8 +2419,6 @@ class _PersonHeader extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          _InitialAvatar(name: name, size: 52, hero: true),
-          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2918,8 +2882,6 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
               padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
               child: Row(
                 children: [
-                  _InitialAvatar(name: player.displayName, size: 32),
-                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       '${player.displayName}${player.replyAnnotation.isEmpty ? '' : attendanceReplyEmoji(player.reply)}',
@@ -3613,7 +3575,6 @@ class _DecisionLineupLabPageState extends State<_LineupLabPage> {
             key: ValueKey('lineup-reserve-${player.id}'),
             dense: true,
             visualDensity: VisualDensity.compact,
-            leading: _InitialAvatar(name: player.displayName, size: 28),
             title: Text(_annotatedName(player)),
           ),
       ];
