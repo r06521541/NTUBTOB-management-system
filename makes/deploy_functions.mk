@@ -68,7 +68,7 @@ deploy-line-webhook-handler:
 	cp $(SHARED_LIB_DIR)/dist/shared_lib-${SHARED_LIB_VERSION}.tar.gz \
 		functions/${DIR_NAME_LINE_WEBHOOK_HANDLER}/dist/shared_lib-${SHARED_LIB_VERSION}.tar.gz
 	gcloud functions deploy ${FUNCTION_NAME_LINE_WEBHOOK_HANDLER} \
-		--region asia-east1 \
+		--region asia-southeast1 \
 		--gen2 \
 		--set-secrets '${SECRET_STRING_DSN_PASSWORD},${SECRET_STRING_WEB_PORTAL_URL},${SECRET_STRING_CHANNEL_ACCESS_TOKEN},${SECRET_STRING_CHANNEL_SECRET}' \
 		--env-vars-file envs/${DIR_NAME_LINE_WEBHOOK_HANDLER}/.env.yaml \

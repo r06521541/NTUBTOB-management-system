@@ -2,7 +2,6 @@ import re
 import unittest
 from pathlib import Path
 
-
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 DEPLOY_MAKEFILE = REPOSITORY_ROOT / "makes" / "deploy_functions.mk"
 
@@ -47,6 +46,10 @@ class DeploymentContractTests(unittest.TestCase):
                 "CHANNEL_SECRET=CHANNEL_SECRET:2",
             },
         )
+
+    def test_line_webhook_deploys_next_to_the_database(self):
+        self.assertRegex(self.target, r"--region asia-southeast1 ")
+        self.assertNotIn("asia-east1", self.target)
 
     def test_line_webhook_deploy_rejects_version_one_line_bindings(self):
         self.assertNotIn("CHANNEL_ACCESS_TOKEN=CHANNEL_ACCESS_TOKEN:1", self.makefile)
