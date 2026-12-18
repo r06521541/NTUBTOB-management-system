@@ -242,6 +242,54 @@ class MemberMatchingRouteTest(unittest.TestCase):
             same_host = self.client.get("/", base_url=new_origin)
             self.assertNotEqual(same_host.status_code, 308)
 
+    def test_privacy_and_support_pages_are_public_and_touch_no_data(self):
+        with patch.dict(
+            os.environ,
+            {"WEB_PORTAL_SUPPORT_EMAIL": "", "WEB_PORTAL_OPERATOR_NAME": ""},
+        ):
+            privacy = self.client.get("/privacy")
+            support = self.client.get("/support")
+        self.assertEqual(privacy.status_code, 200)
+        self.assertEqual(support.status_code, 200)
+        privacy_text = privacy.get_data(as_text=True)
+        support_text = support.get_data(as_text=True)
+        self.assertIn("不把資料用於廣告，也不出售資料", privacy_text)
+        self.assertIn("30 天內完成", privacy_text)
+        self.assertIn('id="delete-account"', support_text)
+        self.assertIn("刪除申請與狀態", support_text)
+        for text in (privacy_text, support_text):
+            self.assertIn("https://lin.ee/MGuzvWu", text)
+            self.assertNotIn("mailto:", text)
+        self.assertNotIn("Set-Cookie", privacy.headers)
+        self.assertNotIn("Set-Cookie", support.headers)
+        self.assert_no_management_side_effects()
+        self.game_model.assert_not_called()
+
+    def test_public_pages_show_only_valid_runtime_contact_details(self):
+        with patch.dict(
+            os.environ,
+            {
+                "WEB_PORTAL_SUPPORT_EMAIL": "team@example.test",
+                "WEB_PORTAL_OPERATOR_NAME": "Fictional Operator",
+            },
+        ):
+            privacy = self.client.get("/privacy").get_data(as_text=True)
+            support = self.client.get("/support").get_data(as_text=True)
+        self.assertIn("mailto:team@example.test", privacy)
+        self.assertIn("mailto:team@example.test", support)
+        self.assertIn("Fictional Operator", privacy)
+        with patch.dict(
+            os.environ,
+            {
+                "WEB_PORTAL_SUPPORT_EMAIL": "not-an-email<script>",
+                "WEB_PORTAL_OPERATOR_NAME": "x" * 81,
+            },
+        ):
+            privacy = self.client.get("/privacy").get_data(as_text=True)
+        self.assertNotIn("mailto:", privacy)
+        self.assertNotIn("<script>", privacy)
+        self.assertIn("球隊隊務系統維運者", privacy)
+
     def test_canonical_origin_accepts_only_bare_https_origins(self):
         parse = self.app_module._canonical_origin
         self.assertIsNone(parse(None))

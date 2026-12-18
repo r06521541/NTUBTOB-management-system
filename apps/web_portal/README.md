@@ -77,6 +77,12 @@ a 308 to the same path there, before sessions, the database or LINE run. This re
 offline tests mock all LINE HTTP calls; they do not prove the callback URL or
 credentials configured in LINE Developers and production are correct.
 
+`/privacy` and `/support` (with a `#delete-account` section) are public,
+login-free pages for the App Store and Google Play listings. They read no session
+or database. The optional `WEB_PORTAL_SUPPORT_EMAIL` and `WEB_PORTAL_OPERATOR_NAME`
+runtime values add a contact e-mail and operator name; the repository itself holds
+no personal contact details.
+
 The login entry page deliberately waits for a user action instead of
 automatically redirecting. On mobile, the supported path is to open the Portal
 inside LINE and choose **在 LINE 中登入**. An external mobile browser may hand
