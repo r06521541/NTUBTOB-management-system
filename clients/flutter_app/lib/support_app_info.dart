@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'app_theme.dart';
 import 'account_deletion.dart';
@@ -24,6 +25,17 @@ class AppBuildMetadata {
   }
 }
 
+/// Public pages on the Web Portal that the App links out to.
+final privacyPolicyUrl = Uri.parse(
+    'https://web-portal-556891917512.asia-southeast1.run.app/privacy');
+final supportPageUrl = Uri.parse(
+    'https://web-portal-556891917512.asia-southeast1.run.app/support');
+
+typedef ExternalLinkOpener = Future<bool> Function(Uri url);
+
+Future<bool> openInBrowser(Uri url) =>
+    launchUrl(url, mode: LaunchMode.externalApplication);
+
 class SupportAppInfoAction extends StatelessWidget {
   const SupportAppInfoAction({super.key});
 
@@ -42,10 +54,52 @@ class SupportAppInfoPage extends StatelessWidget {
     super.key,
     this.metadata = AppBuildMetadata.fromEnvironment,
     this.deletionClient,
+    this.openLink = openInBrowser,
   });
 
   final AppBuildMetadata metadata;
   final AccountDeletionPort? deletionClient;
+  final ExternalLinkOpener openLink;
+
+  Future<void> _open(BuildContext context, Uri url) async {
+    final messenger = ScaffoldMessenger.of(context);
+    var opened = false;
+    try {
+      opened = await openLink(url);
+    } on Object {
+      opened = false;
+    }
+    if (!opened) {
+      messenger.showSnackBar(
+          SnackBar(content: Text('無法開啟瀏覽器，請手動前往 ${url.toString()}')));
+    }
+  }
+
+  Widget _linkTile(BuildContext context,
+      {required Key key,
+      required IconData icon,
+      required String title,
+      required String subtitle,
+      required Uri url}) {
+    final tokens = context.appTokens;
+    return ListTile(
+      key: key,
+      contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+      leading: _SupportIcon(icon: icon),
+      title: Text(title,
+          style: Theme.of(context)
+              .textTheme
+              .titleSmall
+              ?.copyWith(fontWeight: FontWeight.w700)),
+      subtitle: Text(subtitle,
+          style: Theme.of(context)
+              .textTheme
+              .bodySmall
+              ?.copyWith(color: tokens.muted)),
+      trailing: Icon(Icons.open_in_new, color: tokens.muted, size: 20),
+      onTap: () => _open(context, url),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -82,6 +136,21 @@ class SupportAppInfoPage extends StatelessWidget {
               trailing: Icon(Icons.chevron_right, color: tokens.muted),
               onTap: () => showLineWelcome(Navigator.of(context)),
             ),
+          ]),
+          const SizedBox(height: 16),
+          _SupportGroup(children: [
+            _linkTile(context,
+                key: const ValueKey('privacy-policy-link'),
+                icon: Icons.privacy_tip_outlined,
+                title: '隱私權政策',
+                subtitle: '在瀏覽器開啟完整的隱私權政策',
+                url: privacyPolicyUrl),
+            _linkTile(context,
+                key: const ValueKey('support-page-link'),
+                icon: Icons.support_agent_outlined,
+                title: '支援與聯絡',
+                subtitle: '常見問題、聯絡方式與刪除帳號說明',
+                url: supportPageUrl),
           ]),
           const SizedBox(height: 16),
           if (deletionClient != null) ...[
