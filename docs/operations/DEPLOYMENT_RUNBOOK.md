@@ -273,7 +273,9 @@ python tools/deploy_web_portal.py --execute \
 
 Wrapper 固定 project `ntubtob-schedule-405614`；Cloud Build 與 image 在 `asia-east1`，
 服務在 `asia-southeast1`（與 Supabase 同區）；service
-`web-portal` 與 build context `apps/web_portal`。Cloud Build 以 asynchronous
+`web-portal` 與 build context `apps/web_portal`。`asia-east1` 的同名 service 是永久轉址站
+（`WEB_PORTAL_CANONICAL_ORIGIN`，traffic 固定在指定 revision），wrapper 不會部署它；要改時以
+`gcloud run` 明確帶 `--region asia-east1`，並記得用 `update-traffic` 把流量切到新 revision。Cloud Build 以 asynchronous
 submission 取得 build ID，再做有 timeout 的 bounded polling；substitutions
 以單一 subprocess argument 傳遞，不依賴 PowerShell 或 shell 的逗號解析。
 
