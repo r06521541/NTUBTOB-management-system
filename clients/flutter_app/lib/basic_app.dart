@@ -7280,8 +7280,9 @@ Widget _attendanceReplyOptions({
       final tokens = context.appTokens;
       final scheme = Theme.of(context).colorScheme;
       final idleText = onHero ? Colors.white : tokens.text;
-      // Gold stands out on the navy card in both light and dark themes.
-      final selectedFill = onHero ? appBrandGold : scheme.primary;
+      // The selected option stays in the card's own colour family: light on
+      // the navy card and in dark mode, dark navy on light surfaces.
+      final selectedFill = onHero ? Colors.white : scheme.primary;
       final selectedText = onHero ? appBrandNavy : scheme.onPrimary;
       Widget row(List<AttendanceReply> replies, {required bool primary}) => Row(
             children: [
