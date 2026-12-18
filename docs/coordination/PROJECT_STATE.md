@@ -1,6 +1,6 @@
 # 專案狀態
 
-更新：2026-12-18。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
+更新：2026-12-19。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
 [`archive/`](archive/)。外部狀態是最近一次紀錄，不是即時盤點，動手前要重新唯讀確認。
 
 ## 正式環境（最近紀錄）
@@ -20,8 +20,13 @@
 - 2026-12-14 部署 main `2da5fb0`（賽程同步、新爬蟲與定稿文字）：
   - `update-game-schedule-00029-dow`（加掛 `CHANNEL_ACCESS_TOKEN`）、`game-crawl-00012-lej`（讀聯盟 JSON）；
   - `notify-cronjob-service-00018-xwk`、`game-broadcast-service-00035-vc9`（private）；
-  - `line-webhook-handler-00014-zas`（公開、驗 signature）。
+  - `line-webhook-handler-00014-zas`（公開、驗 signature；2026-12-19 起已不接 LINE，見下一點）。
   - 回復版本依序為 `00028-bij`、`00011-qar`、`00017-qms`、`00034-6rf`、`00013-yab`。
+- LINE webhook 2026-12-19 搬到 `asia-southeast1`（#336）：`line-webhook-handler-00001-sar`（main `175b3e0`），
+  網址 `https://asia-southeast1-ntubtob-schedule-405614.cloudfunctions.net/line-webhook-handler`；env、Secret 版本、
+  規格與服務帳號同台灣。Owner 已把 LINE Messaging API 的 Webhook URL 換成新網址並 Verify，私訊「網址」正常回覆
+  （修好 #315 造成的錯誤）。回應時間約 0.4 秒（台灣 p50 3.5 秒）。回復：Webhook URL 改回 `asia-east1` 網址；
+  台灣 function 觀察幾天後經 Owner 核准刪除。
 - Phase C（`PORTAL_DATA_PHASE_C_ENABLED`）在 Web Portal、notify cron、LINE webhook 都是開啟；三者必須一致。
 - Scheduler `BroadcastGameCancellation` 改為每天 16:30（含週六）；2026-12-16 新增 `BroadcastRainAdvisory`
   （每天 07:00 → game broadcast `POST /rain-advisory/trigger`）。
@@ -121,5 +126,5 @@
    - 幹部（人員頁）和本人（App 設定）都能開關；暫停的人不收未回覆提醒、不算待追蹤。
    - 他最後一次回覆已不在近 12 場內時自動解除，之後回來回覆就恢復正常追蹤。
    - App 出席報表的預設門檻目前仍是 60%，在那串的畫面裡一起改成 0%。
-11. 其他查 DB 的公開服務也受台灣↔新加坡延遲影響：`line-webhook-handler`（p50 3.5 秒）之後搬新加坡；private 的
-    排程服務不急。順便修 webhook「網址」訊息會出錯（`webhook.py` 引用不存在的 `web_portal_url`）。
+11. 台灣↔新加坡 DB 延遲：Portal、mobile-api、LINE webhook 已搬新加坡；private 的排程服務（notify cron、game
+    broadcast、update-game-schedule、drain job）仍在 `asia-east1`，背景執行不急。舊的台灣 webhook function 待刪。
