@@ -16,6 +16,7 @@ class OpenApiContractTest(unittest.TestCase):
             {
                 "/auth/line/exchange",
                 "/auth/google/exchange",
+                "/auth/review-code/exchange",
                 "/auth/apple/exchange",
                 "/auth/apple/notifications",
                 "/auth/identities",

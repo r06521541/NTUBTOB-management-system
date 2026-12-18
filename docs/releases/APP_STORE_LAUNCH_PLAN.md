@@ -18,7 +18,7 @@ TestFlight 可以繼續並行：每個 build 90 天到期，正式上架前隊�
 | 1 | 公開隱私權政策與支援頁 | Claude／Owner 定稿 | PR #342；部署需核准 |
 | 2 | App 內可點的隱私權政策與支援連結（Guideline 5.1.1） | Claude（App） | 待做；App 目前沒有外部連結 |
 | 3 | 「用 Apple 登入」正式環境（Guideline 4.8） | Owner＋Claude | 見下節；工具 PR #343 |
-| 4 | 給審核員的帳號（Guideline 2.1） | Owner 決定方案 | 見下節 |
+| 4 | 給審核員的帳號（Guideline 2.1） | Claude＋Owner | 方案 B（Owner 2026-12-19 選定），見下節 |
 | 5 | Repository 允許 `app-store` 打包 | Claude | 3 驗收後才做 |
 | 6 | App Store Connect：App 隱私權問卷、截圖、說明、分級、地區、審核備註 | Owner | 1–4 完成後 |
 | 7 | 送審、上架、通知隊員改裝 | Owner | 最後 |
@@ -64,6 +64,17 @@ App 提供 LINE（以及之後的 Google）登入，依 Guideline 4.8 要同時�
 
 不論哪個方案，審核帳號都是 Basic 權限，看得到賽程與出席名單（隊員姓名）；
 若不想讓審核員看到真實名單，方案 B 可以改成只顯示示範資料，工作量再大一些。
+
+**採用方案 B 的上線步驟**（後端已實作；App 入口另開 PR）：
+
+1. Owner 在 Portal 新增隊員「App 審核」，權限維持 Basic、不給任何資格以外的權限。
+2. Owner 核准後建立 Secret `mobile-api-review-login-code`，值為 32–256 個可見 ASCII 字元的隨機碼
+   （例如 `python -c "import secrets; print(secrets.token_urlsafe(32))"` 直接 pipe 進
+   `gcloud secrets versions add ... --data-file=-`，不要貼在聊天或檔案裡）。
+3. 部署 mobile-api 掛上 `MOBILE_API_REVIEW_LOGIN_CODE`（核准）。沒掛時這個 API 不存在（404）。
+4. Owner 用 App 的審核碼登入一次 → 出現待核准 → 在 Portal「待審核身分」（或 App 管理）把它配對到「App 審核」。
+5. 送審時把審核碼寫在 App Store Connect 的 Review Notes（只在 Console，不進 repository）。
+6. 審核通過後移除 Secret 掛載重新部署，或在 Portal 撤銷這個身分；兩者都會讓審核碼失效。
 
 ## 商店資料
 

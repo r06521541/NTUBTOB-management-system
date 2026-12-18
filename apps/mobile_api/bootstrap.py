@@ -24,6 +24,8 @@ from shared_module.mobile_api import (
     MobileApiError,
     MobileAuthService,
     PendingReviewService,
+    ReviewCodeLoginService,
+    review_login_code_is_valid,
 )
 from shared_module.mobile_events import EventManagementService
 from shared_module.mobile_membership import (
@@ -145,6 +147,16 @@ if apple_lifecycle_configuration_is_valid(apple_values, refresh_replay_key):
         AppleServerNotificationVerifier(),
         audience=apple_values["notification_audience"],
     )
+# Optional App Review sign-in: set MOBILE_API_REVIEW_LOGIN_CODE (a Secret) only
+# while a build is in App Review. Empty or invalid keeps the route absent.
+review_login_code = os.environ.get("MOBILE_API_REVIEW_LOGIN_CODE", "")
+review_code_login = (
+    ReviewCodeLoginService(
+        repository, cipher, auth.token_codec, review_login_code, clock=auth.clock
+    )
+    if review_login_code_is_valid(review_login_code)
+    else None
+)
 identity_link = IdentityLinkService(
     repository,
     IdentityLinkProofCodec(token_key),
@@ -205,5 +217,6 @@ app = create_app(
         AccountDeletionService(AccountDeletionRepository(engine)),
         membership,
         events,
+        review_code_login,
     )
 )
