@@ -1,0 +1,31 @@
+{% extends "public/_layout.html" %}
+{% block title %}支援{% endblock %}
+{% block content %}
+    <h1>支援</h1>
+    <p class="public-meta">臺大棒球校友隊 App 與 Portal</p>
+
+    <h2>聯絡我們</h2>
+    {% include "public/_contact.html" %}
+    <p>回報問題時，請附上 App 版本與 Build（在 App「我的」→「支援與 App 資訊」可以看到）、發生的大概時間與操作步驟。請不要傳送密碼或登入權杖。</p>
+
+    <h2>常見問題</h2>
+    <ul>
+        <li><strong>登入後顯示等待核可</strong>：第一次登入需要管理員確認你是球隊成員，確認後就能使用。</li>
+        <li><strong>收不到通知</strong>：到 App「我的」→「App 偏好設定」確認已允許通知，並檢查手機的系統通知設定。</li>
+    </ul>
+
+    <h2 id="delete-account">刪除帳號</h2>
+    <ol>
+        <li>在 App 進入「我的」→「支援與 App 資訊」→「刪除申請與狀態」。</li>
+        <li>送出刪除申請。之後可在同一頁查看處理狀態。</li>
+        <li>管理員會在 30 天內完成刪除，完成後 App 會自動登出。</li>
+    </ol>
+    <p>
+        無法登入 App 時，也可以透過上方的 LINE 官方帳號{% if support_email %}或電子郵件{% endif %}提出申請；
+        我們會先確認你是帳號本人，再處理刪除。
+    </p>
+    <p>
+        刪除會移除登入身分、登入工作階段、推播裝置註冊、App 通知收件匣與 Apple 登入授權；
+        球隊名冊與歷來出席紀錄會由球隊保留。詳見<a href="{{ url_for('privacy_policy') }}">隱私權政策</a>。
+    </p>
+{% endblock %}
