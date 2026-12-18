@@ -1,0 +1,1187 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+
+import 'app_theme.dart';
+import 'integration.dart';
+
+/// Officer event management: drafts, activities, publish, cancel and the
+/// in-app notification to the invitees. The server (same repository as the
+/// Web Portal) decides who may do each step.
+
+const eventTypeLabels = {
+  'game': '比賽',
+  'meal': '聚餐',
+  'trip': '旅程',
+  'practice': '練球',
+  'social': '聯誼',
+  'other': '其他',
+};
+
+const activityTypeLabels = {
+  'game': '比賽',
+  'meal': '用餐',
+  'transport': '交通',
+  'lodging': '住宿',
+  'gathering': '集合',
+  'other': '其他',
+};
+
+const eligibilityLabels = {
+  'team_player': '正式球員',
+  'guest_player': '客座球員',
+  'affiliate': '校友／親友',
+  'staff': '隊務人員',
+};
+
+const _statusLabels = {
+  'draft': '草稿',
+  'published': '已發布',
+  'cancelled': '已取消',
+};
+
+const _notificationLabels = {
+  'event_published': '活動已發布',
+  'event_updated': '活動內容已更新',
+  'event_cancelled': '活動已取消',
+};
+
+class ManagedActivity {
+  const ManagedActivity({
+    required this.id,
+    required this.title,
+    required this.type,
+    required this.startAt,
+    this.endAt,
+  });
+
+  factory ManagedActivity.fromJson(Map<String, dynamic> json) =>
+      ManagedActivity(
+        id: json['activity_id'] as String,
+        title: json['title'] as String,
+        type: json['activity_type'] as String,
+        startAt: DateTime.parse(json['start_at'] as String),
+        endAt: json['end_at'] == null
+            ? null
+            : DateTime.parse(json['end_at'] as String),
+      );
+
+  final String id, title, type;
+  final DateTime startAt;
+  final DateTime? endAt;
+}
+
+class ManagedEvent {
+  const ManagedEvent({
+    required this.id,
+    required this.title,
+    required this.type,
+    required this.status,
+    required this.startAt,
+    required this.version,
+    required this.eligibility,
+    this.endAt,
+    this.activities = const [],
+  });
+
+  factory ManagedEvent.fromJson(Map<String, dynamic> json) => ManagedEvent(
+        id: json['event_id'] as String,
+        title: json['title'] as String,
+        type: json['event_type'] as String,
+        status: json['status'] as String,
+        startAt: DateTime.parse(json['start_at'] as String),
+        endAt: json['end_at'] == null
+            ? null
+            : DateTime.parse(json['end_at'] as String),
+        version: json['version'] as int,
+        eligibility: (json['eligibility'] as List).cast<String>(),
+        activities: [
+          for (final item in json['activities'] as List)
+            ManagedActivity.fromJson((item as Map).cast<String, dynamic>()),
+        ],
+      );
+
+  final String id, title, type, status;
+  final DateTime startAt;
+  final DateTime? endAt;
+  final int version;
+  final List<String> eligibility;
+  final List<ManagedActivity> activities;
+
+  bool get isDraft => status == 'draft';
+  bool get isPublished => status == 'published';
+  bool get isCancelled => status == 'cancelled';
+}
+
+/// Fields shared by creating and editing an event.
+class EventDraft {
+  const EventDraft({
+    required this.title,
+    required this.type,
+    required this.startAt,
+    required this.eligibility,
+    this.endAt,
+  });
+
+  final String title, type;
+  final DateTime startAt;
+  final DateTime? endAt;
+  final List<String> eligibility;
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'event_type': type,
+        'start_at': startAt.toUtc().toIso8601String(),
+        'end_at': endAt?.toUtc().toIso8601String(),
+        'eligibility': eligibility,
+      };
+}
+
+class ActivityDraft {
+  const ActivityDraft({
+    required this.title,
+    required this.type,
+    required this.startAt,
+    this.endAt,
+  });
+
+  final String title, type;
+  final DateTime startAt;
+  final DateTime? endAt;
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'activity_type': type,
+        'start_at': startAt.toUtc().toIso8601String(),
+        'end_at': endAt?.toUtc().toIso8601String(),
+      };
+}
+
+class EventNotificationPreview {
+  const EventNotificationPreview({
+    required this.type,
+    required this.recipientCount,
+    required this.revision,
+    required this.confirmationText,
+  });
+
+  final String type, revision, confirmationText;
+  final int recipientCount;
+}
+
+class EventActionException implements Exception {
+  const EventActionException(this.message, {this.unknownOutcome = false});
+  final String message;
+
+  /// The request may or may not have been applied (no response arrived).
+  final bool unknownOutcome;
+  @override
+  String toString() => message;
+}
+
+abstract interface class EventManagementClient {
+  Future<List<ManagedEvent>> list();
+  Future<ManagedEvent> get(String eventId);
+  Future<ManagedEvent> create(EventDraft draft);
+  Future<ManagedEvent> update(ManagedEvent event, EventDraft draft);
+  Future<ManagedEvent> publish(String eventId);
+  Future<ManagedEvent> cancel(String eventId);
+  Future<ManagedEvent> addActivity(String eventId, ActivityDraft draft);
+  Future<ManagedEvent> updateActivity(
+      String eventId, String activityId, ActivityDraft draft);
+
+  /// [action] is `delete`, `up` or `down`.
+  Future<ManagedEvent> changeActivity(
+      String eventId, String activityId, String action);
+  Future<EventNotificationPreview> previewNotification(String eventId);
+  Future<int> sendNotification(
+      String eventId, EventNotificationPreview preview, String requestId);
+  String newRequestId();
+}
+
+class SessionEventManagementClient implements EventManagementClient {
+  SessionEventManagementClient(this.session, {Random? random})
+      : _random = random ?? Random.secure();
+  final SessionController session;
+  final Random _random;
+
+  @override
+  String newRequestId() =>
+      'app-${base64Url.encode(List.generate(18, (_) => _random.nextInt(256))).replaceAll('=', '')}';
+
+  Future<Map<String, dynamic>> _send(String method, String path,
+      {Map<String, dynamic>? body}) async {
+    final ApiResponse response;
+    try {
+      response =
+          await session.authorized(method, '/officer/events$path', body: body);
+    } on NetworkException {
+      throw const EventActionException('連線中斷，結果不明。請重新整理確認後再操作。',
+          unknownOutcome: true);
+    }
+    final payload = response.body;
+    if ((response.status == 200 || response.status == 201) && payload != null) {
+      return payload;
+    }
+    throw _failure(response);
+  }
+
+  static EventActionException _failure(ApiResponse response) {
+    final error = response.body?['error'];
+    final code = error is Map ? error['code'] : null;
+    return EventActionException(switch ((response.status, code)) {
+      (403, _) => '只有幹部可以管理活動',
+      (409, _) => '活動已被更新或狀態不允許，請重新整理後再試',
+      (422, _) => '內容不正確，請檢查標題、時間與邀請對象',
+      _ => '暫時無法完成，請稍後再試',
+    });
+  }
+
+  ManagedEvent _event(Map<String, dynamic> body) =>
+      ManagedEvent.fromJson((body['event'] as Map).cast<String, dynamic>());
+
+  @override
+  Future<List<ManagedEvent>> list() async {
+    final body = await _send('GET', '');
+    return [
+      for (final item in body['events'] as List)
+        ManagedEvent.fromJson((item as Map).cast<String, dynamic>()),
+    ];
+  }
+
+  @override
+  Future<ManagedEvent> get(String eventId) async =>
+      _event(await _send('GET', '/$eventId'));
+
+  @override
+  Future<ManagedEvent> create(EventDraft draft) async =>
+      _event(await _send('POST', '', body: draft.toJson()));
+
+  @override
+  Future<ManagedEvent> update(ManagedEvent event, EventDraft draft) async =>
+      _event(await _send('PUT', '/${event.id}', body: {
+        ...draft.toJson(),
+        'expected_version': event.version,
+        'request_id': newRequestId(),
+      }));
+
+  @override
+  Future<ManagedEvent> publish(String eventId) async =>
+      _event(await _send('POST', '/$eventId/publish',
+          body: {'request_id': newRequestId()}));
+
+  @override
+  Future<ManagedEvent> cancel(String eventId) async =>
+      _event(await _send('POST', '/$eventId/cancel',
+          body: {'request_id': newRequestId()}));
+
+  @override
+  Future<ManagedEvent> addActivity(String eventId, ActivityDraft draft) async =>
+      _event(await _send('POST', '/$eventId/activities',
+          body: {...draft.toJson(), 'request_id': newRequestId()}));
+
+  @override
+  Future<ManagedEvent> updateActivity(
+          String eventId, String activityId, ActivityDraft draft) async =>
+      _event(await _send('PUT', '/$eventId/activities/$activityId',
+          body: {...draft.toJson(), 'request_id': newRequestId()}));
+
+  @override
+  Future<ManagedEvent> changeActivity(
+          String eventId, String activityId, String action) async =>
+      _event(await _send('POST', '/$eventId/activities/$activityId/action',
+          body: {'action': action, 'request_id': newRequestId()}));
+
+  @override
+  Future<EventNotificationPreview> previewNotification(String eventId) async {
+    final body = await _send('POST', '/$eventId/notification/preview');
+    return EventNotificationPreview(
+      type: body['notification_type'] as String,
+      recipientCount: body['recipient_count'] as int,
+      revision: body['revision'] as String,
+      confirmationText: body['confirmation_text'] as String,
+    );
+  }
+
+  @override
+  Future<int> sendNotification(String eventId, EventNotificationPreview preview,
+      String requestId) async {
+    // The server still checks the typed confirmation; the App supplies the
+    // previewed text after the officer's second tap.
+    final body = await _send('POST', '/$eventId/notification', body: {
+      'notification_type': preview.type,
+      'preview_revision': preview.revision,
+      'typed_confirmation': preview.confirmationText,
+      'request_id': requestId,
+    });
+    return body['recipient_count'] as int;
+  }
+}
+
+String _two(int value) => value.toString().padLeft(2, '0');
+
+String formatEventTime(DateTime value) {
+  final local = value.toLocal();
+  return '${local.month}/${local.day} ${_two(local.hour)}:${_two(local.minute)}';
+}
+
+String _range(DateTime start, DateTime? end) => end == null
+    ? formatEventTime(start)
+    : '${formatEventTime(start)} – ${formatEventTime(end)}';
+
+AppStatusTone _statusTone(String status) => switch (status) {
+      'published' => AppStatusTone.success,
+      'cancelled' => AppStatusTone.danger,
+      _ => AppStatusTone.warning,
+    };
+
+void _toast(BuildContext context, String message) =>
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+
+/// A button that needs two taps: the first arms it, the second acts.
+class TwoStepButton extends StatefulWidget {
+  const TwoStepButton({
+    super.key,
+    required this.label,
+    required this.confirmLabel,
+    required this.onConfirmed,
+    this.danger = false,
+    this.enabled = true,
+  });
+
+  final String label, confirmLabel;
+  final Future<void> Function() onConfirmed;
+  final bool danger, enabled;
+
+  @override
+  State<TwoStepButton> createState() => _TwoStepButtonState();
+}
+
+class _TwoStepButtonState extends State<TwoStepButton> {
+  var _armed = false;
+  var _busy = false;
+
+  Future<void> _tap() async {
+    if (!_armed) {
+      setState(() => _armed = true);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await widget.onConfirmed();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _armed = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = context.appTokens;
+    final onTap = widget.enabled && !_busy ? _tap : null;
+    final child = _busy
+        ? const SizedBox.square(
+            dimension: 18, child: CircularProgressIndicator(strokeWidth: 2.4))
+        : Text(_armed ? widget.confirmLabel : widget.label);
+    final style = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size.fromHeight(48)),
+      backgroundColor: _armed
+          ? WidgetStatePropertyAll(
+              widget.danger ? tokens.danger : scheme.primary)
+          : null,
+      foregroundColor: _armed
+          ? WidgetStatePropertyAll(
+              widget.danger ? Colors.white : scheme.onPrimary)
+          : null,
+    );
+    return Row(children: [
+      Expanded(
+        child: _armed
+            ? FilledButton(onPressed: onTap, style: style, child: child)
+            : OutlinedButton(onPressed: onTap, style: style, child: child),
+      ),
+      if (_armed && !_busy) ...[
+        const SizedBox(width: 8),
+        TextButton(
+          onPressed: () => setState(() => _armed = false),
+          child: const Text('取消'),
+        ),
+      ],
+    ]);
+  }
+}
+
+class EventManagementPage extends StatefulWidget {
+  const EventManagementPage({super.key, required this.client});
+
+  final EventManagementClient client;
+
+  @override
+  State<EventManagementPage> createState() => _EventManagementPageState();
+}
+
+class _EventManagementPageState extends State<EventManagementPage> {
+  late Future<List<ManagedEvent>> _events = widget.client.list();
+
+  void _reload() {
+    final events = widget.client.list();
+    setState(() {
+      _events = events;
+    });
+  }
+
+  Future<void> _open(ManagedEvent event) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) =>
+          ManagedEventPage(client: widget.client, eventId: event.id),
+    ));
+    if (mounted) _reload();
+  }
+
+  Future<void> _create() async {
+    final created = await Navigator.of(context).push<ManagedEvent>(
+      MaterialPageRoute(
+        builder: (_) => EventEditorPage(client: widget.client),
+      ),
+    );
+    if (!mounted) return;
+    _reload();
+    if (created != null) await _open(created);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    return Scaffold(
+      backgroundColor: tokens.canvas,
+      appBar: AppBar(title: const Text('活動管理'), backgroundColor: tokens.canvas),
+      floatingActionButton: FloatingActionButton.extended(
+        key: const ValueKey('event-create'),
+        onPressed: _create,
+        icon: const Icon(Icons.add),
+        label: const Text('新增活動'),
+      ),
+      body: RefreshIndicator(
+        onRefresh: () async => _reload(),
+        child: FutureBuilder<List<ManagedEvent>>(
+          future: _events,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) {
+              return ListView(children: [
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(children: [
+                    Text('${snapshot.error}', textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    OutlinedButton(onPressed: _reload, child: const Text('重試')),
+                  ]),
+                ),
+              ]);
+            }
+            final events = [...snapshot.data!]..sort((a, b) {
+                const order = {'draft': 0, 'published': 1, 'cancelled': 2};
+                final byStatus = order[a.status]!.compareTo(order[b.status]!);
+                return byStatus != 0
+                    ? byStatus
+                    : a.startAt.compareTo(b.startAt);
+              });
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+              children: [
+                const AppPageTitle(
+                  title: '球隊活動',
+                  subtitle: '先存成草稿，排好行程再發布；發布後可以通知受邀隊友。',
+                ),
+                const SizedBox(height: 12),
+                if (events.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 32),
+                    child:
+                        Text('還沒有活動，按「新增活動」開始。', textAlign: TextAlign.center),
+                  ),
+                for (final event in events) ...[
+                  AppSurfaceCard(
+                    key: ValueKey('managed-${event.id}'),
+                    onTap: () => _open(event),
+                    padding: const EdgeInsets.all(14),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(event.title,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 2),
+                            Text(
+                                '${eventTypeLabels[event.type] ?? event.type}・${_range(event.startAt, event.endAt)}・${event.activities.length} 個行程',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: tokens.muted)),
+                          ],
+                        ),
+                      ),
+                      AppStatusBadge(
+                          label: _statusLabels[event.status] ?? event.status,
+                          tone: _statusTone(event.status)),
+                    ]),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+Future<DateTime?> _pickDateTime(BuildContext context, DateTime initial) async {
+  final day = await showDatePicker(
+    context: context,
+    initialDate: initial,
+    firstDate: DateTime(initial.year - 1),
+    lastDate: DateTime(initial.year + 3),
+  );
+  if (day == null || !context.mounted) return null;
+  final time = await showTimePicker(
+      context: context, initialTime: TimeOfDay.fromDateTime(initial));
+  if (time == null) return null;
+  return DateTime(day.year, day.month, day.day, time.hour, time.minute);
+}
+
+class _TimeField extends StatelessWidget {
+  const _TimeField({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onPick,
+    this.onClear,
+  });
+
+  final String label;
+  final DateTime? value;
+  final VoidCallback onPick;
+  final VoidCallback? onClear;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(label),
+        subtitle: Text(value == null ? '未設定' : formatEventTime(value!)),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (value != null && onClear != null)
+            IconButton(
+                tooltip: '清除',
+                onPressed: onClear,
+                icon: const Icon(Icons.close)),
+          const Icon(Icons.schedule),
+        ]),
+        onTap: onPick,
+      );
+}
+
+/// Create a draft, or edit an existing event's basic fields.
+class EventEditorPage extends StatefulWidget {
+  const EventEditorPage({super.key, required this.client, this.event});
+
+  final EventManagementClient client;
+  final ManagedEvent? event;
+
+  @override
+  State<EventEditorPage> createState() => _EventEditorPageState();
+}
+
+class _EventEditorPageState extends State<EventEditorPage> {
+  late final _title = TextEditingController(text: widget.event?.title);
+  late String _type = widget.event?.type ?? 'social';
+  late DateTime? _start = widget.event?.startAt.toLocal();
+  late DateTime? _end = widget.event?.endAt?.toLocal();
+  late final Set<String> _eligibility =
+      {...?widget.event?.eligibility}.isEmpty && widget.event == null
+          ? {'team_player'}
+          : {...?widget.event?.eligibility};
+  var _busy = false;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
+
+  bool get _valid =>
+      _title.text.trim().isNotEmpty &&
+      _start != null &&
+      _eligibility.isNotEmpty &&
+      (_end == null || _end!.isAfter(_start!));
+
+  Future<void> _save() async {
+    final draft = EventDraft(
+      title: _title.text.trim(),
+      type: _type,
+      startAt: _start!,
+      endAt: _end,
+      eligibility: eligibilityLabels.keys
+          .where(_eligibility.contains)
+          .toList(growable: false),
+    );
+    setState(() => _busy = true);
+    try {
+      final saved = widget.event == null
+          ? await widget.client.create(draft)
+          : await widget.client.update(widget.event!, draft);
+      if (mounted) Navigator.of(context).pop(saved);
+    } on EventActionException catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      _toast(context, error.message);
+      // A create whose outcome is unknown is never resent automatically;
+      // the list is re-read so the officer can see whether it exists.
+      if (error.unknownOutcome && widget.event == null) {
+        Navigator.of(context).pop();
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final creating = widget.event == null;
+    return Scaffold(
+      backgroundColor: tokens.canvas,
+      appBar: AppBar(
+          title: Text(creating ? '新增活動' : '編輯活動'),
+          backgroundColor: tokens.canvas),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TextField(
+            key: const ValueKey('event-title'),
+            controller: _title,
+            maxLength: 200,
+            decoration: const InputDecoration(labelText: '活動名稱'),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 8),
+          Text('類型', style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 6),
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            for (final entry in eventTypeLabels.entries)
+              ChoiceChip(
+                key: ValueKey('event-type-${entry.key}'),
+                label: Text(entry.value),
+                selected: _type == entry.key,
+                onSelected: (_) => setState(() => _type = entry.key),
+              ),
+          ]),
+          const SizedBox(height: 12),
+          _TimeField(
+            key: const ValueKey('event-start'),
+            label: '開始時間',
+            value: _start,
+            onPick: () async {
+              final picked = await _pickDateTime(context,
+                  _start ?? DateTime.now().add(const Duration(days: 7)));
+              if (picked != null) setState(() => _start = picked);
+            },
+          ),
+          _TimeField(
+            key: const ValueKey('event-end'),
+            label: '結束時間（選填）',
+            value: _end,
+            onPick: () async {
+              final picked = await _pickDateTime(
+                  context, _end ?? _start ?? DateTime.now());
+              if (picked != null) setState(() => _end = picked);
+            },
+            onClear: () => setState(() => _end = null),
+          ),
+          if (_start != null && _end != null && !_end!.isAfter(_start!))
+            Text('結束時間要晚於開始時間',
+                style: TextStyle(color: tokens.danger, fontSize: 13)),
+          const SizedBox(height: 12),
+          Text('邀請對象', style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 6),
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            for (final entry in eligibilityLabels.entries)
+              FilterChip(
+                key: ValueKey('event-eligibility-${entry.key}'),
+                label: Text(entry.value),
+                selected: _eligibility.contains(entry.key),
+                onSelected: (selected) => setState(() => selected
+                    ? _eligibility.add(entry.key)
+                    : _eligibility.remove(entry.key)),
+              ),
+          ]),
+          if (!creating && widget.event!.isPublished)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text('已發布的活動：邀請名單在發布時已固定，改邀請對象不會改變名單。',
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: tokens.muted)),
+            ),
+          const SizedBox(height: 24),
+          FilledButton(
+            key: const ValueKey('event-save'),
+            style:
+                FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            onPressed: _valid && !_busy ? _save : null,
+            child: _busy
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2.4))
+                : Text(creating ? '存成草稿' : '儲存'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ActivityEditorPage extends StatefulWidget {
+  const ActivityEditorPage({
+    super.key,
+    required this.client,
+    required this.event,
+    this.activity,
+  });
+
+  final EventManagementClient client;
+  final ManagedEvent event;
+  final ManagedActivity? activity;
+
+  @override
+  State<ActivityEditorPage> createState() => _ActivityEditorPageState();
+}
+
+class _ActivityEditorPageState extends State<ActivityEditorPage> {
+  late final _title = TextEditingController(text: widget.activity?.title);
+  late String _type = widget.activity?.type ?? 'gathering';
+  late DateTime? _start =
+      (widget.activity?.startAt ?? widget.event.startAt).toLocal();
+  late DateTime? _end = widget.activity?.endAt?.toLocal();
+  var _busy = false;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
+
+  bool get _valid =>
+      _title.text.trim().isNotEmpty &&
+      _start != null &&
+      (_end == null || _end!.isAfter(_start!));
+
+  Future<void> _save() async {
+    final draft = ActivityDraft(
+        title: _title.text.trim(), type: _type, startAt: _start!, endAt: _end);
+    setState(() => _busy = true);
+    try {
+      final saved = widget.activity == null
+          ? await widget.client.addActivity(widget.event.id, draft)
+          : await widget.client
+              .updateActivity(widget.event.id, widget.activity!.id, draft);
+      if (mounted) Navigator.of(context).pop(saved);
+    } on EventActionException catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      _toast(context, error.message);
+      if (error.unknownOutcome) Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    return Scaffold(
+      backgroundColor: tokens.canvas,
+      appBar: AppBar(
+          title: Text(widget.activity == null ? '新增行程' : '編輯行程'),
+          backgroundColor: tokens.canvas),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TextField(
+            key: const ValueKey('activity-title'),
+            controller: _title,
+            maxLength: 200,
+            decoration: const InputDecoration(labelText: '行程名稱'),
+            onChanged: (_) => setState(() {}),
+          ),
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            for (final entry in activityTypeLabels.entries)
+              ChoiceChip(
+                key: ValueKey('activity-type-${entry.key}'),
+                label: Text(entry.value),
+                selected: _type == entry.key,
+                onSelected: (_) => setState(() => _type = entry.key),
+              ),
+          ]),
+          const SizedBox(height: 12),
+          _TimeField(
+            key: const ValueKey('activity-start'),
+            label: '開始時間',
+            value: _start,
+            onPick: () async {
+              final picked =
+                  await _pickDateTime(context, _start ?? DateTime.now());
+              if (picked != null) setState(() => _start = picked);
+            },
+          ),
+          _TimeField(
+            key: const ValueKey('activity-end'),
+            label: '結束時間（選填）',
+            value: _end,
+            onPick: () async {
+              final picked = await _pickDateTime(
+                  context, _end ?? _start ?? DateTime.now());
+              if (picked != null) setState(() => _end = picked);
+            },
+            onClear: () => setState(() => _end = null),
+          ),
+          const SizedBox(height: 24),
+          FilledButton(
+            key: const ValueKey('activity-save'),
+            style:
+                FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            onPressed: _valid && !_busy ? _save : null,
+            child: _busy
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2.4))
+                : const Text('儲存行程'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One event: its details, activities, publish/cancel and notification.
+class ManagedEventPage extends StatefulWidget {
+  const ManagedEventPage(
+      {super.key, required this.client, required this.eventId});
+
+  final EventManagementClient client;
+  final String eventId;
+
+  @override
+  State<ManagedEventPage> createState() => _ManagedEventPageState();
+}
+
+class _ManagedEventPageState extends State<ManagedEventPage> {
+  ManagedEvent? _event;
+  Object? _loadError;
+  var _working = false;
+  EventNotificationPreview? _preview;
+  String? _notifyRequestId;
+  String? _notified;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loadError = null);
+    try {
+      final event = await widget.client.get(widget.eventId);
+      if (mounted) setState(() => _event = event);
+    } on Object catch (error) {
+      if (mounted) setState(() => _loadError = error);
+    }
+  }
+
+  /// Run one change; on any failure re-read the event so the screen shows
+  /// what the server actually has.
+  Future<void> _run(Future<ManagedEvent> Function() change,
+      {String? done}) async {
+    setState(() => _working = true);
+    try {
+      final event = await change();
+      if (!mounted) return;
+      setState(() {
+        _event = event;
+        _preview = null;
+        _notifyRequestId = null;
+        _notified = null;
+      });
+      if (done != null) _toast(context, done);
+    } on EventActionException catch (error) {
+      if (!mounted) return;
+      _toast(context, error.message);
+      await _load();
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _edit() async {
+    final saved = await Navigator.of(context).push<ManagedEvent>(
+      MaterialPageRoute(
+          builder: (_) =>
+              EventEditorPage(client: widget.client, event: _event)),
+    );
+    if (!mounted) return;
+    if (saved != null) {
+      setState(() {
+        _event = saved;
+        _preview = null;
+        _notified = null;
+      });
+    } else {
+      await _load();
+    }
+  }
+
+  Future<void> _editActivity([ManagedActivity? activity]) async {
+    final saved = await Navigator.of(context).push<ManagedEvent>(
+      MaterialPageRoute(
+        builder: (_) => ActivityEditorPage(
+            client: widget.client, event: _event!, activity: activity),
+      ),
+    );
+    if (!mounted) return;
+    if (saved != null) {
+      setState(() {
+        _event = saved;
+        _preview = null;
+        _notified = null;
+      });
+    } else {
+      await _load();
+    }
+  }
+
+  Future<void> _loadPreview() async {
+    setState(() => _working = true);
+    try {
+      final preview = await widget.client.previewNotification(widget.eventId);
+      if (mounted) {
+        setState(() {
+          _preview = preview;
+          _notifyRequestId = widget.client.newRequestId();
+          _notified = null;
+        });
+      }
+    } on EventActionException catch (error) {
+      if (mounted) _toast(context, error.message);
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _sendNotification() async {
+    final preview = _preview!;
+    try {
+      // The same request id is reused on a retry, so the server never
+      // sends the notification twice.
+      final count = await widget.client
+          .sendNotification(widget.eventId, preview, _notifyRequestId!);
+      if (mounted) {
+        setState(() {
+          _preview = null;
+          _notifyRequestId = null;
+          _notified = '已通知 $count 位隊友';
+        });
+      }
+    } on EventActionException catch (error) {
+      if (mounted) _toast(context, error.message);
+    }
+  }
+
+  Widget _section(String title, List<Widget> children) => AppSurfaceCard(
+        padding: const EdgeInsets.all(16),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(title,
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          ...children,
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final event = _event;
+    final muted =
+        Theme.of(context).textTheme.bodySmall?.copyWith(color: tokens.muted);
+    Widget body;
+    if (event == null) {
+      body = Center(
+        child: _loadError == null
+            ? const CircularProgressIndicator()
+            : Column(mainAxisSize: MainAxisSize.min, children: [
+                Text('$_loadError'),
+                const SizedBox(height: 12),
+                OutlinedButton(onPressed: _load, child: const Text('重試')),
+              ]),
+      );
+    } else {
+      final editable = !event.isCancelled && !_working;
+      body = ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _section(event.title, [
+            Row(children: [
+              AppStatusBadge(
+                  key: const ValueKey('managed-event-status'),
+                  label: _statusLabels[event.status] ?? event.status,
+                  tone: _statusTone(event.status)),
+              const SizedBox(width: 8),
+              Text(eventTypeLabels[event.type] ?? event.type),
+            ]),
+            const SizedBox(height: 6),
+            Text(_range(event.startAt, event.endAt)),
+            Text(
+                '邀請：${event.eligibility.map((e) => eligibilityLabels[e] ?? e).join('、')}',
+                style: muted),
+            if (editable)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const ValueKey('managed-event-edit'),
+                  onPressed: _edit,
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('編輯基本資料'),
+                ),
+              ),
+          ]),
+          const SizedBox(height: 12),
+          _section('行程', [
+            if (event.activities.isEmpty) Text('這個活動沒有分行程。', style: muted),
+            for (final (index, activity) in event.activities.indexed)
+              ListTile(
+                key: ValueKey('managed-${activity.id}'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(activity.title),
+                subtitle: Text(
+                    '${activityTypeLabels[activity.type] ?? activity.type}・${_range(activity.startAt, activity.endAt)}'),
+                onTap: editable ? () => _editActivity(activity) : null,
+                trailing: editable
+                    ? PopupMenuButton<String>(
+                        key: ValueKey('managed-${activity.id}-menu'),
+                        onSelected: (action) => _run(
+                            () => widget.client
+                                .changeActivity(event.id, activity.id, action),
+                            done: action == 'delete' ? '已刪除行程' : null),
+                        itemBuilder: (_) => [
+                          if (index > 0)
+                            const PopupMenuItem(value: 'up', child: Text('上移')),
+                          if (index < event.activities.length - 1)
+                            const PopupMenuItem(
+                                value: 'down', child: Text('下移')),
+                          const PopupMenuItem(
+                              value: 'delete', child: Text('刪除')),
+                        ],
+                      )
+                    : null,
+              ),
+            if (editable)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const ValueKey('managed-activity-add'),
+                  onPressed: () => _editActivity(),
+                  icon: const Icon(Icons.add),
+                  label: const Text('新增行程'),
+                ),
+              ),
+          ]),
+          const SizedBox(height: 12),
+          if (event.isDraft)
+            _section('發布', [
+              Text('發布後邀請名單會固定下來，隊友才看得到這個活動。發布本身不會通知，發布後可以再通知隊友。',
+                  style: muted),
+              const SizedBox(height: 10),
+              TwoStepButton(
+                key: const ValueKey('managed-event-publish'),
+                label: '發布活動',
+                confirmLabel: '再次確認，發布',
+                enabled: !_working,
+                onConfirmed: () =>
+                    _run(() => widget.client.publish(event.id), done: '活動已發布'),
+              ),
+            ]),
+          if (!event.isDraft)
+            _section('通知隊友', [
+              Text(
+                  event.isCancelled
+                      ? '通知受邀隊友這個活動已取消。'
+                      : '通知受邀隊友活動已發布，或內容有更新。通知會出現在隊友 App 的「通知」裡。',
+                  style: muted),
+              const SizedBox(height: 10),
+              if (_notified != null)
+                AppStatusBadge(
+                    key: const ValueKey('managed-event-notified'),
+                    label: _notified!,
+                    tone: AppStatusTone.success),
+              if (_preview == null && _notified == null)
+                OutlinedButton(
+                  key: const ValueKey('managed-event-notify-preview'),
+                  style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48)),
+                  onPressed: _working ? null : _loadPreview,
+                  child: const Text('預覽通知'),
+                ),
+              if (_preview case final preview?) ...[
+                Text(
+                    '「${_notificationLabels[preview.type] ?? preview.type}」將通知 ${preview.recipientCount} 人',
+                    key: const ValueKey('managed-event-notify-count')),
+                const SizedBox(height: 10),
+                TwoStepButton(
+                  key: const ValueKey('managed-event-notify'),
+                  label: '通知 ${preview.recipientCount} 位隊友',
+                  confirmLabel: '再次確認，送出通知',
+                  onConfirmed: _sendNotification,
+                ),
+              ],
+            ]),
+          if (event.isPublished) ...[
+            const SizedBox(height: 12),
+            _section('取消活動', [
+              Text('取消後無法復原，活動與行程只剩查看。', style: muted),
+              const SizedBox(height: 10),
+              TwoStepButton(
+                key: const ValueKey('managed-event-cancel'),
+                label: '取消這個活動',
+                confirmLabel: '再次確認，取消活動',
+                danger: true,
+                enabled: !_working,
+                onConfirmed: () =>
+                    _run(() => widget.client.cancel(event.id), done: '活動已取消'),
+              ),
+            ]),
+          ],
+        ],
+      );
+    }
+    return Scaffold(
+      backgroundColor: tokens.canvas,
+      appBar: AppBar(title: const Text('活動'), backgroundColor: tokens.canvas),
+      body: body,
+    );
+  }
+}
