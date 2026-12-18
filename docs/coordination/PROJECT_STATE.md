@@ -1,12 +1,20 @@
 # 專案狀態
 
-更新：2026-12-17（晚）。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
+更新：2026-12-18。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
 [`archive/`](archive/)。外部狀態是最近一次紀錄，不是即時盤點，動手前要重新唯讀確認。
 
 ## 正式環境（最近紀錄）
 
-- Web Portal `web-portal-00056-vvt` 100%（2026-12-17 部署 main `3f1947a`，含 App 外觀 #323；回復版本 `00055-4nk`）；
-  identity maintenance 開啟。Owner 已登入驗收。已知小問題：參與資格顯示英文代碼、「建立草稿」按鈕未套新樣式、時段少冒號。
+- Web Portal 2026-12-18 搬到 `asia-southeast1`（與 Supabase DB 同區，#333）：
+  - `web-portal-00001-fcr`（image main `366be5d`），網址 `https://web-portal-556891917512.asia-southeast1.run.app`；
+    env、Secret 版本、規格與服務帳號都和台灣原服務相同，identity maintenance 開啟。LINE Login callback 已加新網址
+    （舊的保留）。Owner 登入驗收：登入回呼 2.7 → 0.7 秒、儀表板 1.4 → 0.1–0.3 秒。
+  - `asia-east1` 的 `web-portal` 改為永久轉址站：`web-portal-00058-s56`（同 image，加
+    `WEB_PORTAL_CANONICAL_ORIGIN`）把每個路徑以 308 轉到新加坡、保留 query；traffic 固定在這個 revision。
+    回復：traffic 切回 `web-portal-00057-h6d`（main `c928470`，未轉址）。
+  - 部署工具 `tools/deploy_web_portal.py` 只部署新加坡；轉址站不經工具，要改時用 gcloud 帶 `--region asia-east1`。
+  - 待 Owner：LINE 圖文選單連結改成新網址（舊連結轉址後仍可用）。
+  - 已知小問題：參與資格顯示英文代碼、「建立草稿」按鈕未套新樣式、時段少冒號。
   新版必須設定 `WEB_PORTAL_ADMIN_AUTHORITY_MODE: "legacy_allowlist"`（與 DB `portal_authority_state` 一致），
   缺少時所有人都無法登入；部署工具不檢查這個 key，部署前要確認 env 檔有這一行。
 - 2026-12-14 部署 main `2da5fb0`（賽程同步、新爬蟲與定稿文字）：
@@ -21,12 +29,16 @@
   [`portal-data-0014-to-0015.sql`](../operations/sql/portal-data-0014-to-0015.sql) 套用；0014 是 2026-12-16 以
   [`portal-data-0009-to-0014.sql`](../operations/sql/portal-data-0009-to-0014.sql)。兩次前後檢查皆符合、既有資料筆數不變）。
   `portal_authority_state` 為 `legacy_allowlist`：管理權仍由 `WEB_PORTAL_ADMIN_MEMBER_IDS` allowlist 決定。
+  Owner 本人的 `people.portal_access_level` 已改為 `admin`（App 幹部功能需要 officer 或 admin）。
 - 197 位 Member／Person、56 組已配對 LINE 身分（Phase C 時的資料）。
-- Mobile API（DEC-117，尚無 App 連線）：
-  - Cloud Run `mobile-api`（公開、`allUsers` invoker），revision `mobile-api-00003-jhz`，image main `3f1947a`（回復 `00002-hhz`），
+- Mobile API（DEC-117）：
+  - Cloud Run `mobile-api`（公開、`allUsers` invoker），revision `mobile-api-00004-hk5`，image main `3f1947a`
+    （回復 `00003-jhz`）；比 00003 多了和 Portal 相同的 `WEB_PORTAL_ADMIN_AUTHORITY_MODE`、`WEB_PORTAL_ADMIN_MEMBER_IDS`，
+    App 的活動／來賓與成員管理才認得管理員。
     網址 `https://mobile-api-556891917512.asia-east1.run.app`；服務帳號 `mobile-api-runtime`。
   - 2026-12-18 在 `asia-southeast1`（與 Supabase DB 同區）建立同設定的 `mobile-api`，revision `mobile-api-00001-b2w`，
-    網址 `https://mobile-api-556891917512.asia-southeast1.run.app`：同 image、同 Secret 版本、同服務帳號，公開。
+    網址 `https://mobile-api-556891917512.asia-southeast1.run.app`：同 image、同 env（含管理員 allowlist）、
+    同 Secret 版本、同服務帳號，公開。
     一次 DB 查詢的伺服器端時間從 0.24 秒降到 0.015 秒。build 9 起改接新加坡；asia-east1 留給 build 8，
     大家更新後經 Owner 核准再刪除。
   - DB 沿用 Web Portal 的 `DSN_*` 與 `supabase-database-password`；金鑰 Secret `mobile-api-access-signing-key`、
@@ -34,7 +46,8 @@
   - `MOBILE_API_AUDIENCE` 是 Web Portal 的 LINE Login channel（App 設定已由 Owner 補上）；
     `MOBILE_API_GOOGLE_AUDIENCES` 與 staging 同一個 client，Google 登入只有 OAuth 測試名單可用；Apple 未設定。
   - 推播：Firebase 在本專案（iOS／Android App 與 APNs 金鑰已由 Owner 設定）；Cloud Run job `mobile-push-drain`
-    由 Scheduler `mobile-push-drain-every-5-minutes` 觸發，2026-12-17 手動與排程各跑一次成功（尚無裝置，未實際送出推播）。
+    由 Scheduler `mobile-push-drain-every-5-minutes` 觸發；2026-12-17 Owner iPhone 已收到正式推播
+    （App 在前景時不顯示橫幅，#331 修正，隨下一個 build）。
   - 回復：刪除 service、job、Scheduler 與 `mobile-api-runtime` 的 FCM 權限；不影響其他服務。
 
 ## Staging（Owner 自建隔離沙盒）
@@ -71,7 +84,9 @@
   Apple／LINE 真機登入、其他裝置與公開發布尚未驗收。
 - iOS 正式版：2026-12-17 以 main `1ea6494` 跑簽署 workflow 上傳 1.0.0(8)（run 50094750685），接正式 mobile-api；
   GitHub Environment `ios-native-signing` 已改為正式 API、Web Portal LINE channel 與正式 Firebase plist。
-  App UI 改版的最後一個 PR #319 不在這個 build 裡。
+  App UI 改版的最後一個 PR #319 不在這個 build 裡。Owner 已用 build 8 驗收 LINE 登入、出席、幹部功能與推播。
+- 1.0.0(9)：main `366be5d`（改接新加坡 mobile-api、前景通知橫幅），2026-12-18 簽署 workflow run 50211676588 執行中。
+  #334（預約通知兩步確認）在之後的 main，要下一個 build 才帶到。
 - Android：Closed Testing 的 Gradle、release contract 與 App 設定載入仍限定 staging，也還沒接推播；待另開 PR。
 - 匿名 crash reporting 預設關閉、只存本機；尚無上傳端。
 
@@ -81,8 +96,8 @@
    runtime 值（Secret），各自需要 Owner 核准；先在 staging 用 DEC-115 測試身分驗收。
 2. 隱私說明草稿 [`MOBILE_PRIVACY_DRAFT`](../releases/MOBILE_PRIVACY_DRAFT.md) 同步「30 天內完成」與保留範圍；
    正式隱私政策、保存期限與商店隱私問卷尚未決定。
-3. 正式 App 上線（DEC-117）：確認 1.0.0(8) 出現在 TestFlight → Owner 本人驗收（LINE 登入、出席、通知、推播、
-   Officer 發布）→ 開放隊友並建 20:00 未回覆提醒 Scheduler（Owner 核准）。
+3. 正式 App 上線（DEC-117）：確認 1.0.0(9) 上傳 TestFlight 並驗收 → 開放隊友並建 20:00 未回覆提醒 Scheduler
+   （Owner 核准）→ 大家更新後刪除 `asia-east1` 的 mobile-api（Owner 核准）。
 4. 費用：staging drain 已改每 5 分鐘（2026-12-16）；可再考慮清舊映像檔（正式專案約 10 GB）與刪暫停的 `Test` Scheduler。
 5. 持久管理員權限 cutover、Event 功能上線，依需要另排。
 6. iOS 上傳前改用 Xcode 27（Apple 2027-04 起要求）。
@@ -104,3 +119,5 @@
    - 幹部（人員頁）和本人（App 設定）都能開關；暫停的人不收未回覆提醒、不算待追蹤。
    - 他最後一次回覆已不在近 12 場內時自動解除，之後回來回覆就恢復正常追蹤。
    - App 出席報表的預設門檻目前仍是 60%，在那串的畫面裡一起改成 0%。
+11. 其他查 DB 的公開服務也受台灣↔新加坡延遲影響：`line-webhook-handler`（p50 3.5 秒）之後搬新加坡；private 的
+    排程服務不急。順便修 webhook「網址」訊息會出錯（`webhook.py` 引用不存在的 `web_portal_url`）。
