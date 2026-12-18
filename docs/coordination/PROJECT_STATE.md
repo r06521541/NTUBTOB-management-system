@@ -39,8 +39,8 @@
   - 2026-12-18 在 `asia-southeast1`（與 Supabase DB 同區）建立同設定的 `mobile-api`，revision `mobile-api-00001-b2w`，
     網址 `https://mobile-api-556891917512.asia-southeast1.run.app`：同 image、同 env（含管理員 allowlist）、
     同 Secret 版本、同服務帳號，公開。
-    一次 DB 查詢的伺服器端時間從 0.24 秒降到 0.015 秒。build 9 起改接新加坡；asia-east1 留給 build 8，
-    大家更新後經 Owner 核准再刪除。
+    一次 DB 查詢的伺服器端時間從 0.24 秒降到 0.015 秒。build 9 起改接新加坡。Owner 驗收 build 9 後核准，
+    2026-12-19 已刪除 asia-east1 的 mobile-api；build 8 從此連不上。
   - DB 沿用 Web Portal 的 `DSN_*` 與 `supabase-database-password`；金鑰 Secret `mobile-api-access-signing-key`、
     `mobile-api-refresh-replay-key`、`mobile-api-push-token-key`（各 v1）；服務帳號只能讀這四個 Secret。
   - `MOBILE_API_AUDIENCE` 是 Web Portal 的 LINE Login channel（App 設定已由 Owner 補上）；
