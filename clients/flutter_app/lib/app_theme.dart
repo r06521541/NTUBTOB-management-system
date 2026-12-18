@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 const appBrandNavy = Color(0xff14243b);
@@ -203,6 +204,12 @@ ThemeData appTheme(Brightness brightness) {
     colorScheme: scheme,
     extensions: [tokens],
     scaffoldBackgroundColor: tokens.canvas,
+    // Swiping in from the left edge goes back a page on Android too, the
+    // same way it already does on iOS.
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+    }),
     textTheme: textTheme.copyWith(
       headlineLarge: textTheme.headlineLarge?.copyWith(
         fontWeight: FontWeight.w700,
