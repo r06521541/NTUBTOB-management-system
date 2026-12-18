@@ -19,6 +19,8 @@ MAX_INPUT_BYTES = 65536
 MAX_KEY_BYTES = 4096
 ASC_TTL_SECONDS = 600
 APPLE_LOGIN_TTL_SECONDS = 604800
+# Apple rejects Sign in with Apple client secrets that live longer than six months.
+APPLE_LOGIN_MAX_TTL_SECONDS = 15777000
 REASONS = frozenset(
     {
         "DEPENDENCY_REJECTED",
@@ -289,7 +291,7 @@ def validate_distinct_keys(asc, login):
         raise InputError("KEY_REUSE_REJECTED") from None
 
 
-def _jwt(material, now, *, login):
+def _jwt(material, now, *, login, ttl_seconds=None):
     _, hashes, _, _ = _dependencies()
     from cryptography.hazmat.primitives.asymmetric import ec, utils
 
@@ -302,9 +304,18 @@ def _jwt(material, now, *, login):
             material.private_key, ec.EllipticCurvePrivateKey
         ) or not isinstance(material.private_key.curve, ec.SECP256R1):
             raise ValueError()
-        expires = instant + timedelta(
-            seconds=APPLE_LOGIN_TTL_SECONDS if login else ASC_TTL_SECONDS
-        )
+        if not login:
+            if ttl_seconds is not None:
+                raise ValueError()
+            ttl_seconds = ASC_TTL_SECONDS
+        elif ttl_seconds is None:
+            ttl_seconds = APPLE_LOGIN_TTL_SECONDS
+        if (
+            type(ttl_seconds) is not int
+            or not 0 < ttl_seconds <= APPLE_LOGIN_MAX_TTL_SECONDS
+        ):
+            raise ValueError()
+        expires = instant + timedelta(seconds=ttl_seconds)
         claims = {
             "iss": material.team if login else material.issuer_id,
             "iat": int(instant.timestamp()),
@@ -346,5 +357,5 @@ def asc_jwt(material, *, now):
     return _jwt(material, now, login=False)
 
 
-def apple_login_jwt(material, *, now):
-    return _jwt(material, now, login=True)
+def apple_login_jwt(material, *, now, ttl_seconds=APPLE_LOGIN_TTL_SECONDS):
+    return _jwt(material, now, login=True, ttl_seconds=ttl_seconds)
