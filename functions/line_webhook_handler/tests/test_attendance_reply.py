@@ -221,6 +221,18 @@ class AttendanceReplyTest(unittest.TestCase):
             self.webhook.handle_postback_reply_game_attendance(query)
             return [message.text for message in g.messages_to_reply]
 
+    def test_portal_url_keyword_replies_with_the_singapore_portal(self):
+        event = types.SimpleNamespace(message=types.SimpleNamespace(text="網址"))
+        with self.app.test_request_context():
+            g.user = types.SimpleNamespace(has_replied=True)
+            g.group_id = None
+            g.messages_to_reply = []
+            self.webhook.handle_text_message(event)
+            replies = [message.text for message in g.messages_to_reply]
+        self.assertEqual(
+            replies, ["https://web-portal-556891917512.asia-southeast1.run.app"]
+        )
+
     def test_new_reply_is_stored_and_acknowledged_without_http(self):
         messages = self.run_reply()
 

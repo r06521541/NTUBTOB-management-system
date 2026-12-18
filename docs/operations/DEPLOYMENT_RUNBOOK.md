@@ -358,6 +358,10 @@ make deploy-line-webhook-handler
 
 已確認設定：Gen2、Python 3.10、HTTP trigger、public、database password 與 Web Portal URL Secret bindings。
 
+Region 為 `asia-southeast1`（與 Supabase 同區）。從 `asia-east1` 第一次搬過去時會建立一個新 function、
+拿到新網址：Owner 在 LINE Developers 把 Webhook URL 換成新網址並按 Verify 後，舊的 `asia-east1` function 才能刪除
+（刪除需 Owner 核准）。`WEB_PORTAL_URL` Secret 目前沒有程式讀取，「網址」回覆寫死新加坡 Portal。
+
 額外閘門：Public 是 LINE webhook 所需邊界，但 application 必須持續驗證 LINE signature。部署前需確認 LINE credentials 的 runtime 傳遞方式及 source upload exclusions；不得用真實 LINE event 測試，除非 Owner 另行批准。
 
 ## 8. Temporary file 與失敗清理
