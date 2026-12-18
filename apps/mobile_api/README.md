@@ -30,6 +30,14 @@ public RSA signing keys. Database, signing, replay, client-secret, and
 provider-encryption keys remain Secret-backed. Readiness checks are read-only;
 this directory contains no credential and no deploy target.
 
+App Review sign-in (`POST /api/v1/auth/review-code/exchange`) exists only while
+the `MOBILE_API_REVIEW_LOGIN_CODE` Secret holds a 32-256 character code; otherwise
+the route is a 404. A matching code signs in as one reserved identity (provider
+`google`, subject `app-review`; real Google subjects are numeric). The first
+sign-in only creates a pending identity: an administrator links it to a dedicated
+Basic Person before any session exists. Remove the code after review, or revoke
+the identity, to end access.
+
 Apple login accepts an exact nonce-bound ID token plus a single-use
 authorization code. The server verifies the assertion before reserving the code,
 exchanges it once with a bounded HTTPS client, correlates the returned subject,

@@ -254,6 +254,39 @@ class MobileApiRouteTest(unittest.TestCase):
         self.assertEqual(response.status_code, 500)
         self.assertNotIn("raw-secret", response.get_data(as_text=True))
 
+    def test_review_code_route_is_absent_unless_configured(self):
+        body = {
+            "code": "fictional-review-code",
+            "login_attempt_id": "attempt-123456789",
+            "installation_id": "installation-1234",
+            "platform": "ios",
+        }
+        response = self.client.post("/api/v1/auth/review-code/exchange", json=body)
+        self.assertEqual(response.status_code, 404)
+        review_login = SimpleNamespace(
+            exchange=Mock(return_value=TokenPair("access", "refresh", "session", 900))
+        )
+        client = create_app(
+            Dependencies(
+                self.auth,
+                self.basic,
+                self.publishing,
+                self.revision,
+                review_code_login=review_login,
+            )
+        ).test_client()
+        response = client.post("/api/v1/auth/review-code/exchange", json=body)
+        self.assertEqual(response.status_code, 201)
+        review_login.exchange.assert_called_once_with(**body)
+        rejected = client.post(
+            "/api/v1/auth/review-code/exchange", json={**body, "person_id": 1}
+        )
+        self.assertEqual(rejected.status_code, 422)
+        review_login.exchange.side_effect = AuthenticationError("invalid review code")
+        denied = client.post("/api/v1/auth/review-code/exchange", json=body)
+        self.assertEqual(denied.status_code, 401)
+        self.assertNotIn("fictional-review-code", denied.get_data(as_text=True))
+
     def test_google_exchange_uses_only_id_token_and_never_accepts_profile_fields(self):
         response = self.client.post(
             "/api/v1/auth/google/exchange",

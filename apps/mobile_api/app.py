@@ -6,7 +6,7 @@ from datetime import timezone
 from typing import Callable
 from uuid import uuid4
 
-from flask import Flask, jsonify, request
+from flask import Flask, abort, jsonify, request
 from shared_module.account_deletion import (
     AccountDeletionService,
     AccountDeletionUnavailable,
@@ -41,6 +41,7 @@ class Dependencies:
     account_deletion: AccountDeletionService | None = None
     membership: object | None = None
     events: object | None = None
+    review_code_login: object | None = None
 
 
 def create_app(dependencies: Dependencies) -> Flask:
@@ -253,6 +254,23 @@ def create_app(dependencies: Dependencies) -> Flask:
         result = dependencies.google_auth.exchange(
             assertion=body.get("id_token"),
             nonce=None,
+            login_attempt_id=body.get("login_attempt_id"),
+            installation_id=body.get("installation_id"),
+            platform=body.get("platform"),
+        )
+        return jsonify(result.__dict__), (
+            202 if hasattr(result, "review_credential") else 201
+        )
+
+    @app.post("/api/v1/auth/review-code/exchange")
+    def review_code_exchange():
+        # Disabled unless the review code Secret is configured; then the route
+        # does not exist, so production builds outside review expose nothing.
+        if dependencies.review_code_login is None:
+            abort(404)
+        body = json_body({"code", "login_attempt_id", "installation_id", "platform"})
+        result = dependencies.review_code_login.exchange(
+            code=body.get("code"),
             login_attempt_id=body.get("login_attempt_id"),
             installation_id=body.get("installation_id"),
             platform=body.get("platform"),

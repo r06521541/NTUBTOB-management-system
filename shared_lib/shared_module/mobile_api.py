@@ -1304,6 +1304,95 @@ class BasicApiService:
         )
 
 
+# App Review sign-in. Apple reviewers cannot use a team member's LINE account,
+# so a long random code (a runtime Secret, set only while a build is in review)
+# signs in as one reserved identity. The identity is stored under the existing
+# "google" provider: Google subjects are numeric, so this subject cannot collide,
+# and no schema change is needed. The first sign-in only creates a pending
+# identity; an administrator must link it to a dedicated Basic Person before it
+# can open a session, and revoking that identity or removing the code ends access.
+REVIEW_LOGIN_PROVIDER = "google"
+REVIEW_LOGIN_SUBJECT = "app-review"
+REVIEW_LOGIN_AUDIENCE = "app-review-code"
+REVIEW_LOGIN_REQUEST_ID = "app-review-code-login"
+
+
+def review_login_code_is_valid(code: object) -> bool:
+    return (
+        isinstance(code, str)
+        and 32 <= len(code) <= 256
+        and code.isascii()
+        and code.isprintable()
+        and not any(character.isspace() for character in code)
+    )
+
+
+class _ReviewCodeAssertionVerifier:
+    """Reachable only through ReviewCodeLoginService after the code matched."""
+
+    def verify(self, assertion, audience, nonce, now):
+        return VerifiedAssertion(
+            REVIEW_LOGIN_PROVIDER,
+            REVIEW_LOGIN_SUBJECT,
+            audience,
+            None,
+            now + timedelta(minutes=5),
+        )
+
+
+class ReviewCodeLoginService:
+    def __init__(
+        self,
+        repository,
+        cipher: SuccessorCipher,
+        token_codec: HmacAccessTokenCodec,
+        code: str,
+        *,
+        clock: Callable[[], datetime] = utc_now,
+        token_factory: Callable[[], str] = lambda: secrets.token_urlsafe(48),
+    ):
+        if not review_login_code_is_valid(code):
+            raise ValueError(
+                "review login code must be 32-256 visible ASCII characters"
+            )
+        self._code_digest = hashlib.sha256(code.encode("ascii")).digest()
+        self.repository = repository
+        self.auth = MobileAuthService(
+            repository,
+            _ReviewCodeAssertionVerifier(),
+            cipher,
+            token_codec,
+            audience=REVIEW_LOGIN_AUDIENCE,
+            require_nonce=False,
+            clock=clock,
+            token_factory=token_factory,
+        )
+
+    def exchange(
+        self, *, code, login_attempt_id, installation_id, platform
+    ) -> TokenPair | PendingReviewEnvelope:
+        if not (
+            isinstance(code, str)
+            and len(code) <= 256
+            and code.isascii()
+            and hmac.compare_digest(
+                hashlib.sha256(code.encode("ascii")).digest(), self._code_digest
+            )
+        ):
+            raise AuthenticationError("invalid review code")
+        self.repository.ensure_google_link_candidate(
+            REVIEW_LOGIN_SUBJECT, REVIEW_LOGIN_REQUEST_ID, self.auth.clock()
+        )
+        return self.auth.exchange(
+            # Fresh per attempt: the exchange ledger rejects replayed assertions.
+            assertion="review-code:" + secrets.token_urlsafe(24),
+            nonce=None,
+            login_attempt_id=login_attempt_id,
+            installation_id=installation_id,
+            platform=platform,
+        )
+
+
 class PendingReviewService:
     def __init__(
         self,

@@ -20,9 +20,11 @@ from shared_module.mobile_api import (
     PendingReviewService,
     PermissionDenied,
     ProviderExchangeOutcomeUnknown,
+    ReviewCodeLoginService,
     TokenPair,
     VerifiedAssertion,
     mobile_capabilities,
+    review_login_code_is_valid,
     secret_hash,
 )
 
@@ -379,6 +381,77 @@ class AppleNotificationServiceTest(unittest.TestCase):
         )
         self.assertNotIn("fictional-notification-jti-0001", values.values())
         self.assertNotIn("fictional.signed.payload", values.values())
+
+
+class ReviewCodeLoginServiceTest(unittest.TestCase):
+    CODE = "fictional-review-code-" + "x" * 20
+
+    def setUp(self):
+        self.repository = FakeAuthRepository()
+        self.repository.candidates = []
+        self.repository.ensure_google_link_candidate = (
+            lambda *args: self.repository.candidates.append(args)
+        )
+        self.service = ReviewCodeLoginService(
+            self.repository,
+            FakeCipher(),
+            HmacAccessTokenCodec(b"x" * 32),
+            self.CODE,
+            clock=lambda: NOW,
+            token_factory=lambda: "refresh-review",
+        )
+
+    def login(self, code=..., attempt="attempt-123456789"):
+        return self.service.exchange(
+            code=self.CODE if code is ... else code,
+            login_attempt_id=attempt,
+            installation_id="installation-1234",
+            platform="ios",
+        )
+
+    def test_only_a_valid_code_is_configurable(self):
+        self.assertTrue(review_login_code_is_valid(self.CODE))
+        for code in (None, "", "x" * 31, "x" * 257, "x" * 31 + " ", "碼" * 40):
+            with self.subTest(code=code):
+                self.assertFalse(review_login_code_is_valid(code))
+                with self.assertRaises(ValueError):
+                    ReviewCodeLoginService(
+                        self.repository,
+                        FakeCipher(),
+                        HmacAccessTokenCodec(b"x" * 32),
+                        code,
+                    )
+
+    def test_wrong_code_touches_nothing(self):
+        for code in (self.CODE[:-1], self.CODE + "y", "", None, 7, "碼" * 40):
+            with self.subTest(code=code):
+                with self.assertRaises(AuthenticationError):
+                    self.login(code)
+        self.assertEqual(self.repository.candidates, [])
+        self.assertEqual(self.repository.exchanges, [])
+
+    def test_matching_code_signs_in_the_reserved_identity(self):
+        first = self.login()
+        second = self.login(attempt="attempt-987654321")
+        self.assertEqual(first.refresh_token, "refresh-review")
+        self.assertEqual(
+            self.repository.candidates[0], ("app-review", "app-review-code-login", NOW)
+        )
+        values = self.repository.exchanges
+        self.assertEqual(
+            {(v["provider"], v["subject"]) for v in values},
+            {("google", "app-review")},
+        )
+        self.assertNotEqual(values[0]["assertion_hash"], values[1]["assertion_hash"])
+        self.assertNotIn(self.CODE, [str(v) for v in values[0].values()])
+
+    def test_first_sign_in_waits_for_administrator_approval(self):
+        def pending(**values):
+            raise IdentityPending("pending", 41)
+
+        self.repository.exchange = pending
+        result = self.login()
+        self.assertIsInstance(result, PendingReviewEnvelope)
 
 
 class PendingReviewServiceTest(unittest.TestCase):
