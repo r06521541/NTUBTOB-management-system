@@ -85,7 +85,9 @@
 - iOS 正式版：2026-12-17 以 main `1ea6494` 跑簽署 workflow 上傳 1.0.0(8)（run 50094750685），接正式 mobile-api；
   GitHub Environment `ios-native-signing` 已改為正式 API、Web Portal LINE channel 與正式 Firebase plist。
   App UI 改版的最後一個 PR #319 不在這個 build 裡。Owner 已用 build 8 驗收 LINE 登入、出席、幹部功能與推播。
-- 1.0.0(9)：main `366be5d`（改接新加坡 mobile-api、前景通知橫幅），2026-12-18 簽署 workflow run 50211676588 執行中。
+- 1.0.0(9)：main `366be5d`（改接新加坡 mobile-api、前景通知橫幅），2026-12-18 簽署 workflow run 50211676588 已上傳，Owner 確認 TestFlight 處理完成。
+  run 被標為失敗，原因是上傳後的檢查發現 logs 裡多了一個不在已知 Apple 清單上的檔案（`EXTERNAL_METADATA_CHANGED`）；上傳本身 exit 0，沒有重送。
+  #330（回覆轉圈）、#331（前景推播）有在這個 build 裡；#334（預約通知）、#337（Android 滑動返回）要等下一個 build。
   #334（預約通知兩步確認）在之後的 main，要下一個 build 才帶到。
 - Android：Closed Testing 的 Gradle、release contract 與 App 設定載入仍限定 staging，也還沒接推播；待另開 PR。
 - 匿名 crash reporting 預設關閉、只存本機；尚無上傳端。
