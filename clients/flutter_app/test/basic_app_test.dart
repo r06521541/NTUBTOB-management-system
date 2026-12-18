@@ -2584,7 +2584,8 @@ void main() {
     for (final reply in AttendanceReply.values) {
       expect(find.byKey(ValueKey('reply-${reply.wire}')), findsOneWidget);
     }
-    await tester.drag(find.byType(ListView), const Offset(0, -220));
+    await tester.drag(
+        find.byType(SingleChildScrollView), const Offset(0, -220));
     await tester.pumpAndSettle();
     expect(find.text('已回覆隊員'), findsOneWidget);
     expect(find.text('已回覆'), findsOneWidget);

@@ -6790,11 +6790,6 @@ class _GameDetailPageState extends State<GameDetailPage> {
 
   Future<void> _goToSection(GlobalKey key) async {
     if (!_scroll.hasClients) return;
-    if (key.currentContext == null) {
-      await _scroll.animateTo(_scroll.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
-    }
-    if (!mounted) return;
     if (key.currentContext case final target? when target.mounted) {
       await Scrollable.ensureVisible(target,
           duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
@@ -7028,10 +7023,12 @@ class _GameDetailPageState extends State<GameDetailPage> {
           debugBuild: kDebugMode,
           diagnosticEnabled: widget.diagnosticEnabled,
         );
-    return ListView(
+    // Built eagerly (not a lazy ListView) so the 已回覆／待追蹤 shortcuts can
+    // scroll straight to sections that already exist and have their size.
+    return SingleChildScrollView(
       controller: _scroll,
       padding: const EdgeInsets.all(AppSpacing.regular),
-      children: [
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Material(
           key: const ValueKey('game-detail-header'),
           color: tokens.hero,
@@ -7214,7 +7211,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
             reply: authoritativeOwnReply,
           ),
         ],
-      ],
+      ]),
     );
   }
 }
