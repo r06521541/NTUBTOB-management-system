@@ -650,6 +650,10 @@ void main() {
       }
       await tester.tap(find.byKey(const ValueKey('demo-controls-toggle')));
       await tester.pumpAndSettle();
+      // A short phone-like viewport puts the tracking section well below
+      // the fold, where a lazy list would not have built it yet.
+      await tester.binding.setSurfaceSize(const Size(400, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.tap(find.byKey(const ValueKey('game-game_901')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('game-officer-coarse')),
@@ -657,8 +661,24 @@ void main() {
       expect(find.byKey(const ValueKey('game-officer-fine')),
           officer ? findsOneWidget : findsNothing);
       if (officer) {
+        // The tracking section is built and loaded before the shortcut is
+        // tapped, so the jump lands once instead of growing underneath.
+        expect(probe.reportReads, 1);
+        final scrollable = tester.state<ScrollableState>(find
+            .ancestor(
+                of: find.byKey(const ValueKey('game-detail-header')),
+                matching: find.byType(Scrollable))
+            .first);
+        final offsets = <double>[];
+        void record() => offsets.add(scrollable.position.pixels);
+        scrollable.position.addListener(record);
         await tester
             .tap(find.byKey(const ValueKey('game-officer-jump-tracking')));
+        await tester.pumpAndSettle();
+        scrollable.position.removeListener(record);
+        for (var i = 1; i < offsets.length; i++) {
+          expect(offsets[i], greaterThanOrEqualTo(offsets[i - 1]));
+        }
         await tester.pumpAndSettle();
         expect(find.text('虛構校友隊 vs 範例友隊'), findsOneWidget);
         expect(find.text('待追蹤').hitTestable(), findsWidgets);
