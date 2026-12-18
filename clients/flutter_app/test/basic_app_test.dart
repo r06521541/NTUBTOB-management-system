@@ -1875,7 +1875,7 @@ void main() {
     expect(fake.previews, isEmpty);
   });
 
-  testWidgets('authorized Officer previews typed count then confirms', (
+  testWidgets('authorized Officer previews count then confirms twice', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(800, 2600));
@@ -1930,27 +1930,32 @@ void main() {
             .label,
         '預覽收件人 2 人');
     expect(fake.previews.single['audience'], {'type': 'team'});
-    await tester.enterText(
-      find.byKey(const ValueKey('publishing-confirmation')),
-      'PUBLISH 2',
-    );
+    expect(find.text('預約通知給 2 人'), findsOneWidget);
+    expect(
+        tester
+            .widget<FilledButton>(
+                find.byKey(const ValueKey('publishing-confirm')))
+            .onPressed,
+        isNull);
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('publishing-confirmation')));
+    await tester.tap(find.byKey(const ValueKey('publishing-confirmation')));
     await tester.pump();
     final confirm = find.byKey(const ValueKey('publishing-confirm'));
     await tester.ensureVisible(confirm);
     await tester.tap(confirm);
     await tester.pumpAndSettle();
     expect(fake.confirms, hasLength(1));
-    expect(find.text('通知已發布'), findsOneWidget);
+    expect(find.text('已預約成功'), findsOneWidget);
 
     await tester.scrollUntilVisible(
         find.byKey(const ValueKey('publishing-preview')), 200,
         scrollable: find.byType(Scrollable).last);
     await tester.tap(find.byKey(const ValueKey('publishing-preview')));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('publishing-confirmation')),
-      'PUBLISH 2',
-    );
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('publishing-confirmation')));
+    await tester.tap(find.byKey(const ValueKey('publishing-confirmation')));
     await tester.pump();
     final secondConfirm = find.byKey(const ValueKey('publishing-confirm'));
     await tester.ensureVisible(secondConfirm);
@@ -2136,10 +2141,9 @@ void main() {
         scrollable: find.byType(Scrollable).last);
     await tester.tap(find.byKey(const ValueKey('publishing-preview')));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('publishing-confirmation')),
-      'PUBLISH 2',
-    );
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('publishing-confirmation')));
+    await tester.tap(find.byKey(const ValueKey('publishing-confirmation')));
     await tester.pump();
     final confirm = find.byKey(const ValueKey('publishing-confirm'));
     await tester.ensureVisible(confirm);

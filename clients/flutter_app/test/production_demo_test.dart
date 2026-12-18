@@ -838,15 +838,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('publishing-preview-result')),
         findsOneWidget);
-    await tester.enterText(
-        find.byKey(const ValueKey('publishing-confirmation')), 'PUBLISH 1');
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('publishing-confirmation')));
+    await tester.tap(find.byKey(const ValueKey('publishing-confirmation')));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
         find.byKey(const ValueKey('publishing-confirm')), 200,
         scrollable: find.byType(Scrollable).last);
     await tester.tap(find.byKey(const ValueKey('publishing-confirm')));
     await tester.pumpAndSettle();
-    expect(find.text('通知已發布'), findsOneWidget);
+    expect(find.text('已預約成功'), findsOneWidget);
     expect(probe.unexpectedTransportCalls, 0);
   });
 
