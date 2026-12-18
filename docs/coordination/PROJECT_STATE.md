@@ -105,6 +105,8 @@
    正式隱私政策、保存期限與商店隱私問卷尚未決定。
 3. 正式 App 上線（DEC-117）：確認 1.0.0(9) 上傳 TestFlight 並驗收 → 開放隊友並建 20:00 未回覆提醒 Scheduler
    （Owner 核准）→ 大家更新後刪除 `asia-east1` 的 mobile-api（Owner 核准）。
+3a. App Store 上架（Unlisted 發布）：缺口、分工與順序見 [`APP_STORE_LAUNCH_PLAN`](../releases/APP_STORE_LAUNCH_PLAN.md)。
+   先要 Owner 決定審核員帳號方案、定稿隱私權政策（#342），再開 Apple 登入正式環境（工具 #343）。
 4. 費用：staging drain 已改每 5 分鐘（2026-12-16）；可再考慮清舊映像檔（正式專案約 10 GB）與刪暫停的 `Test` Scheduler。
 5. 持久管理員權限 cutover、Event 功能上線，依需要另排。
 6. iOS 上傳前改用 Xcode 27（Apple 2027-04 起要求）。
