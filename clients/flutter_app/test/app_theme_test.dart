@@ -114,4 +114,35 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('這段內容必須在放大文字時完整閱讀。'), findsOneWidget);
   });
+
+  testWidgets('swiping in from the left edge goes back a page', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: appTheme(Brightness.light),
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const Scaffold(body: Text('second page')),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('second page'), findsOneWidget);
+
+    final gesture = await tester.startGesture(const Offset(5, 300));
+    await gesture.moveBy(const Offset(400, 0));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(find.text('second page'), findsNothing);
+    expect(find.text('open'), findsOneWidget);
+  },
+      variant: const TargetPlatformVariant(
+          {TargetPlatform.android, TargetPlatform.iOS}));
 }
