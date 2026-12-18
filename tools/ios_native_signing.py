@@ -51,8 +51,10 @@ INPUT_NAMES = (
 )
 # GoogleService-Info.plist key -> Dart define, with a shape guard per value.
 # The one production mobile API (project ntubtob-schedule-405614, DEC-117).
+# It runs in asia-southeast1, next to the database; the asia-east1 copy only
+# serves already-installed builds until it is retired.
 PRODUCTION_API_BASE_URL_PATTERN = (
-    r"https://mobile-api-556891917512\.asia-east1\.run\.app"
+    r"https://mobile-api-556891917512\.asia-southeast1\.run\.app"
 )
 FIREBASE_VALUES = {
     "API_KEY": ("FIREBASE_API_KEY", r"[A-Za-z0-9_-]{20,100}"),
