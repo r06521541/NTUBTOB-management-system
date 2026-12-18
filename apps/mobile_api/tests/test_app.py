@@ -878,6 +878,95 @@ class MobileApiRouteTest(unittest.TestCase):
         self.assertEqual(rejected.status_code, 422)
         membership.approve_identity.assert_not_called()
 
+    def test_officer_event_routes_delegate_to_the_event_service(self):
+        headers = {"Authorization": "Bearer token"}
+        self.assertEqual(
+            self.client.get("/api/v1/officer/events", headers=headers).status_code,
+            503,
+        )
+        events = Mock()
+        events.list.return_value = {"events": []}
+        events.create.return_value = {"event": {"event_id": "event_4"}}
+        events.add_activity.return_value = {"event": {"event_id": "event_4"}}
+        events.change_activity.return_value = {"event": {"event_id": "event_4"}}
+        events.preview_notification.return_value = {"recipient_count": 2}
+        client = create_app(
+            Dependencies(
+                self.auth,
+                self.basic,
+                self.publishing,
+                self.revision,
+                events=events,
+            )
+        ).test_client()
+        self.assertEqual(
+            client.get("/api/v1/officer/events", headers=headers).get_json(),
+            {"events": []},
+        )
+        draft = {
+            "title": "Fictional dinner",
+            "event_type": "meal",
+            "start_at": "2026-12-25T11:00:00+08:00",
+            "eligibility": ["team_player"],
+        }
+        created = client.post("/api/v1/officer/events", headers=headers, json=draft)
+        self.assertEqual(created.status_code, 201)
+        events.create.assert_called_once_with(self.principal, draft)
+        activity = {
+            "title": "Dinner",
+            "activity_type": "meal",
+            "start_at": "2026-12-25T11:00:00+08:00",
+            "request_id": "activity-0001",
+        }
+        added = client.post(
+            "/api/v1/officer/events/event_4/activities", headers=headers, json=activity
+        )
+        self.assertEqual(added.status_code, 201)
+        events.add_activity.assert_called_once_with(self.principal, "event_4", activity)
+        moved = client.post(
+            "/api/v1/officer/events/event_4/activities/activity_9/action",
+            headers=headers,
+            json={"action": "up", "request_id": "move-0001"},
+        )
+        self.assertEqual(moved.status_code, 200)
+        events.change_activity.assert_called_once_with(
+            self.principal,
+            "event_4",
+            "activity_9",
+            {"action": "up", "request_id": "move-0001"},
+        )
+        preview = client.post(
+            "/api/v1/officer/events/event_4/notification/preview", headers=headers
+        )
+        self.assertEqual(preview.get_json(), {"recipient_count": 2})
+
+    def test_officer_event_routes_reject_unknown_fields_before_service(self):
+        events = Mock()
+        client = create_app(
+            Dependencies(
+                self.auth,
+                self.basic,
+                self.publishing,
+                self.revision,
+                events=events,
+            )
+        ).test_client()
+        headers = {"Authorization": "Bearer token"}
+        for path, body in (
+            ("/api/v1/officer/events", {"title": "x", "location": "private"}),
+            (
+                "/api/v1/officer/events/event_4/publish",
+                {"request_id": "r", "notify": True},
+            ),
+            (
+                "/api/v1/officer/events/event_4/notification",
+                {"request_id": "r", "recipients": [1]},
+            ),
+        ):
+            response = client.post(path, headers=headers, json=body)
+            self.assertEqual(response.status_code, 422, path)
+        self.assertEqual(events.method_calls, [])
+
     def test_publish_transport_rejects_unknown_fields_before_service(self):
         response = self.client.post(
             "/api/v1/officer/notifications/preview",
