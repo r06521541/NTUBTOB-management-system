@@ -13,6 +13,7 @@ import 'account_deletion.dart';
 import 'anonymous_crash.dart';
 import 'integration.dart';
 import 'membership_admin.dart';
+import 'event_management.dart';
 import 'identity_link.dart';
 import 'line_welcome.dart';
 import 'local_preferences.dart';
@@ -1055,6 +1056,8 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
                         onEnablePush: _push == null ? null : _enablePush,
                         membershipAdmin:
                             SessionMembershipAdminClient(_api!.session),
+                        eventManagement:
+                            SessionEventManagementClient(_api!.session),
                       ),
                     ),
                   )
@@ -1512,6 +1515,7 @@ class BasicGamesView extends StatefulWidget {
     this.pushPermissionClient,
     this.recipientDirectory,
     this.membershipAdmin,
+    this.eventManagement,
   });
   final BasicApi api;
   final Person person;
@@ -1538,6 +1542,9 @@ class BasicGamesView extends StatefulWidget {
 
   /// Administrator membership tools; asked once, when 我的 is first opened.
   final MembershipAdminClient? membershipAdmin;
+
+  /// Officer event management; shown to officers and administrators.
+  final EventManagementClient? eventManagement;
 
   /// Test injection can disable the diagnostic, but cannot enable it in a
   /// release build because rendering is always additionally gated by
@@ -1788,24 +1795,39 @@ class _BasicGamesViewState extends State<BasicGamesView> {
           ),
         ),
     ];
+    final canManageEvents = widget.online &&
+        widget.eventManagement != null &&
+        widget.person.accessLevel != AccessLevel.basic;
     final accountEntries = <Widget>[
       _AccountProfileHeader(
         person: widget.person,
         lastSyncedAt: widget.lastSyncedAt,
         online: widget.online,
       ),
-      if (_isAdmin && widget.membershipAdmin != null)
+      if ((_isAdmin && widget.membershipAdmin != null) || canManageEvents)
         _AccountMenuGroup(label: '管理', children: [
-          _AccountMenuTile(
-            key: const ValueKey('membership-admin-entry'),
-            icon: Icons.manage_accounts_outlined,
-            title: '成員資格管理',
-            subtitle: '人員資格、客座球員、待審核申請',
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) =>
-                  MembershipAdminPage(client: widget.membershipAdmin!),
-            )),
-          ),
+          if (canManageEvents)
+            _AccountMenuTile(
+              key: const ValueKey('event-management-entry'),
+              icon: Icons.event_note_outlined,
+              title: '活動管理',
+              subtitle: '新增活動、排行程、發布與通知隊友',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) =>
+                    EventManagementPage(client: widget.eventManagement!),
+              )),
+            ),
+          if (_isAdmin && widget.membershipAdmin != null)
+            _AccountMenuTile(
+              key: const ValueKey('membership-admin-entry'),
+              icon: Icons.manage_accounts_outlined,
+              title: '成員資格管理',
+              subtitle: '人員資格、客座球員、待審核申請',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) =>
+                    MembershipAdminPage(client: widget.membershipAdmin!),
+              )),
+            ),
         ]),
       if (preferenceTiles.isNotEmpty)
         _AccountMenuGroup(label: '偏好與帳號', children: preferenceTiles),

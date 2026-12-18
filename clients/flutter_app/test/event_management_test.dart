@@ -1,0 +1,327 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ntubtob_portal/basic_app.dart';
+import 'package:ntubtob_portal/event_management.dart';
+import 'package:ntubtob_portal/integration.dart';
+
+import 'basic_app_test.dart' show QueueTransport, apiFor;
+
+final _start = DateTime.utc(2026, 12, 25, 3);
+
+ManagedEvent _event({
+  String status = 'draft',
+  int version = 1,
+  List<ManagedActivity> activities = const [],
+}) =>
+    ManagedEvent(
+      id: 'event_4',
+      title: '虛構尾牙',
+      type: 'meal',
+      status: status,
+      startAt: _start,
+      version: version,
+      eligibility: const ['team_player'],
+      activities: activities,
+    );
+
+class FakeEvents implements EventManagementClient {
+  FakeEvents(this.event);
+
+  ManagedEvent event;
+  final calls = <String>[];
+  final created = <EventDraft>[];
+  final sentRequestIds = <String>[];
+  final sentConfirmations = <String>[];
+  var failNextSend = false;
+  var _ids = 0;
+
+  @override
+  String newRequestId() => 'request-${++_ids}';
+
+  @override
+  Future<List<ManagedEvent>> list() async {
+    calls.add('list');
+    return [event];
+  }
+
+  @override
+  Future<ManagedEvent> get(String eventId) async {
+    calls.add('get');
+    return event;
+  }
+
+  @override
+  Future<ManagedEvent> create(EventDraft draft) async {
+    calls.add('create');
+    created.add(draft);
+    return event;
+  }
+
+  @override
+  Future<ManagedEvent> update(ManagedEvent current, EventDraft draft) async {
+    calls.add('update');
+    return event;
+  }
+
+  @override
+  Future<ManagedEvent> publish(String eventId) async {
+    calls.add('publish');
+    return event = _event(status: 'published', version: 2);
+  }
+
+  @override
+  Future<ManagedEvent> cancel(String eventId) async {
+    calls.add('cancel');
+    return event = _event(status: 'cancelled', version: 3);
+  }
+
+  @override
+  Future<ManagedEvent> addActivity(String eventId, ActivityDraft draft) async {
+    calls.add('addActivity');
+    return event;
+  }
+
+  @override
+  Future<ManagedEvent> updateActivity(
+      String eventId, String activityId, ActivityDraft draft) async {
+    calls.add('updateActivity');
+    return event;
+  }
+
+  @override
+  Future<ManagedEvent> changeActivity(
+      String eventId, String activityId, String action) async {
+    calls.add('changeActivity:$activityId:$action');
+    return event = _event(status: event.status);
+  }
+
+  @override
+  Future<EventNotificationPreview> previewNotification(String eventId) async {
+    calls.add('preview');
+    return const EventNotificationPreview(
+      type: 'event_published',
+      recipientCount: 12,
+      revision:
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      confirmationText: 'NOTIFY 12',
+    );
+  }
+
+  @override
+  Future<int> sendNotification(String eventId, EventNotificationPreview preview,
+      String requestId) async {
+    calls.add('send');
+    sentRequestIds.add(requestId);
+    sentConfirmations.add(preview.confirmationText);
+    if (failNextSend) {
+      failNextSend = false;
+      throw const EventActionException('連線中斷，結果不明。請重新整理確認後再操作。',
+          unknownOutcome: true);
+    }
+    return preview.recipientCount;
+  }
+}
+
+Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  for (final (level, visible) in [
+    (AccessLevel.basic, false),
+    (AccessLevel.officer, true),
+    (AccessLevel.admin, true),
+  ]) {
+    testWidgets('活動管理 in 我的 for ${level.name}: $visible', (tester) async {
+      final api = await apiFor(QueueTransport(), MemoryStore());
+      await tester.pumpWidget(MaterialApp(
+        home: BasicGamesView(
+          api: api,
+          person: Person('person_8', 'Officer', const ['games:read'],
+              accessLevel: level),
+          games: const [],
+          online: true,
+          lastSyncedAt: DateTime.utc(2026),
+          eventManagement: FakeEvents(_event()),
+        ),
+      ));
+      await tester.tap(find.byKey(const ValueKey('home-tab-account')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('event-management-entry')),
+          visible ? findsOneWidget : findsNothing);
+    });
+  }
+
+  testWidgets('a new event is saved as a draft with the chosen fields',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(500, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final client = FakeEvents(_event());
+    await tester
+        .pumpWidget(MaterialApp(home: EventManagementPage(client: client)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('managed-event_4')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('event-create')));
+    await tester.pumpAndSettle();
+    final save = find.byKey(const ValueKey('event-save'));
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+
+    await tester.enterText(find.byKey(const ValueKey('event-title')), '虛構尾牙');
+    await tester.tap(find.byKey(const ValueKey('event-type-meal')));
+    await tester.tap(find.byKey(const ValueKey('event-eligibility-affiliate')));
+    await tester.tap(find.byKey(const ValueKey('event-start')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    await _tapVisible(tester, save);
+    expect(client.created, hasLength(1));
+    final draft = client.created.single;
+    expect(draft.title, '虛構尾牙');
+    expect(draft.type, 'meal');
+    expect(draft.eligibility, ['team_player', 'affiliate']);
+    expect(draft.toJson()['start_at'], endsWith('Z'));
+    await tester.pumpAndSettle();
+    // Saving opens the new draft.
+    expect(find.byKey(const ValueKey('managed-event-status')), findsOneWidget);
+  });
+
+  testWidgets('publishing and cancelling each need a second tap',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(500, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final client = FakeEvents(_event());
+    await tester.pumpWidget(MaterialApp(
+        home: ManagedEventPage(client: client, eventId: 'event_4')));
+    await tester.pumpAndSettle();
+
+    final publish = find.byKey(const ValueKey('managed-event-publish'));
+    await _tapVisible(tester,
+        find.descendant(of: publish, matching: find.byType(OutlinedButton)));
+    expect(client.calls, isNot(contains('publish')));
+    expect(find.text('再次確認，發布'), findsOneWidget);
+    await _tapVisible(tester, find.text('再次確認，發布'));
+    expect(client.calls, contains('publish'));
+    expect(find.text('已發布'), findsOneWidget);
+
+    await _tapVisible(tester, find.text('取消這個活動'));
+    expect(client.calls, isNot(contains('cancel')));
+    await _tapVisible(tester, find.text('再次確認，取消活動'));
+    expect(client.calls, contains('cancel'));
+    expect(find.text('已取消'), findsOneWidget);
+    expect(find.byKey(const ValueKey('managed-event-cancel')), findsNothing);
+  });
+
+  testWidgets(
+      'notifying teammates previews, needs two taps and retries with the same request',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(500, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final client = FakeEvents(_event(status: 'published', version: 2))
+      ..failNextSend = true;
+    await tester.pumpWidget(MaterialApp(
+        home: ManagedEventPage(client: client, eventId: 'event_4')));
+    await tester.pumpAndSettle();
+
+    await _tapVisible(
+        tester, find.byKey(const ValueKey('managed-event-notify-preview')));
+    expect(find.text('「活動已發布」將通知 12 人'), findsOneWidget);
+    await _tapVisible(tester, find.text('通知 12 位隊友'));
+    expect(client.calls, isNot(contains('send')));
+    await _tapVisible(tester, find.text('再次確認，送出通知'));
+    // The first send's outcome is unknown; the retry reuses its request id.
+    await _tapVisible(tester, find.text('通知 12 位隊友'));
+    await _tapVisible(tester, find.text('再次確認，送出通知'));
+
+    expect(client.sentRequestIds, hasLength(2));
+    expect(client.sentRequestIds[0], client.sentRequestIds[1]);
+    expect(client.sentConfirmations, ['NOTIFY 12', 'NOTIFY 12']);
+    expect(find.text('已通知 12 位隊友'), findsOneWidget);
+  });
+
+  testWidgets('activities can be moved and deleted from their menu',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(500, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final client = FakeEvents(_event(activities: [
+      ManagedActivity(
+          id: 'activity_1', title: '集合', type: 'gathering', startAt: _start),
+      ManagedActivity(
+          id: 'activity_2', title: '晚餐', type: 'meal', startAt: _start),
+    ]));
+    await tester.pumpWidget(MaterialApp(
+        home: ManagedEventPage(client: client, eventId: 'event_4')));
+    await tester.pumpAndSettle();
+
+    await _tapVisible(
+        tester, find.byKey(const ValueKey('managed-activity_2-menu')));
+    expect(find.text('上移'), findsOneWidget);
+    expect(find.text('下移'), findsNothing);
+    await tester.tap(find.text('刪除'));
+    await tester.pumpAndSettle();
+    expect(client.calls, contains('changeActivity:activity_2:delete'));
+    expect(find.text('這個活動沒有分行程。'), findsOneWidget);
+  });
+
+  test('session client sends officer event bodies with request ids', () async {
+    final transport = QueueTransport();
+    final api = await apiFor(transport, MemoryStore());
+    final client = SessionEventManagementClient(api.session, random: Random(1));
+    final body = {
+      'event': {
+        'event_id': 'event_4',
+        'title': '虛構尾牙',
+        'event_type': 'meal',
+        'status': 'published',
+        'start_at': '2026-12-25T03:00:00Z',
+        'end_at': null,
+        'published_at': '2026-12-20T03:00:00Z',
+        'version': 2,
+        'eligibility': ['team_player'],
+        'activities': [],
+      }
+    };
+    transport.responses.add(ApiResponse(200, body));
+    final event = await client.publish('event_4');
+    expect(event.isPublished, isTrue);
+    var (method, path, _, sent) = transport.calls.last;
+    expect((method, path), ('POST', '/officer/events/event_4/publish'));
+    expect(sent!['request_id'], startsWith('app-'));
+
+    transport.responses.add(const ApiResponse(200, {
+      'recipient_count': 12,
+      'replayed': false,
+    }));
+    await client.sendNotification(
+        'event_4',
+        const EventNotificationPreview(
+          type: 'event_published',
+          recipientCount: 12,
+          revision:
+              'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          confirmationText: 'NOTIFY 12',
+        ),
+        'app-fixed');
+    (method, path, _, sent) = transport.calls.last;
+    expect(path, '/officer/events/event_4/notification');
+    expect(sent!['typed_confirmation'], 'NOTIFY 12');
+    expect(sent['request_id'], 'app-fixed');
+
+    transport.responses.add(const ApiResponse(409, {
+      'error': {'code': 'state_conflict'}
+    }));
+    await expectLater(
+      client.cancel('event_4'),
+      throwsA(isA<EventActionException>()
+          .having((error) => error.message, 'message', contains('重新整理'))),
+    );
+  });
+}
