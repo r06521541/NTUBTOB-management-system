@@ -623,11 +623,13 @@ class EventGuestLifecyclePostgresTests(unittest.TestCase):
                 connection.scalar(
                     text(
                         "SELECT count(*) FROM ntubtob.mobile_notification_deliveries "
-                        "WHERE notification_id=:notification_id AND channel='push'"
+                        "WHERE notification_id=:notification_id AND channel='push' "
+                        "AND status='pending' AND retryable IS TRUE "
+                        "AND attempt_count=0"
                     ),
                     {"notification_id": result["notification_id"]},
                 ),
-                0,
+                1,
             )
             self.assertEqual(
                 connection.scalar(
