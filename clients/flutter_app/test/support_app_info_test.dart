@@ -84,6 +84,7 @@ void main() {
     expect(find.textContaining('登出 App 不會刪除帳號'), findsOneWidget);
     expect(find.textContaining('既有球隊聯絡管道'), findsOneWidget);
     expect(find.text('資料使用與隱私'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('通知說明'), 200);
     expect(find.text('通知說明'), findsOneWidget);
     expect(find.textContaining('支援推播的版本'), findsOneWidget);
     expect(find.textContaining('不提供裝置推播'), findsNothing);
@@ -94,5 +95,50 @@ void main() {
     );
     expect(find.text('1.2.3'), findsOneWidget);
     expect(find.text('456'), findsOneWidget);
+  });
+
+  testWidgets('privacy policy and support open in the browser', (tester) async {
+    final opened = <Uri>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SupportAppInfoPage(
+          openLink: (url) async {
+            opened.add(url);
+            return true;
+          },
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('privacy-policy-link')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('support-page-link')));
+    await tester.pump();
+
+    expect(opened, [
+      Uri.parse(
+          'https://web-portal-556891917512.asia-southeast1.run.app/privacy'),
+      Uri.parse(
+          'https://web-portal-556891917512.asia-southeast1.run.app/support'),
+    ]);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('a link that cannot open shows the address instead', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SupportAppInfoPage(openLink: (_) async => false),
+      ),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('privacy-policy-link')));
+    await tester.pump();
+
+    expect(
+        find.text('無法開啟瀏覽器，請手動前往 '
+            'https://web-portal-556891917512.asia-southeast1.run.app/privacy'),
+        findsOneWidget);
   });
 }
