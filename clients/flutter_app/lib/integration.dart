@@ -2098,6 +2098,80 @@ class GoogleLoginCoordinator extends ChangeNotifier {
   }
 }
 
+enum ReviewCodeOutcome {
+  authenticated,
+  identityPending,
+  wrongCode,
+  notOffered,
+  invalid,
+  accountUnavailable,
+  error,
+}
+
+/// Sign-in with a temporary review code (for App Store review). The code is
+/// sent once and never stored, logged or echoed back.
+class ReviewCodeLoginCoordinator {
+  ReviewCodeLoginCoordinator(
+      this.api, this.sessions, this.ids, this.installationId);
+  final ApiTransport api;
+  final SessionController sessions;
+  final SecureIds ids;
+  final String installationId;
+  PendingReviewEnvelope? pendingReview;
+  bool _active = false;
+
+  void retirePendingReview() => pendingReview = null;
+
+  Future<ReviewCodeOutcome> login(String code, String platform) async {
+    retirePendingReview();
+    final trimmed = code.trim();
+    if (trimmed.isEmpty ||
+        trimmed.length > 256 ||
+        (platform != 'android' && platform != 'ios')) {
+      return ReviewCodeOutcome.invalid;
+    }
+    if (_active) return ReviewCodeOutcome.error;
+    _active = true;
+    try {
+      final response =
+          await api.send('POST', '/auth/review-code/exchange', body: {
+        'code': trimmed,
+        'login_attempt_id': ids.next(),
+        'installation_id': installationId,
+        'platform': platform,
+      });
+      if (response.status == 201 && response.body != null) {
+        await sessions.accept(SessionEnvelope.fromJson(response.body!));
+        return ReviewCodeOutcome.authenticated;
+      }
+      if (response.status == 202 && response.body != null) {
+        pendingReview = PendingReviewEnvelope.fromJson(response.body!);
+        return ReviewCodeOutcome.identityPending;
+      }
+      ApiError? error;
+      try {
+        error =
+            response.body == null ? null : ApiError.fromJson(response.body!);
+      } on Object {
+        error = null;
+      }
+      if (error?.code == ApiErrorCode.accountUnavailable) {
+        return ReviewCodeOutcome.accountUnavailable;
+      }
+      return switch (response.status) {
+        401 => ReviewCodeOutcome.wrongCode,
+        404 => ReviewCodeOutcome.notOffered,
+        422 => ReviewCodeOutcome.invalid,
+        _ => ReviewCodeOutcome.error,
+      };
+    } on Object {
+      return ReviewCodeOutcome.error;
+    } finally {
+      _active = false;
+    }
+  }
+}
+
 class AppleLoginCoordinator extends ChangeNotifier {
   AppleLoginCoordinator(
     this.apple,

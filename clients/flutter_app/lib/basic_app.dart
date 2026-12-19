@@ -116,10 +116,12 @@ String? pendingReviewCredential(
   LoginCoordinator? line,
   GoogleLoginCoordinator? google, [
   AppleLoginCoordinator? apple,
+  ReviewCodeLoginCoordinator? reviewCode,
 ]) =>
     line?.pendingReview?.credential ??
     google?.pendingReview?.credential ??
-    apple?.pendingReview?.credential;
+    apple?.pendingReview?.credential ??
+    reviewCode?.pendingReview?.credential;
 
 bool shouldOfferIdentityRecovery({
   required AuthViewState state,
@@ -347,6 +349,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
   LoginCoordinator? _login;
   GoogleLoginCoordinator? _googleLogin;
   AppleLoginCoordinator? _appleLogin;
+  ReviewCodeLoginCoordinator? _reviewCodeLogin;
   SessionController? _session;
   BasicApi? _api;
   AccountDeletionClient? _deletionClient;
@@ -547,6 +550,8 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
         _ids,
         installationId,
       );
+      _reviewCodeLogin =
+          ReviewCodeLoginCoordinator(transport, session, _ids, installationId);
       if (apple != null) {
         _appleLogin = AppleLoginCoordinator(
           apple,
@@ -655,6 +660,37 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
     if (login.state == LoginState.authenticated) await _loadBasic();
   }
 
+  Future<void> _signInReviewCode() async {
+    final login = _reviewCodeLogin;
+    final platform = nativePlatformName(Theme.of(context).platform);
+    final navigator = _navigatorKey.currentState;
+    if (login == null || platform == null || navigator == null) return;
+    final outcome = await showDialog<ReviewCodeOutcome>(
+      context: navigator.overlay!.context,
+      builder: (_) => ReviewCodeDialog(
+        onSubmit: (code) async {
+          _authEpoch++;
+          _basicLoadOperation = null;
+          _basicLoadInProgress = false;
+          _retirePendingReview(popRoutes: false);
+          return login.login(code, platform);
+        },
+      ),
+    );
+    if (!mounted || outcome == null) return;
+    switch (outcome) {
+      case ReviewCodeOutcome.authenticated:
+        await _loadBasic();
+      case ReviewCodeOutcome.identityPending:
+        setState(() => state = AuthViewState.identityPending);
+        if (login.pendingReview != null) _openPendingReview();
+      case ReviewCodeOutcome.accountUnavailable:
+        setState(() => state = AuthViewState.accountUnavailable);
+      default:
+        break;
+    }
+  }
+
   void _onAppleLoginStateChanged() {
     final login = _appleLogin;
     if (!mounted || login == null) return;
@@ -731,6 +767,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
       _login,
       _googleLogin,
       _appleLogin,
+      _reviewCodeLogin,
     );
     if (credential == null || !mounted) return;
     final client = PendingReviewClient(
@@ -750,6 +787,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
     _login?.retirePendingReview();
     _googleLogin?.retirePendingReview();
     _appleLogin?.retirePendingReview();
+    _reviewCodeLogin?.retirePendingReview();
     _pendingReviewClient?.retire();
     _pendingReviewClient = null;
     if (popRoutes) {
@@ -1080,7 +1118,10 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
                                   state: state,
                                   pendingReviewCredential:
                                       pendingReviewCredential(
-                                          _login, _googleLogin, _appleLogin))
+                                          _login,
+                                          _googleLogin,
+                                          _appleLogin,
+                                          _reviewCodeLogin))
                               ? _openIdentityRecovery
                               : null,
                         ),
@@ -1091,6 +1132,9 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
                               _googleLogin == null ? null : _signInGoogle,
                           onAppleLogin:
                               _appleLogin == null ? null : _signInApple,
+                          onReviewCodeLogin: _reviewCodeLogin == null
+                              ? null
+                              : _signInReviewCode,
                         ),
                       ),
                     ),
@@ -1239,11 +1283,15 @@ class LoginActionButton extends StatelessWidget {
     required this.onLogin,
     this.onGoogleLogin,
     this.onAppleLogin,
+    this.onReviewCodeLogin,
   });
   final AuthViewState state;
   final VoidCallback? onLogin;
   final VoidCallback? onGoogleLogin;
   final VoidCallback? onAppleLogin;
+
+  /// A quiet entry for App Store review (described in the review notes).
+  final VoidCallback? onReviewCodeLogin;
 
   static const _retryableStates = {
     AuthViewState.loggedOut,
@@ -1310,10 +1358,111 @@ class LoginActionButton extends StatelessWidget {
               label: const Text('使用 Apple 登入'),
             ),
           ],
+          if (onReviewCodeLogin != null) ...[
+            const SizedBox(height: 4),
+            TextButton(
+              key: const ValueKey('review-code-login'),
+              onPressed: onReviewCodeLogin,
+              style: TextButton.styleFrom(foregroundColor: tokens.muted),
+              child: const Text('審核碼登入'),
+            ),
+          ],
         ],
       ),
     );
   }
+}
+
+/// Asks for a review code and signs in with it. The code stays in this
+/// dialog's text field only; errors never repeat it.
+class ReviewCodeDialog extends StatefulWidget {
+  const ReviewCodeDialog({super.key, required this.onSubmit});
+
+  final Future<ReviewCodeOutcome> Function(String code) onSubmit;
+
+  @override
+  State<ReviewCodeDialog> createState() => _ReviewCodeDialogState();
+}
+
+class _ReviewCodeDialogState extends State<ReviewCodeDialog> {
+  final _code = TextEditingController();
+  var _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final outcome = await widget.onSubmit(_code.text);
+    if (!mounted) return;
+    final message = switch (outcome) {
+      ReviewCodeOutcome.wrongCode => '審核碼不正確，請再確認一次。',
+      ReviewCodeOutcome.notOffered => '目前未開放審核碼登入。',
+      ReviewCodeOutcome.invalid => '審核碼格式不正確。',
+      ReviewCodeOutcome.error => '暫時無法登入，請稍後再試。',
+      _ => null,
+    };
+    if (message == null) {
+      Navigator.of(context).pop(outcome);
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _error = message;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('審核碼登入'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('供 App 審核使用。請輸入提供給你的審核碼。'),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('review-code-input'),
+              controller: _code,
+              obscureText: true,
+              enableSuggestions: false,
+              autocorrect: false,
+              maxLength: 256,
+              decoration: InputDecoration(
+                labelText: '審核碼',
+                errorText: _error,
+                counterText: '',
+              ),
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) {
+                if (!_busy && _code.text.trim().isNotEmpty) _submit();
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            key: const ValueKey('review-code-submit'),
+            onPressed: _busy || _code.text.trim().isEmpty ? null : _submit,
+            child: _busy
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2.4))
+                : const Text('登入'),
+          ),
+        ],
+      );
 }
 
 /// The signed-out home: a navy scoreboard band with the crest, and a sheet
