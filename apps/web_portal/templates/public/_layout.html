@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="theme-color" content="#14243b" />
+        <title>{% block title %}{% endblock %}｜臺大棒球校友隊</title>
+        <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" />
+        <link rel="stylesheet" href="{{ url_for('static', filename='brand.css') }}" />
+        <link rel="stylesheet" href="{{ url_for('static', filename='auth.css') }}" />
+        <link rel="stylesheet" href="{{ url_for('static', filename='public_pages.css') }}" />
+    </head>
+    <body class="auth-page">
+        <div class="public-shell">
+            <header class="public-header">
+                <img src="{{ url_for('static', filename='images/logo_square.png') }}"
+                     alt="NTUBTOB 隊徽" />
+                <span><strong>NTUBTOB</strong><small>臺大棒球校友隊</small></span>
+            </header>
+            <main class="public-article">
+                {% block content %}{% endblock %}
+            </main>
+            <nav class="public-footer" aria-label="公開頁面">
+                <a href="{{ url_for('privacy_policy') }}">隱私權政策</a>
+                <a href="{{ url_for('support_page') }}">支援</a>
+                <a href="{{ url_for('support_page') }}#delete-account">刪除帳號</a>
+                <a href="{{ url_for('home') }}">回到首頁</a>
+            </nav>
+        </div>
+    </body>
+</html>

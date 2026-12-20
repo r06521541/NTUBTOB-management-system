@@ -1,0 +1,49 @@
+/* Public, login-free pages: privacy policy and support. */
+.public-shell {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 32px 20px 56px;
+}
+
+.public-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.public-header img { width: 48px; height: 48px; border-radius: 12px; }
+.public-header strong { display: block; font-size: 18px; }
+.public-header small { color: var(--color-muted); }
+
+.public-article {
+  padding: 32px;
+  overflow-wrap: anywhere;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-hero);
+  box-shadow: var(--shadow-card);
+}
+
+.public-article h1 { margin: 0 0 4px; font-size: 26px; }
+.public-article h2 { margin: 28px 0 8px; font-size: 18px; }
+.public-article p,
+.public-article li { color: var(--color-text); }
+.public-article ul,
+.public-article ol { padding-left: 1.4em; }
+.public-meta { margin: 0 0 20px; color: var(--color-muted); font-size: 14px; }
+
+.public-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 24px;
+  font-size: 14px;
+}
+
+.public-footer a,
+.public-article a { color: var(--brand-primary); }
+
+@media (max-width: 480px) {
+  .public-article { padding: 22px; }
+}

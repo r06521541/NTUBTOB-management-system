@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import logging
 import os
+import re
 import secrets
 from datetime import datetime, time, timedelta, timezone
 from functools import wraps
@@ -757,6 +758,36 @@ def favicon():
 @app.route("/add-line-friend")
 def add_line_friend():
     return render_template("add_line_friend.html")
+
+
+# Public, login-free pages linked from the app stores. They never touch the
+# session or the database. Contact details come from runtime configuration so
+# the public repository carries no personal data.
+PUBLIC_POLICY_DATE = "2026-12-19"
+LINE_OFFICIAL_ACCOUNT_URL = "https://lin.ee/MGuzvWu"
+_PUBLIC_EMAIL_PATTERN = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+
+def public_contact():
+    email = (os.environ.get("WEB_PORTAL_SUPPORT_EMAIL") or "").strip()
+    operator = (os.environ.get("WEB_PORTAL_OPERATOR_NAME") or "").strip()
+    return {
+        "support_email": email if _PUBLIC_EMAIL_PATTERN.fullmatch(email) else None,
+        "operator_name": operator if 0 < len(operator) <= 80 else None,
+        "line_official_account_url": LINE_OFFICIAL_ACCOUNT_URL,
+    }
+
+
+@app.get("/privacy")
+def privacy_policy():
+    return render_template(
+        "public/privacy.html", policy_date=PUBLIC_POLICY_DATE, **public_contact()
+    )
+
+
+@app.get("/support")
+def support_page():
+    return render_template("public/support.html", **public_contact())
 
 
 @app.route("/redirect-to-login")
