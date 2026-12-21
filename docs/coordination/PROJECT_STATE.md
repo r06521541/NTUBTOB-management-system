@@ -6,7 +6,9 @@
 ## 正式環境（最近紀錄）
 
 - Web Portal 2026-12-18 搬到 `asia-southeast1`（與 Supabase DB 同區，#333）：
-  - `web-portal-00001-fcr`（image main `366be5d`），網址 `https://web-portal-556891917512.asia-southeast1.run.app`；
+  - 2026-12-21 部署 main `7009aac` → `web-portal-00002-fnt`（加上公開 `/privacy`、`/support`
+    〔#342〕與活動通知推播〔#351〕；回復：traffic 切回 `web-portal-00001-fcr`，main `366be5d`）。
+  - 網址 `https://web-portal-556891917512.asia-southeast1.run.app`；
     env、Secret 版本、規格與服務帳號都和台灣原服務相同，identity maintenance 開啟。LINE Login callback 已加新網址
     （舊的保留）。Owner 登入驗收：登入回呼 2.7 → 0.7 秒、儀表板 1.4 → 0.1–0.3 秒。
   - `asia-east1` 的 `web-portal` 改為永久轉址站：`web-portal-00058-s56`（同 image，加
@@ -14,7 +16,6 @@
     回復：traffic 切回 `web-portal-00057-h6d`（main `c928470`，未轉址）。
   - 部署工具 `tools/deploy_web_portal.py` 只部署新加坡；轉址站不經工具，要改時用 gcloud 帶 `--region asia-east1`。
   - 待 Owner：LINE 圖文選單連結改成新網址（舊連結轉址後仍可用）。
-  - 已知小問題：參與資格顯示英文代碼、「建立草稿」按鈕未套新樣式、時段少冒號。
   新版必須設定 `WEB_PORTAL_ADMIN_AUTHORITY_MODE: "legacy_allowlist"`（與 DB `portal_authority_state` 一致），
   缺少時所有人都無法登入；部署工具不檢查這個 key，部署前要確認 env 檔有這一行。
 - 2026-12-14 部署 main `2da5fb0`（賽程同步、新爬蟲與定稿文字）：
