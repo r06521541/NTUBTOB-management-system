@@ -1712,6 +1712,19 @@ class PostgresTeamPortalRepository:
                         updated_at=now,
                     )
                 )
+                # The push worker drains this like officer notifications.
+                session.add(
+                    MobileNotificationDeliveryRecord(
+                        notification_id=notification.id,
+                        channel="push",
+                        status="pending",
+                        attempt_count=0,
+                        error_code=None,
+                        retryable=True,
+                        created_at=now,
+                        updated_at=now,
+                    )
+                )
                 session.add(
                     EventNotificationPublishAuditRecord(
                         notification_id=notification.id,

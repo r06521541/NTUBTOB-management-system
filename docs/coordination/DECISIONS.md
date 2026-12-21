@@ -36,7 +36,7 @@
 - **DEC-089 Game command center**：正式 Game／名單／出席資訊唯讀；守位試排只存在瀏覽器 session，永不持久化。
 - **DEC-101 / 102 / 106 Event**：Officer／Admin 可建立、編輯、發布、取消 Event；發布時建立不可變的邀請快照，
   之後資格變化不改寫。Event／一般 Activity 三態出席，linked Game 沿用 Game 五態。發布不自動通知；
-  通知需另行預覽確認，第一版只有 App 內通知，收件者取自快照。Guest-player 是有期限的 Person 資格
+  通知需另行預覽確認，收件者取自快照；確認後同時建立 App 內通知與推播（Owner 2026-12-19 決定）。Guest-player 是有期限的 Person 資格
   （scheduled／active／expired／revoked），所有變更留 audit。
 
 ## Mobile App
