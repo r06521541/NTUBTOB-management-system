@@ -47,8 +47,11 @@
     同 Secret 版本、同服務帳號，公開。
     一次 DB 查詢的伺服器端時間從 0.24 秒降到 0.015 秒。build 9 起改接新加坡。Owner 驗收 build 9 後核准，
     2026-12-19 已刪除 asia-east1 的 mobile-api；build 8 從此連不上。
+  - 2026-12-23 部署 main `7009aac` → `mobile-api-00002-zzr`（App 新增活動 #347、審核碼登入 #349、活動推播 #351；
+    只換 image 並加 `MOBILE_API_REVIEW_LOGIN_CODE`）。回復：traffic 切回 `mobile-api-00001-b2w`（main `3f1947a`）。
+    審核碼存在 Secret `mobile-api-review-login-code` v1（只有 `mobile-api-runtime` 可讀）；送審結束後停用版本或移除掛載。
   - DB 沿用 Web Portal 的 `DSN_*` 與 `supabase-database-password`；金鑰 Secret `mobile-api-access-signing-key`、
-    `mobile-api-refresh-replay-key`、`mobile-api-push-token-key`（各 v1）；服務帳號只能讀這四個 Secret。
+    `mobile-api-refresh-replay-key`、`mobile-api-push-token-key`（各 v1）；服務帳號只能讀這四個 Secret 與審核碼 Secret。
   - `MOBILE_API_AUDIENCE` 是 Web Portal 的 LINE Login channel（App 設定已由 Owner 補上）；
     `MOBILE_API_GOOGLE_AUDIENCES` 與 staging 同一個 client，Google 登入只有 OAuth 測試名單可用；Apple 未設定。
   - 推播：Firebase 在本專案（iOS／Android App 與 APNs 金鑰已由 Owner 設定）；Cloud Run job `mobile-push-drain`
