@@ -1,6 +1,7 @@
+import json
 import sys
 import unittest
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -9,8 +10,10 @@ sys.path.insert(0, str(FUNCTION_DIR))
 
 from league_schedule import (
     LeagueScheduleUnavailable,
+    LeagueSnapshotUnavailable,
     fetch_schedule_rows,
     league_status,
+    read_schedule_snapshot,
     schedule_data_url,
     team_games,
 )
@@ -155,6 +158,73 @@ class FetchScheduleRowsTest(unittest.TestCase):
         with patch.dict(sys.modules, {"requests": requests}):
             with self.assertRaises(LeagueScheduleUnavailable):
                 fetch_schedule_rows("https://league.example/schedule.php")
+
+
+NOW = datetime(2026, 12, 23, 12, 0, tzinfo=timezone.utc)
+
+
+def snapshot_client(blob):
+    client = MagicMock()
+    client.bucket.return_value.get_blob.return_value = blob
+    return client
+
+
+def snapshot_blob(fetched_at="2026-12-23T01:30:00+00:00", body=None):
+    blob = MagicMock()
+    blob.generation = 7
+    blob.metadata = None if fetched_at is None else {"fetched_at": fetched_at}
+    blob.download_as_bytes.return_value = (
+        json.dumps([row()]).encode() if body is None else body
+    )
+    return blob
+
+
+class ReadScheduleSnapshotTest(unittest.TestCase):
+    def test_fresh_snapshot_returns_rows_and_age(self):
+        blob = snapshot_blob()
+        client = snapshot_client(blob)
+        rows, age_hours = read_schedule_snapshot(
+            "fake-bucket", "league/get_allschedule.json", NOW, client
+        )
+        self.assertEqual(rows, [row()])
+        self.assertAlmostEqual(age_hours, 10.5)
+        client.bucket.assert_called_once_with("fake-bucket")
+        client.bucket.return_value.get_blob.assert_called_once_with(
+            "league/get_allschedule.json"
+        )
+        blob.download_as_bytes.assert_called_once_with(if_generation_match=7)
+
+    def test_snapshot_up_to_thirty_hours_old_is_used(self):
+        blob = snapshot_blob("2026-12-22T06:00:00+00:00")
+        _, age_hours = read_schedule_snapshot("b", "o", NOW, snapshot_client(blob))
+        self.assertEqual(age_hours, 30)
+
+    def test_stale_snapshot_is_unavailable_without_downloading(self):
+        blob = snapshot_blob("2026-12-22T05:59:00+00:00")
+        with self.assertRaises(LeagueSnapshotUnavailable):
+            read_schedule_snapshot("b", "o", NOW, snapshot_client(blob))
+        blob.download_as_bytes.assert_not_called()
+
+    def test_snapshot_from_the_future_is_unavailable(self):
+        blob = snapshot_blob("2026-12-23T14:00:00+00:00")
+        with self.assertRaises(LeagueSnapshotUnavailable):
+            read_schedule_snapshot("b", "o", NOW, snapshot_client(blob))
+
+    def test_missing_snapshot_is_unavailable(self):
+        with self.assertRaises(LeagueSnapshotUnavailable):
+            read_schedule_snapshot("b", "o", NOW, snapshot_client(None))
+
+    def test_snapshot_without_a_valid_fetch_time_is_unavailable(self):
+        for fetched_at in (None, "yesterday", "2026-12-23T10:00:00"):
+            blob = snapshot_blob(fetched_at)
+            with self.assertRaises(LeagueSnapshotUnavailable, msg=fetched_at):
+                read_schedule_snapshot("b", "o", NOW, snapshot_client(blob))
+
+    def test_snapshot_that_is_not_a_json_list_is_unavailable(self):
+        for body in (b"<html>One moment</html>", b'{"rows": []}'):
+            blob = snapshot_blob(body=body)
+            with self.assertRaises(LeagueSnapshotUnavailable, msg=body):
+                read_schedule_snapshot("b", "o", NOW, snapshot_client(blob))
 
 
 if __name__ == "__main__":

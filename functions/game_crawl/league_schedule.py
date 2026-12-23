@@ -7,6 +7,7 @@ games stay listed with a code instead of disappearing, while cancelled games
 are simply removed.
 """
 
+import json
 from datetime import date, datetime, timedelta, timezone
 from typing import Iterable, Optional
 from urllib.parse import urljoin
@@ -14,6 +15,15 @@ from urllib.parse import urljoin
 LOCAL_TIMEZONE = timezone(timedelta(hours=8))  # Asia/Taipei, no DST
 SCHEDULE_DATA_PATH = "get_allschedule.php"
 REQUEST_TIMEOUT_SECONDS = 20
+
+# Temporary fallback while the league blocks Cloud Run (2026-12-23): the
+# Owner's computer saves get_allschedule.php to GCS with
+# tools/league_schedule_snapshot.py. Remove it once the league lets us in.
+DEFAULT_SNAPSHOT_OBJECT = "league/get_allschedule.json"
+SNAPSHOT_FETCHED_AT_KEY = "fetched_at"
+SNAPSHOT_MAX_AGE = timedelta(hours=30)
+# Tolerate a little clock skew between the Owner's computer and Google.
+SNAPSHOT_MAX_FUTURE_SKEW = timedelta(hours=1)
 
 # League status codes seen in get_allschedule.php. A missing code means the
 # game is scheduled; ``pre`` appears on a just-played game whose score is not
@@ -35,6 +45,10 @@ class LeagueScheduleUnavailable(ValueError):
     """
 
 
+class LeagueSnapshotUnavailable(ValueError):
+    """The GCS snapshot is missing, too old or not schedule JSON."""
+
+
 def schedule_data_url(schedule_page_url: str) -> str:
     return urljoin(schedule_page_url, SCHEDULE_DATA_PATH)
 
@@ -51,9 +65,55 @@ def fetch_schedule_rows(schedule_page_url: str) -> list:
     except ValueError:
         # Keep the page body out of logs; the class name is enough to triage.
         raise LeagueScheduleUnavailable("league schedule is not JSON") from None
+    return validate_schedule_rows(rows)
+
+
+def validate_schedule_rows(rows) -> list:
     if not isinstance(rows, list):
         raise ValueError("League schedule data is not a list")
     return rows
+
+
+def read_schedule_snapshot(
+    bucket_name: str,
+    object_name: str,
+    now: Optional[datetime] = None,
+    client=None,
+) -> tuple[list, float]:
+    """Return the snapshot rows and their age in hours.
+
+    The age comes from the ``fetched_at`` object metadata written by the
+    snapshot tool; a snapshot older than ``SNAPSHOT_MAX_AGE`` counts as missing.
+    """
+    if client is None:
+        from google.cloud import storage
+
+        client = storage.Client()
+    blob = client.bucket(bucket_name).get_blob(object_name)
+    if blob is None:
+        raise LeagueSnapshotUnavailable("snapshot does not exist")
+    try:
+        fetched_at = datetime.fromisoformat(
+            (blob.metadata or {})[SNAPSHOT_FETCHED_AT_KEY]
+        )
+    except (KeyError, TypeError, ValueError):
+        raise LeagueSnapshotUnavailable("snapshot has no fetch time") from None
+    if fetched_at.tzinfo is None:
+        raise LeagueSnapshotUnavailable("snapshot fetch time has no time zone")
+    age = (now or datetime.now(timezone.utc)) - fetched_at
+    if age > SNAPSHOT_MAX_AGE or age < -SNAPSHOT_MAX_FUTURE_SKEW:
+        raise LeagueSnapshotUnavailable("snapshot is too old")
+    # Pin the generation so a concurrent upload cannot mix metadata and body.
+    body = blob.download_as_bytes(if_generation_match=blob.generation)
+    try:
+        rows = json.loads(body)
+    except ValueError:
+        raise LeagueSnapshotUnavailable("snapshot is not JSON") from None
+    try:
+        validate_schedule_rows(rows)
+    except ValueError:
+        raise LeagueSnapshotUnavailable("snapshot is not a list") from None
+    return rows, age.total_seconds() / 3600
 
 
 def league_status(code) -> str:

@@ -38,6 +38,8 @@ FUNCTION_NAME_GAME_CRAWL = game-crawl
 
 # Reads the league's public schedule JSON; needs no shared_lib and no secrets.
 # SCHEDULE_WEBSITE_URL and TEAM_NAME come from envs/game_crawl/.env.yaml.
+# Temporary: LEAGUE_SNAPSHOT_BUCKET in the same file turns on the GCS snapshot
+# fallback while the league blocks Cloud Run (functions/game_crawl/README.md).
 deploy-game-crawl:
 	gcloud functions deploy ${FUNCTION_NAME_GAME_CRAWL} \
 		--region asia-east1 \

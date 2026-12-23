@@ -1,4 +1,6 @@
+import contextlib
 import importlib.util
+import io
 import os
 import sys
 import types
@@ -72,6 +74,98 @@ class GetGamesTest(unittest.TestCase):
         self.assertEqual(status, 500)
         self.assertEqual(body["status"], "error")
         self.assertNotIn("upstream", body["message"])
+
+
+class SnapshotFallbackTest(unittest.TestCase):
+    rows = [{"id": "90001"}]
+
+    def setUp(self):
+        self.main = load_main()
+        self.environment = patch.dict(
+            os.environ,
+            {
+                "SCHEDULE_WEBSITE_URL": "https://league.example/schedule.php",
+                "TEAM_NAME": "臺大",
+                "LEAGUE_SNAPSHOT_BUCKET": "fake-bucket",
+            },
+        )
+        self.environment.start()
+        self.addCleanup(self.environment.stop)
+
+    def get_games(self):
+        output = io.StringIO()
+        with (
+            contextlib.redirect_stdout(output),
+            patch.object(self.main, "team_games", return_value=[{"year": 2027}]),
+        ):
+            response = self.main.get_games(types.SimpleNamespace(method="GET"))
+        return response, output.getvalue()
+
+    def test_direct_success_does_not_read_the_snapshot(self):
+        with (
+            patch.object(self.main, "fetch_schedule_rows", return_value=self.rows),
+            patch.object(self.main, "read_schedule_snapshot") as snapshot,
+        ):
+            response, log = self.get_games()
+        snapshot.assert_not_called()
+        self.assertEqual(response["status"], "success")
+        self.assertIn("league_source=direct", log)
+
+    def test_blocked_league_uses_a_fresh_snapshot(self):
+        with (
+            patch.object(
+                self.main,
+                "fetch_schedule_rows",
+                side_effect=self.main_module_error("LeagueScheduleUnavailable"),
+            ),
+            patch.object(
+                self.main, "read_schedule_snapshot", return_value=(self.rows, 5.25)
+            ) as snapshot,
+        ):
+            response, log = self.get_games()
+        snapshot.assert_called_once_with("fake-bucket", "league/get_allschedule.json")
+        self.assertEqual(response, {"status": "success", "games": [{"year": 2027}]})
+        self.assertIn("league_source=direct failed=LeagueScheduleUnavailable", log)
+        self.assertIn("league_source=snapshot age_hours=5.2", log)
+        self.assertNotIn("90001", log)
+
+    def test_snapshot_object_can_be_configured(self):
+        with (
+            patch.dict(os.environ, {"LEAGUE_SNAPSHOT_OBJECT": "other/path.json"}),
+            patch.object(self.main, "fetch_schedule_rows", side_effect=OSError),
+            patch.object(
+                self.main, "read_schedule_snapshot", return_value=(self.rows, 1.0)
+            ) as snapshot,
+        ):
+            self.get_games()
+        snapshot.assert_called_once_with("fake-bucket", "other/path.json")
+
+    def test_stale_or_missing_snapshot_keeps_the_500(self):
+        error = self.main_module_error("LeagueSnapshotUnavailable")
+        with (
+            patch.object(self.main, "fetch_schedule_rows", side_effect=OSError),
+            patch.object(self.main, "read_schedule_snapshot", side_effect=error),
+        ):
+            (body, status), log = self.get_games()
+        self.assertEqual(status, 500)
+        self.assertEqual(body["status"], "error")
+        self.assertIn(
+            "Failed to read the league schedule: LeagueSnapshotUnavailable", log
+        )
+
+    def test_without_bucket_the_snapshot_is_never_read(self):
+        os.environ.pop("LEAGUE_SNAPSHOT_BUCKET")
+        with (
+            patch.object(self.main, "fetch_schedule_rows", side_effect=OSError),
+            patch.object(self.main, "read_schedule_snapshot") as snapshot,
+        ):
+            (body, status), log = self.get_games()
+        snapshot.assert_not_called()
+        self.assertEqual(status, 500)
+        self.assertNotIn("snapshot", log)
+
+    def main_module_error(self, name):
+        return getattr(sys.modules["league_schedule"], name)("fake")
 
 
 if __name__ == "__main__":
