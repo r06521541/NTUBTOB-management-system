@@ -1,6 +1,6 @@
 # 專案狀態
 
-更新：2026-12-19。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
+更新：2026-12-23。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
 [`archive/`](archive/)。外部狀態是最近一次紀錄，不是即時盤點，動手前要重新唯讀確認。
 
 ## 正式環境（最近紀錄）
@@ -70,6 +70,18 @@
 - Apple 相關 runtime 設定尚未配置；共用 Google provider 仍是 External／Testing。
 
 ## 已在 main、尚未上線
+
+- 聯盟賽程快照備援（暫時方案）：2026-12-23 起聯盟網站對 Cloud Run 回「One moment, please...」防機器人頁，
+  `game-crawl` 回 500，賽程同步與每週賽程失敗（Owner 已聯絡聯盟放行）。
+  - Owner 電腦每天 09:30、15:30 跑 `tools/league_schedule_snapshot.py`：一般請求讀公開 JSON，上傳到 GCS
+    並標 `fetched_at`；遇到等待頁就失敗，不嘗試通過。
+  - `game-crawl` 直接讀失敗且設了 `LEAGUE_SNAPSHOT_BUCKET` 時改讀快照；超過 30 小時視為沒有、照舊回 500。
+    log 寫 `league_source=…`。沒設 env 時行為不變。細節與 Windows 排程指令見
+    [`functions/game_crawl/README.md`](../../functions/game_crawl/README.md)。
+  - 待 Owner 逐次核准：建 bucket（asia-east1、uniform、不公開）並給 `game-crawl` 服務帳號 bucket 層級
+    `roles/storage.objectViewer` → 第一次 `--execute` → `.env.yaml` 加 `LEAGUE_SNAPSHOT_BUCKET` 後部署
+    （回復：traffic 切回 `game-crawl-00012-lej`）→ 呼叫一次確認 200 與 snapshot 來源 → 建本機排程。
+  - 移除（聯盟放行後）：拿掉 env 重新部署、刪排程，經 Owner 核准刪 bucket 與 IAM，再刪工具與備援程式。
 
 - 下一個 migration（`0016` 之後）上線前，同樣要先部署接受新 revision 的 web-portal、mobile-api 與 drain job，
   否則 Portal 的權限檢查會讓所有人無法登入。
