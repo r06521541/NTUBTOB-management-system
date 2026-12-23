@@ -8,6 +8,7 @@ FUNCTION_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FUNCTION_DIR))
 
 from league_schedule import (
+    LeagueScheduleUnavailable,
     fetch_schedule_rows,
     league_status,
     schedule_data_url,
@@ -144,6 +145,15 @@ class FetchScheduleRowsTest(unittest.TestCase):
 
             response.json.return_value = {"error": "maintenance"}
             with self.assertRaises(ValueError):
+                fetch_schedule_rows("https://league.example/schedule.php")
+
+    def test_a_non_json_page_is_reported_as_unavailable(self):
+        response = MagicMock()
+        response.json.side_effect = ValueError("Expecting value")
+        requests = MagicMock()
+        requests.get.return_value = response
+        with patch.dict(sys.modules, {"requests": requests}):
+            with self.assertRaises(LeagueScheduleUnavailable):
                 fetch_schedule_rows("https://league.example/schedule.php")
 
 

@@ -226,6 +226,26 @@ class HealthRouteTests(unittest.TestCase):
         alarm.assert_called_once()
         self.assertTrue(alarm.call_args.args[0].startswith("weekly sent "))
 
+    def test_weekly_alarm_names_the_crawler_when_it_returns_nothing(self):
+        announce = Mock()
+        alarm = Mock()
+        with (
+            patch.object(
+                self.app_module, "generate_error_message", Mock(return_value="fallback")
+            ),
+            patch.object(self.app_module, "announce", announce),
+            patch.object(self.app_module, "notify_alarm_log", alarm),
+            patch.object(
+                self.app_module,
+                "CrawlerClient",
+                return_value=Mock(get_games=Mock(return_value=None)),
+            ),
+        ):
+            self.app.test_client().post("/run-future-game-announcement")
+        announce.assert_called_once_with("fallback")
+        self.assertIn("賽程爬蟲讀不到聯盟賽程", alarm.call_args.args[0])
+        self.assertNotIn("NoneType", alarm.call_args.args[0])
+
     def test_attendance_count_lists_replies_then_the_unreplied(self):
         templates = load_module(
             "notify_cron_templates_under_test", SERVICE_DIR / "message_templates.py"
