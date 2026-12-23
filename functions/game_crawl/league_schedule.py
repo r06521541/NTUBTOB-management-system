@@ -28,6 +28,13 @@ LEAGUE_POSTPONED = "postponed"
 LEAGUE_UNKNOWN = "unknown"
 
 
+class LeagueScheduleUnavailable(ValueError):
+    """The league answered with something other than schedule JSON.
+
+    Seen when the site serves its "One moment, please..." bot-check page.
+    """
+
+
 def schedule_data_url(schedule_page_url: str) -> str:
     return urljoin(schedule_page_url, SCHEDULE_DATA_PATH)
 
@@ -39,7 +46,11 @@ def fetch_schedule_rows(schedule_page_url: str) -> list:
         schedule_data_url(schedule_page_url), timeout=REQUEST_TIMEOUT_SECONDS
     )
     response.raise_for_status()
-    rows = response.json()
+    try:
+        rows = response.json()
+    except ValueError:
+        # Keep the page body out of logs; the class name is enough to triage.
+        raise LeagueScheduleUnavailable("league schedule is not JSON") from None
     if not isinstance(rows, list):
         raise ValueError("League schedule data is not a list")
     return rows

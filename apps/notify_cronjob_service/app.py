@@ -78,10 +78,10 @@ def cancelled_games() -> list[Game]:
 
 @app.route("/run-future-game-announcement", methods=["POST"])
 def run_future_game_announcement():
-    games_crawler_client = CrawlerClient(game_crawl_api)
-    games = games_crawler_client.get_games()
-
     try:
+        games = CrawlerClient(game_crawl_api).get_games()
+        if games is None:
+            raise RuntimeError("賽程爬蟲讀不到聯盟賽程")
         game_list = drop_cancelled_games(
             [Game.from_dict(data) for data in announceable_game_fields(games)],
             cancelled_games(),
