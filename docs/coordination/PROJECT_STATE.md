@@ -5,6 +5,18 @@
 
 ## 正式環境（最近紀錄）
 
+- 聯盟賽程快照備援（暫時方案，#355）：2026-12-23 起聯盟網站對 Cloud Run 回「One moment, please...」防機器人頁
+  （Owner 已聯絡聯盟放行）。
+  - 2026-12-23 部署 main `4f5baaf` → `game-crawl-00015-lew`（100%）。用 gcloud `--update-env-vars` 只加
+    `LEAGUE_SNAPSHOT_BUCKET=ntubtob-league-snapshot-556891917512`，`envs/game_crawl/.env.yaml` 沒有這行：
+    再用 `make deploy-game-crawl` 會關掉備援，Owner 有空時補上。回復：traffic 切回 `game-crawl-00012-lej`。
+  - Bucket `ntubtob-league-snapshot-556891917512`（asia-east1、uniform、禁止公開）；`game-crawl` 服務帳號
+    （預設 compute SA）只在這個 bucket 有 `roles/storage.objectViewer`。第一次快照 2026-12-23 11:26（台北）上傳。
+  - 直接讀失敗時改讀快照；超過 30 小時視為沒有、照舊回 500。log 寫 `league_source=…`。Owner 電腦每天 09:30、
+    15:30 跑 `tools/league_schedule_snapshot.py`（一般請求、遇等待頁就失敗）；排程指令見
+    [`functions/game_crawl/README.md`](../../functions/game_crawl/README.md)。
+  - 待做：部署後呼叫一次確認 200 與 snapshot 來源、Owner 建本機排程（各需 Owner 核准）。
+  - 移除（聯盟放行後）：拿掉 env 重新部署、刪排程，經 Owner 核准刪 bucket 與 IAM，再刪工具與備援程式。
 - Web Portal 2026-12-18 搬到 `asia-southeast1`（與 Supabase DB 同區，#333）：
   - 2026-12-21 部署 main `7009aac` → `web-portal-00002-fnt`（加上公開 `/privacy`、`/support`
     〔#342〕與活動通知推播〔#351〕；回復：traffic 切回 `web-portal-00001-fcr`，main `366be5d`）。
@@ -70,18 +82,6 @@
 - Apple 相關 runtime 設定尚未配置；共用 Google provider 仍是 External／Testing。
 
 ## 已在 main、尚未上線
-
-- 聯盟賽程快照備援（暫時方案）：2026-12-23 起聯盟網站對 Cloud Run 回「One moment, please...」防機器人頁，
-  `game-crawl` 回 500，賽程同步與每週賽程失敗（Owner 已聯絡聯盟放行）。
-  - Owner 電腦每天 09:30、15:30 跑 `tools/league_schedule_snapshot.py`：一般請求讀公開 JSON，上傳到 GCS
-    並標 `fetched_at`；遇到等待頁就失敗，不嘗試通過。
-  - `game-crawl` 直接讀失敗且設了 `LEAGUE_SNAPSHOT_BUCKET` 時改讀快照；超過 30 小時視為沒有、照舊回 500。
-    log 寫 `league_source=…`。沒設 env 時行為不變。細節與 Windows 排程指令見
-    [`functions/game_crawl/README.md`](../../functions/game_crawl/README.md)。
-  - 待 Owner 逐次核准：建 bucket（asia-east1、uniform、不公開）並給 `game-crawl` 服務帳號 bucket 層級
-    `roles/storage.objectViewer` → 第一次 `--execute` → `.env.yaml` 加 `LEAGUE_SNAPSHOT_BUCKET` 後部署
-    （回復：traffic 切回 `game-crawl-00012-lej`）→ 呼叫一次確認 200 與 snapshot 來源 → 建本機排程。
-  - 移除（聯盟放行後）：拿掉 env 重新部署、刪排程，經 Owner 核准刪 bucket 與 IAM，再刪工具與備援程式。
 
 - 下一個 migration（`0016` 之後）上線前，同樣要先部署接受新 revision 的 web-portal、mobile-api 與 drain job，
   否則 Portal 的權限檢查會讓所有人無法登入。
