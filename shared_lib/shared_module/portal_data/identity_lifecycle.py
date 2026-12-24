@@ -2364,7 +2364,7 @@ class IdentityLifecycleRepository:
             destination_game_id=None,
             destination_event_id=None,
             created_at=now,
-            visible_until=now + timedelta(days=30),
+            visible_until=now + timedelta(days=90),  # ck_mobile_notification_visibility
         )
         session.add(notification)
         session.flush()
