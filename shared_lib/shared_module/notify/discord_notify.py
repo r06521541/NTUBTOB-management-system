@@ -27,7 +27,9 @@ class DiscordNotifyHelper(NotifyHelper):
             )
         else:
             data = {"content": content}
-            request = requests.post(notify_api + "/" + identifier, data=data)
+            request = requests.post(
+                notify_api + "/" + identifier, data=data, timeout=10
+            )
             request.close()
 
     def notify_alarm_log(self, message: str):

@@ -1148,7 +1148,11 @@ def identity_review():
         except Exception:
             return "Unable to send identity review message", 409
         try:
-            notify_management_message("【身分核可】申請人補充了訊息")
+            from shared_module.portal_data.identity_lifecycle import (
+                APPLICANT_MESSAGE_DISCORD,
+            )
+
+            notify_management_message(APPLICANT_MESSAGE_DISCORD)
         except Exception:
             pass
         return redirect(url_for("identity_review"))

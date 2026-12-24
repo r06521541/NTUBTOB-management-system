@@ -169,6 +169,13 @@ def unavailable_notifier(_notification):
     raise RuntimeError("notification port is not configured")
 
 
+def alert_officers_on_discord():
+    from shared_module.notify.discord_notify import DiscordNotifyHelper
+    from shared_module.portal_data.identity_lifecycle import APPLICANT_MESSAGE_DISCORD
+
+    DiscordNotifyHelper().notify_management_message(APPLICANT_MESSAGE_DISCORD)
+
+
 # Optional: FCM device registration needs the 0014 schema, so set this key only
 # after the database is upgraded. Without it only fake devices are accepted.
 push_token_key = os.environ.get("MOBILE_PUSH_TOKEN_KEY", "")
@@ -208,7 +215,9 @@ app = create_app(
         BasicApiService(data, attendance, repository),
         NotificationPublishingService(repository, push_cipher=push_cipher),
         revision_is_current,
-        PendingReviewService(data, auth.token_codec),
+        PendingReviewService(
+            data, auth.token_codec, on_applicant_message=alert_officers_on_discord
+        ),
         google_auth,
         identity_link,
         apple_auth,
