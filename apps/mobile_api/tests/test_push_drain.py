@@ -78,8 +78,28 @@ class PushDrainTest(unittest.TestCase):
             self.assertNotIn(KEY, "\n".join(logs.output))
 
     def test_permission_report_revision_still_drains(self):
-        result, _repository = self.run_drain(CONFIG, ("0015_push_permission_reports",))
-        self.assertEqual(result["status"], "completed")
+        for revision in ("0015_push_permission_reports", "0016_activation_push_tokens"):
+            result, _repository = self.run_drain(CONFIG, (revision,))
+            self.assertEqual(result["status"], "completed")
+
+    def test_activation_tokens_drain_with_the_same_sender(self):
+        class Activations:
+            def due(self, now, limit):
+                self.limit = limit
+                return []
+
+        activations = Activations()
+        result = push_drain.run(
+            engine_at(("0016_activation_push_tokens",)),
+            Repository(),
+            CONFIG,
+            session_factory=lambda: MagicMock(),
+            activations=activations,
+        )
+        self.assertEqual(result["activations"], 0)
+        self.assertEqual(activations.limit, push_drain.DEFAULT_LIMIT)
+        main = Path(push_drain.__file__).read_text(encoding="utf-8")
+        self.assertIn("activations=ActivationPushRepository(engine)", main)
 
     def test_wrong_database_revision_sends_nothing(self):
         for revisions in (("0013_account_deletion_requests",), (), ("a", "b")):

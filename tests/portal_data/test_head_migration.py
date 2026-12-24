@@ -13,6 +13,7 @@ from shared_lib.shared_module.portal_data.local_database import (
 from tools.portal_data_head_migration import (
     ARTIFACT,
     HEAD_0015,
+    HEAD_0016,
     POSTCHECK,
     PRECHECK,
     HeadMigrationError,
@@ -45,6 +46,14 @@ class HeadMigrationArtifactTests(unittest.TestCase):
             verify_sql(sql)  # the 0009 -> 0014 plan must not accept it
         with self.assertRaises(HeadMigrationError):
             verify_sql(sql.replace("RAISE EXCEPTION", "RAISE NOTICE"), HEAD_0015)
+
+    def test_0016_upgrade_rejects_edits(self):
+        sql = HEAD_0016.artifact.read_text(encoding="utf-8")
+        verify_sql(sql, HEAD_0016)
+        with self.assertRaises(HeadMigrationError):
+            verify_sql(sql, HEAD_0015)
+        with self.assertRaises(HeadMigrationError):
+            verify_sql(sql.replace("RAISE EXCEPTION", "RAISE NOTICE"), HEAD_0016)
 
     def test_checks_reject_writes(self):
         with self.assertRaises(HeadMigrationError):
@@ -127,6 +136,16 @@ class HeadMigrationPostgresTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "expected exactly revision"):
             self._run_script(HEAD_0015.artifact)
         self.assertEqual(self._revision(), "0009_event_management_writes")
+
+    def test_0016_precheck_upgrade_postcheck(self):
+        self._fresh_database(HEAD_0016.source)
+        before = self._check(HEAD_0016.precheck)
+        self._run_script(HEAD_0016.artifact)
+        self.assertEqual(self._revision(), HEAD_0016.target)
+        self.assertEqual(self._check(HEAD_0016.postcheck), before)
+        with self.assertRaisesRegex(Exception, "expected exactly revision"):
+            self._run_script(HEAD_0016.artifact)
+        self.assertEqual(self._revision(), HEAD_0016.target)
 
 
 if __name__ == "__main__":

@@ -124,9 +124,11 @@ class PushDispatcher:
         *,
         clock: Callable[[], datetime] = utc_now,
         max_attempts: int = MAX_PUSH_ATTEMPTS,
+        activations=None,
     ):
         self.repository, self.sender, self.cipher = repository, sender, cipher
         self.clock, self.max_attempts = clock, max_attempts
+        self.activations = activations
 
     def drain(self, limit: int = 20) -> dict:
         summary = {"deliveries": 0, "sent": 0, "failed": 0, "revoked": 0}
@@ -152,7 +154,35 @@ class PushDispatcher:
                 now=self.clock(),
             )
             summary["deliveries"] += 1
+        if self.activations is not None:
+            summary["activations"] = self.drain_activations(limit)
         return summary
+
+    def drain_activations(self, limit: int) -> int:
+        """One "account activated" push per approved applicant's token."""
+        from .portal_data.activation_push import (
+            ACTIVATION_BODY,
+            ACTIVATION_DATA,
+            ACTIVATION_TITLE,
+        )
+
+        sent = 0
+        for target in self.activations.due(self.clock(), limit):
+            try:
+                token = self.cipher.decrypt(target.token_ciphertext)
+            except PushConfigurationError:
+                outcome = PushOutcome("failed", "token_unreadable")
+            else:
+                outcome = self.sender.send(
+                    token, ACTIVATION_TITLE, ACTIVATION_BODY, dict(ACTIVATION_DATA)
+                )
+            sent += int(outcome.status == "sent")
+            self.activations.finish(
+                target.id,
+                retry=outcome.status != "sent" and outcome.retryable,
+                now=self.clock(),
+            )
+        return sent
 
     def _send(self, job: dict, target: dict) -> PushOutcome:
         try:

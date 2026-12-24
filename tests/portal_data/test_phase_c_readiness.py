@@ -191,7 +191,7 @@ class PhaseCReadinessArtifactTests(unittest.TestCase):
     def test_migration_verifier_rejects_an_additional_head(self):
         scripts = Mock()
         scripts.get_heads.return_value = [
-            "0015_push_permission_reports",
+            "0016_activation_push_tokens",
             "fake_additional_head",
         ]
         with patch(

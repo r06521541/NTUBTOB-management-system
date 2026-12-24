@@ -59,6 +59,14 @@ class _Messaging implements PushMessagingPort {
     showWhileOpenCalls++;
     if (failShowWhileOpen) throw StateError('fictional provider failure');
   }
+
+  final openings = StreamController<Map<String, String>>.broadcast();
+
+  @override
+  Stream<Map<String, String>> get opened {
+    firebaseCalls++;
+    return openings.stream;
+  }
 }
 
 Future<(SessionController, List<Map<String, dynamic>>)> _session0(
@@ -279,6 +287,38 @@ void main() {
     await push.attach(session);
     await push.sync();
     expect(bodies, hasLength(2));
+  });
+
+  test('activation token asks once, opts in and needs no session', () async {
+    final messaging = _Messaging();
+    final optIn = PushOptIn.memory();
+    final push = PushRegistration(messaging, optIn: optIn);
+    addTearDown(push.dispose);
+    expect(await push.activationToken(), _token);
+    expect(messaging.prompts, 1);
+    expect(await optIn.enabled(), isTrue);
+
+    final denied = PushRegistration(_Messaging()..grantOnRequest = false,
+        optIn: PushOptIn.memory());
+    addTearDown(denied.dispose);
+    expect(await denied.activationToken(), isNull);
+  });
+
+  test('opened pushes are heard only after opt-in', () async {
+    final messaging = _Messaging();
+    final optIn = PushOptIn.memory();
+    final push = PushRegistration(messaging, optIn: optIn);
+    addTearDown(push.dispose);
+    final heard = <Map<String, String>>[];
+    await push.listenOpened(heard.add);
+    expect(messaging.firebaseCalls, 0);
+    await optIn.enable();
+    await push.listenOpened(heard.add);
+    messaging.openings.add({'type': 'account_activated'});
+    await Future<void>.delayed(Duration.zero);
+    expect(heard, [
+      {'type': 'account_activated'}
+    ]);
   });
 
   test('detached registration stops registering', () async {

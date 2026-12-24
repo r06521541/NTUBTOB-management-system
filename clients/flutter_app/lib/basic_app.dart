@@ -567,6 +567,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
       _login!.addListener(_onLoginStateChanged);
       _googleLogin!.addListener(_onGoogleLoginStateChanged);
       _appleLogin?.addListener(_onAppleLoginStateChanged);
+      unawaited(_push?.listenOpened(_onPushOpened));
       if (await _store.containsKey('logout-pending:$installationId')) {
         setState(() {
           state = AuthViewState.logoutPending;
@@ -765,6 +766,33 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
     }
   }
 
+  /// The "account activated" push: say so and lead back to sign-in.
+  void _onPushOpened(Map<String, String> data) {
+    if (data['type'] != 'account_activated' ||
+        !mounted ||
+        state == AuthViewState.authenticated) {
+      return;
+    }
+    if (state == AuthViewState.identityPending) _retirePendingReview();
+    final overlayContext = _navigatorKey.currentState?.overlay?.context;
+    if (overlayContext == null || !overlayContext.mounted) return;
+    unawaited(showDialog<void>(
+      context: overlayContext,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('account-activated'),
+        title: const Text('你已經通過了！🎉'),
+        content: const Text('幹部已經確認你的身分。用同樣的方式再登入一次，就能開始使用囉！'),
+        actions: [
+          FilledButton(
+            key: const ValueKey('account-activated-login'),
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('去登入'),
+          ),
+        ],
+      ),
+    ));
+  }
+
   void _openPendingReview() {
     final credential = pendingReviewCredential(
       _login,
@@ -779,9 +807,24 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
       _ids,
     );
     _pendingReviewClient = client;
+    final push = _push;
+    final platform = _permissionReporter.platform;
     _navigatorKey.currentState?.push(MaterialPageRoute<void>(
       builder: (_) => PendingReviewPage(
         client: client,
+        onNotifyMe: push == null || platform.isEmpty
+            ? null
+            : () async {
+                final token = await push.activationToken();
+                if (token == null) return false;
+                final ok = await client.registerActivationPush(
+                  installationId: await _installationId(),
+                  platform: platform,
+                  token: token,
+                );
+                if (ok) unawaited(push.listenOpened(_onPushOpened));
+                return ok;
+              },
       ),
     ));
   }

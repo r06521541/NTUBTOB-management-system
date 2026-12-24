@@ -841,6 +841,45 @@ class MobilePushPermissionReportRecord(PortalDataBase):
     )
 
 
+class MobileActivationPushTokenRecord(PortalDataBase):
+    """A pending applicant's push token for one "account activated" push (0016)."""
+
+    __tablename__ = "mobile_activation_push_tokens"
+    __table_args__ = (
+        UniqueConstraint(
+            "auth_identity_id",
+            "installation_id_hash",
+            name="uq_mobile_activation_push_installation",
+        ),
+        CheckConstraint(
+            "platform IN ('ios', 'android')",
+            name="ck_mobile_activation_push_platform",
+        ),
+        CheckConstraint(
+            "attempt_count >= 0", name="ck_mobile_activation_push_attempts"
+        ),
+        {"schema": SCHEMA},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    auth_identity_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey(f"{SCHEMA}.auth_identities.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    installation_id_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    platform: Mapped[str] = mapped_column(String(20), nullable=False)
+    token_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    token_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
+
 class MobilePushAttemptRecord(PortalDataBase):
     __tablename__ = "mobile_push_attempts"
     __table_args__ = (

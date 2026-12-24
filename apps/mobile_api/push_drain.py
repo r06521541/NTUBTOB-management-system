@@ -16,7 +16,9 @@ from sqlalchemy import text
 
 REQUIRED_REVISION = "0014_mobile_push_fcm"
 # Later additive revisions keep the push tables unchanged.
-ACCEPTED_REVISIONS = frozenset({REQUIRED_REVISION, "0015_push_permission_reports"})
+ACCEPTED_REVISIONS = frozenset(
+    {REQUIRED_REVISION, "0015_push_permission_reports", "0016_activation_push_tokens"}
+)
 FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
@@ -58,6 +60,7 @@ def build_dispatcher(
     environ: Mapping[str, str],
     *,
     session_factory: Callable[[], object] = authorized_session,
+    activations=None,
 ):
     from shared_module.mobile_push import FcmSender, PushDispatcher, PushTokenCipher
 
@@ -66,7 +69,12 @@ def build_dispatcher(
     if not key or not project:
         raise DrainConfigurationError("push drain is not configured")
     cipher = PushTokenCipher(key)
-    return PushDispatcher(repository, FcmSender(project, session_factory()), cipher)
+    return PushDispatcher(
+        repository,
+        FcmSender(project, session_factory()),
+        cipher,
+        activations=activations,
+    )
 
 
 def run(engine, repository, environ: Mapping[str, str], **kwargs) -> dict:
@@ -89,16 +97,24 @@ def run(engine, repository, environ: Mapping[str, str], **kwargs) -> dict:
         summary["failed"],
         summary["revoked"],
     )
+    if "activations" in summary:
+        logger.info("mobile_push_drain_activations sent=%d", summary["activations"])
     return {"status": "completed", **summary}
 
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     from shared_module.models.db import engine
+    from shared_module.portal_data.activation_push import ActivationPushRepository
     from shared_module.portal_data.mobile_repository import MobileRepository
 
     try:
-        result = run(engine, MobileRepository(engine), os.environ)
+        result = run(
+            engine,
+            MobileRepository(engine),
+            os.environ,
+            activations=ActivationPushRepository(engine),
+        )
     except Exception as error:
         # Driver errors may embed connection details; log only the type name.
         logger.error("mobile_push_drain_failed error=%s", type(error).__name__)

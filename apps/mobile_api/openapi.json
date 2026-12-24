@@ -62,6 +62,81 @@
     "/auth/identity-link/cancel": {
       "post": {"security": [], "description": "Cancel only this device flow and clear client-held state. The bounded harmless server proof expires within 300 seconds.", "responses": {"200": {"description": "Cancelled on this device"}}}
     },
+    "/auth/line/review/device": {
+      "put": {
+        "description": "Pending applicant only (review credential). Keeps this installation's FCM token for one \"account activated\" push, sent by the push drain after an administrator approves the identity and then deleted; refused, blocked or 60-day-old pending identities are deleted unsent. Stores only hashes and the encrypted token; never creates a Person or session. Unavailable (503) until the database reaches 0016_activation_push_tokens or when push is not configured.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "installation_id",
+                  "platform",
+                  "provider",
+                  "token"
+                ],
+                "properties": {
+                  "installation_id": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 200
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "ios",
+                      "android"
+                    ]
+                  },
+                  "provider": {
+                    "const": "fcm"
+                  },
+                  "token": {
+                    "type": "string",
+                    "minLength": 32,
+                    "maxLength": 4096,
+                    "writeOnly": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Token kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "registered"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
     "/auth/refresh": {
       "post": {
         "security": [],

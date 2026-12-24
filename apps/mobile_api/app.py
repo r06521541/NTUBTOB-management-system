@@ -528,6 +528,21 @@ def create_app(dependencies: Dependencies) -> Flask:
             )
         )
 
+    @app.put("/api/v1/auth/line/review/device")
+    def pending_review_device():
+        identity_id = authenticate_review()
+        body = json_body({"installation_id", "platform", "provider", "token"})
+        if body.get("provider") != "fcm":
+            raise InvalidArgument("provider must be fcm")
+        return jsonify(
+            dependencies.review.register_activation_push(
+                identity_id,
+                installation_id=body.get("installation_id"),
+                platform=body.get("platform"),
+                token=body.get("token"),
+            )
+        )
+
     @app.get("/api/v1/games")
     def games():
         raw_limit = request.args.get("limit", "20")
