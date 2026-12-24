@@ -657,16 +657,17 @@ class PhaseCLifecyclePostgresTests(unittest.TestCase):
                 )
             command.upgrade(config, "head")
 
-    def test_pending_conversation_throttle_ignore_and_unignore(self):
-        pending = self._pending()
-        now = datetime.now(timezone.utc)
-        with self.engine.connect() as connection:
-            initial_version = connection.scalar(
-                text("SELECT updated_at FROM ntubtob.auth_identities WHERE id=:id"),
-                {"id": pending.identity.id},
-            )
+    def test_applicant_message_alerts_active_admins_in_app_with_push(self):
+        command.upgrade(Config("alembic.ini"), "head")
+        pending = self._pending("alert")
         self.repository.post_review_message(
-            pending.identity.id, "Please review", "review-one", now=now
+            pending.identity.id, "Please review", "review-alert"
+        )
+        self.repository.post_review_message(
+            pending.identity.id,
+            "Admin reply",
+            "review-alert-reply",
+            actor_person_id=self.admin_person_id,
         )
         with self.engine.connect() as connection:
             alerts = connection.execute(
@@ -695,6 +696,18 @@ class PhaseCLifecyclePostgresTests(unittest.TestCase):
                 ),
                 1,
             )
+
+    def test_pending_conversation_throttle_ignore_and_unignore(self):
+        pending = self._pending()
+        now = datetime.now(timezone.utc)
+        with self.engine.connect() as connection:
+            initial_version = connection.scalar(
+                text("SELECT updated_at FROM ntubtob.auth_identities WHERE id=:id"),
+                {"id": pending.identity.id},
+            )
+        self.repository.post_review_message(
+            pending.identity.id, "Please review", "review-one", now=now
+        )
         with self.assertRaises(ConflictError):
             self.repository.post_review_message(
                 pending.identity.id,

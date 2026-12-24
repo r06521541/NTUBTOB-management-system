@@ -2331,6 +2331,11 @@ class IdentityLifecycleRepository:
         Written with the message, so a replayed request (rejected above by its
         audit row) or the 24-hour limit never alerts twice.
         """
+        if (
+            session.scalar(text("SELECT to_regclass('ntubtob.mobile_notifications')"))
+            is None
+        ):
+            return  # identity schema older than App notifications (0007)
         admins = session.scalars(
             select(PersonRecord.id)
             .where(
