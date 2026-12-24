@@ -327,7 +327,12 @@ class LeagueStatusSyncTest(unittest.TestCase):
 class RecordingActions:
     def __init__(self, broadcast_ok=True):
         self.calls = []
+        self.app_calls = []
         self.broadcast_ok = broadcast_ok
+
+    def app_notify(self, kind, game, *extra):
+        comment = extra[0] if kind == "postponement" else None
+        self.app_calls.append((kind, game.id, comment))
 
     def summary(self, game):
         return f"{game.start_datetime:%m/%d %H:%M} vs {game.away_team} @{game.location}"
@@ -383,6 +388,7 @@ class ApplyPlanTest(unittest.TestCase):
 
         self.assertEqual(actions.kinds(), ["update", "manage", "broadcast"])
         self.assertEqual(actions.calls[0], ("update", 7, at(20, 13)))
+        self.assertEqual(actions.app_calls, [("change", 7, None)])
         message = actions.calls[2][1]
         self.assertEqual(
             message,
@@ -407,6 +413,7 @@ class ApplyPlanTest(unittest.TestCase):
         )
         self.assertEqual(actions.kinds(), ["update", "manage"])
         self.assertTrue(actions.calls[1][1].endswith("出席回覆已保留。"))
+        self.assertEqual(actions.app_calls, [])
 
     def test_length_change_shows_both_time_ranges(self):
         stored = FakeGame(at(20, 9), id=7, invitation_time=at(10, 12))
@@ -483,6 +490,7 @@ class ApplyPlanTest(unittest.TestCase):
         self.assertEqual(
             actions.kinds(), ["cancel", "manage", "broadcast", "announced"]
         )
+        self.assertEqual(actions.app_calls, [("postponement", 7, "因雨延賽")])
         self.assertEqual(
             actions.calls[2][1],
             "⛈️ 下面的比賽延賽囉，當天不用到場：\n"
@@ -604,6 +612,7 @@ class ApplyPlanTest(unittest.TestCase):
         actions = RecordingActions()
         apply_plan(SyncPlan(rescheduled=[(stored, crawled)]), self.now, actions)
         self.assertEqual(actions.kinds(), ["reschedule", "manage", "broadcast"])
+        self.assertEqual(actions.app_calls, [("reschedule", 7, None)])
         self.assertEqual(actions.calls[0], ("reschedule", 7, at(27, 9)))
         self.assertEqual(
             actions.calls[1][1],
@@ -643,6 +652,7 @@ class ApplyPlanTest(unittest.TestCase):
         self.assertEqual(
             actions.kinds(), ["cancel", "manage", "broadcast", "announced"]
         )
+        self.assertEqual(actions.app_calls, [("cancellation", 2, None)])
         self.assertEqual(
             actions.calls[1][1],
             "【比賽取消】聯盟移除了 12/20（日）13:00 vs Example Opponent B。"
