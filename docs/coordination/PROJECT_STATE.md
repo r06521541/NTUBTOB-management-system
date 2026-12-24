@@ -1,6 +1,6 @@
 # 專案狀態
 
-更新：2026-12-23。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
+更新：2026-12-24。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
 [`archive/`](archive/)。外部狀態是最近一次紀錄，不是即時盤點，動手前要重新唯讀確認。
 
 ## 正式環境（最近紀錄）
@@ -90,6 +90,11 @@
 - Event 通知與 guest-player 生命週期、持久管理員權限（尚未 cutover）。
 - Web Portal 比賽頁的「手動取消／恢復比賽」（未來場次、幹部限定），不需 migration；只寫既有的
   `cancellation_time`，取消者記在 Discord 管理訊息。
+- App 通知擴充（2026-12-24，Owner 已核准文字）：比賽邀請、賽前提醒、取消、延賽、異動、改期同步發 App 通知
+  與推播（#360，需部署 game-broadcast-service 與 update-game-schedule）；活動通知改成具體文字（#361）；
+  待審核者留言時通知管理員：App 通知＋推播＋Discord（#362）；後兩項與審核碼核可（#359）需部署 web-portal、
+  mobile-api。LINE 邀請卡主場改寫「先守（三壘側）」（#357，game-broadcast-service）。都不需 migration。
+  部署後照 [`APP_NOTIFICATION_ACCEPTANCE`](../releases/APP_NOTIFICATION_ACCEPTANCE.md) 驗收。
 - App 自動通知：notify cron `POST /run-attendance-nudges`（開賽前 3 天內提醒未回覆者、前 5、3、1 天能到少於
   10 人時各警示幹部一次）、game broadcast `POST /rain-advisory/trigger`（比賽日早上降雨機率 ≥50% 發 App＋LINE）。
   程式已隨 2026-12-14 部署上線、文字已定稿。雨天提醒的 Scheduler 已建；未回覆提醒只發 App 通知，正式 App
