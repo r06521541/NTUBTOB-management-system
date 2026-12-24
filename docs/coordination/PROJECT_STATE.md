@@ -23,6 +23,8 @@
     〔#342〕與活動通知推播〔#351〕；回復：traffic 切回 `web-portal-00001-fcr`，main `366be5d`）。
   - 2026-12-24 部署 main `0568936` → `web-portal-00003-dr7`（待審核身分可核可審核碼申請 #359；
     回復：traffic 切回 `web-portal-00002-fnt`）。
+  - 2026-12-24 部署 main `db1274c` → `web-portal-00004-nhg`（活動通知文字 #361、待審核留言通知管理員 #362、
+    身分操作失敗記錄錯誤類型 #365；回復：traffic 切回 `web-portal-00003-dr7`）。
   - 網址 `https://web-portal-556891917512.asia-southeast1.run.app`；
     env、Secret 版本、規格與服務帳號都和台灣原服務相同，identity maintenance 開啟。LINE Login callback 已加新網址
     （舊的保留）。Owner 登入驗收：登入回呼 2.7 → 0.7 秒、儀表板 1.4 → 0.1–0.3 秒。
@@ -34,9 +36,11 @@
   新版必須設定 `WEB_PORTAL_ADMIN_AUTHORITY_MODE: "legacy_allowlist"`（與 DB `portal_authority_state` 一致），
   缺少時所有人都無法登入；部署工具不檢查這個 key，部署前要確認 env 檔有這一行。
 - 2026-12-14 部署 main `2da5fb0`（賽程同步、新爬蟲與定稿文字）：
-  - `update-game-schedule-00029-dow`（加掛 `CHANNEL_ACCESS_TOKEN`）、`game-crawl-00012-lej`（讀聯盟 JSON）；
+  - `update-game-schedule-00029-dow`（加掛 `CHANNEL_ACCESS_TOKEN`；2026-12-24 換成 main `db1274c` 的 `00030-col`，
+    App 賽程異動通知 #360，env／Secret 不變，回復切回 `00029-dow`）、`game-crawl-00012-lej`（讀聯盟 JSON）；
   - `notify-cronjob-service-00018-xwk`、`game-broadcast-service-00035-vc9`（private；2026-12-24 換成 main `0568936`
-    的 `00036-ggl`，LINE 邀請卡主場改寫「先守（三壘側）」#357，只換 image，回復切回 `00035-vc9`）；
+    的 `00036-ggl`，LINE 邀請卡主場改寫「先守（三壘側）」#357，只換 image，回復切回 `00035-vc9`；同日再換成
+    main `db1274c` 的 `00037-9j2`，加上 App 比賽通知 #360，回復切回 `00036-ggl`）；
   - `line-webhook-handler-00014-zas`（公開、驗 signature；2026-12-19 起已不接 LINE，見下一點）。
   - 回復版本依序為 `00028-bij`、`00011-qar`、`00017-qms`、`00034-6rf`、`00013-yab`。
 - LINE webhook 2026-12-19 搬到 `asia-southeast1`（#336）：`line-webhook-handler-00001-sar`（main `175b3e0`），
@@ -68,6 +72,8 @@
     審核碼存在 Secret `mobile-api-review-login-code` v1（只有 `mobile-api-runtime` 可讀）；送審結束後停用版本或移除掛載。
   - 2026-12-24 部署 main `0568936` → `mobile-api-00003-4dj`（成員資格管理列出審核碼申請 #359；只換 image）。
     回復：traffic 切回 `mobile-api-00002-zzr`。
+  - 2026-12-24 部署 main `db1274c` → `mobile-api-00004-xk7`（#361、#362、管理員在 App 讀回待審核對話 #366；
+    只換 image；回復：traffic 切回 `mobile-api-00003-4dj`）。App 端要 build 11 才有對話畫面。
   - DB 沿用 Web Portal 的 `DSN_*` 與 `supabase-database-password`；金鑰 Secret `mobile-api-access-signing-key`、
     `mobile-api-refresh-replay-key`、`mobile-api-push-token-key`（各 v1）；服務帳號只能讀這四個 Secret 與審核碼 Secret。
   - `MOBILE_API_AUDIENCE` 是 Web Portal 的 LINE Login channel（App 設定已由 Owner 補上）；
