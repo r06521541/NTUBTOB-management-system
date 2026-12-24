@@ -547,14 +547,20 @@ class _MembershipAdminPageState extends State<MembershipAdminPage> {
                   leading: CircleAvatar(
                     backgroundColor: tokens.canvas,
                     child: Icon(
-                        identity.provider == 'apple'
-                            ? Icons.apple
-                            : Icons.chat_bubble_outline,
+                        switch (identity.provider) {
+                          'apple' => Icons.apple,
+                          'google' => Icons.verified_user_outlined,
+                          _ => Icons.chat_bubble_outline,
+                        },
                         color: tokens.text),
                   ),
                   title: Text(identity.nickname),
                   subtitle: Text([
-                    identity.provider == 'apple' ? 'Apple 登入' : 'LINE 登入',
+                    switch (identity.provider) {
+                      'apple' => 'Apple 登入',
+                      'google' => '審核碼登入',
+                      _ => 'LINE 登入',
+                    },
                     if (identity.stale) '超過 30 天未處理',
                   ].join('・')),
                   trailing: const Icon(Icons.chevron_right),

@@ -218,6 +218,20 @@ class AppleAdminApprovalUnitTests(unittest.TestCase):
                         action()
                     self.assertEqual(self.added, [])
 
+    def test_only_the_review_code_google_identity_is_approvable_as_non_member(self):
+        self.identity.provider = "google"
+        self.identity.provider_subject = "app-review"
+        self.session.scalar.side_effect = [self.identity, self.member]
+        with self.assertRaises(ConflictError):
+            self.approve_member()
+        self.session.scalar.side_effect = None
+        self.session.scalar.return_value = self.identity
+        self.added.clear()
+        self.assertIs(self.approve_non_member(), self.result)
+        person = next(row for row in self.added if isinstance(row, PersonRecord))
+        self.assertEqual(person.portal_access_level, "basic")
+        self.assertEqual(self.identity.status, "linked")
+
     def test_apple_cannot_use_line_only_zero_admin_bootstrap_core(self):
         self.session.scalar.side_effect = [self.identity, self.member]
         with self.assertRaises(ConflictError):
@@ -363,6 +377,7 @@ class AppleAdminApprovalUnitTests(unittest.TestCase):
             )
         )
         self.assertIn("auth_identities.provider IN ('line', 'apple')", sql)
+        self.assertIn("auth_identities.provider_subject = 'app-review'", sql)
         self.assertIn("auth_identities.provider = 'line'", sql)
 
 
@@ -457,6 +472,44 @@ class AppleAdminApprovalPostgresTests(unittest.TestCase):
                 "Fictional Google",
                 "Not approved provider",
                 "fictional-google-rejected",
+            )
+
+    def test_review_code_identity_is_listed_and_approved_as_basic_non_member(self):
+        with self.engine.begin() as connection:
+            identity_id = connection.scalar(
+                text(
+                    """
+                INSERT INTO ntubtob.auth_identities
+                  (provider, provider_subject, status, created_at, updated_at)
+                VALUES ('google', 'app-review', 'pending', now(), now()) RETURNING id
+                """
+                )
+            )
+        dashboard = self.repository.admin_dashboard(self.admin_person_id)
+        item = next(
+            row for row in dashboard["identities"] if row["identity_id"] == identity_id
+        )
+        self.assertEqual((item["provider"], item["nickname"]), ("google", "App 審核碼"))
+        principal = self.repository.approve_non_member(
+            self.admin_person_id,
+            identity_id,
+            "App 審核",
+            "App Store review account",
+            "fictional-review-code-approval",
+        )
+        self.assertIsNotNone(principal)
+        with self.engine.connect() as connection:
+            self.assertEqual(
+                connection.execute(
+                    text(
+                        "SELECT i.status, p.portal_access_level "
+                        "FROM ntubtob.auth_identities i "
+                        "JOIN ntubtob.people p ON p.id = i.person_id "
+                        "WHERE i.id = :id"
+                    ),
+                    {"id": identity_id},
+                ).one(),
+                ("linked", "basic"),
             )
 
     def test_same_subject_in_other_provider_does_not_borrow_line_profile_or_mapping(

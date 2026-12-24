@@ -21,7 +21,8 @@
             {% set provider = item.provider|default('line') %}
             <article class="account-card">
                 <h3>{{ item.nickname }}</h3>
-                <p>{{ 'Apple' if provider == 'apple' else 'LINE' }} 身分</p>
+                <p>{{ {'apple': 'Apple', 'google': 'App 審核碼（Google）'}.get(provider, 'LINE') }} 身分</p>
+                {% if provider == 'google' and not item.person_id %}<p>這是 App Store 審核員用審核碼登入產生的申請。請按「核可為非會員」，顯示名稱可填「App 審核」，不要勾任何資格；審核結束後按「停用身分」或移除審核碼。</p>{% endif %}
                 {% if provider == 'apple' and not item.person_id %}
                     <p>請先確認申請者是誰，再自己選要連結的隊員；系統不會依姓名或 Email 自動配對。核可為非會員時只有一般權限，不會自動變成管理員或球員。</p>
                     <p>配對既有成員會沿用該成員的權限（可能包含管理權），並補上球員資格；之前被撤銷的資格不會恢復。</p>
@@ -99,7 +100,7 @@
                 </fieldset>
             </form>
             {% endif %}
-            {% if not item.person_id %}
+            {% if not item.person_id and provider != 'google' %}
                 <form method="post" action="{{ url_for('identity_admin_action') }}">
                     <fieldset class="portal-control-fieldset"{% if not identity_maintenance_enabled %} disabled{% endif %}>
                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />

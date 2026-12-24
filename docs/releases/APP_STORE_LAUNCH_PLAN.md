@@ -72,7 +72,8 @@ App 提供 LINE（以及之後的 Google）登入，依 Guideline 4.8 要同時�
    （例如 `python -c "import secrets; print(secrets.token_urlsafe(32))"` 直接 pipe 進
    `gcloud secrets versions add ... --data-file=-`，不要貼在聊天或檔案裡）。
 3. 部署 mobile-api 掛上 `MOBILE_API_REVIEW_LOGIN_CODE`（核准）。沒掛時這個 API 不存在（404）。
-4. Owner 用 App 的審核碼登入一次 → 出現待核准 → 在 Portal「待審核身分」（或 App 管理）把它配對到「App 審核」。
+4. Owner 用 App 的審核碼登入一次 → 出現待核准 → 在 Portal「待審核身分」（或 App「成員資格管理」）找到「App 審核碼」申請，
+   按「核可為非會員」，顯示名稱填「App 審核」、不勾任何資格（會建立一位 Basic 人員；第 1 步可省略）→ 再用審核碼登入一次就能進入。
 5. 送審時把審核碼寫在 App Store Connect 的 Review Notes（只在 Console，不進 repository）。
 6. 審核通過後移除 Secret 掛載重新部署，或在 Portal 撤銷這個身分；兩者都會讓審核碼失效。
 
