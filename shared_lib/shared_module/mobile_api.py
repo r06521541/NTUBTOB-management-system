@@ -7,11 +7,12 @@ import binascii
 import hashlib
 import hmac
 import json
+import logging
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import Enum
-from typing import Callable, Protocol
+from typing import Callable, Optional, Protocol
 
 from .attendance_reply import (
     AttendanceReplyCommand,
@@ -21,6 +22,8 @@ from .attendance_reply import (
 )
 from .event_read import EventReadContractError, project_public_event
 from .message_templates.general_message import reply_text_mapping
+
+logger = logging.getLogger(__name__)
 
 
 class MobileApiError(RuntimeError):
@@ -1400,8 +1403,10 @@ class PendingReviewService:
         token_codec: HmacAccessTokenCodec,
         *,
         clock: Callable[[], datetime] = utc_now,
+        on_applicant_message: Optional[Callable[[], None]] = None,
     ):
         self.lifecycle, self.token_codec, self.clock = lifecycle, token_codec, clock
+        self.on_applicant_message = on_applicant_message
 
     def authenticate(self, token: str) -> int:
         identity_id = self.token_codec.verify_review(token, self.clock())
@@ -1457,4 +1462,12 @@ class PendingReviewService:
             if isinstance(error, ValidationError):
                 raise InvalidArgument(str(error)) from None
             raise
+        if self.on_applicant_message is not None:
+            # Best effort: the message and its App alert are already stored.
+            try:
+                self.on_applicant_message()
+            except Exception as error:
+                logger.warning(
+                    "applicant message alert failed: %s", type(error).__name__
+                )
         return self.status(identity_id)

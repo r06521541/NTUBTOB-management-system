@@ -657,6 +657,46 @@ class PhaseCLifecyclePostgresTests(unittest.TestCase):
                 )
             command.upgrade(config, "head")
 
+    def test_applicant_message_alerts_active_admins_in_app_with_push(self):
+        command.upgrade(Config("alembic.ini"), "head")
+        pending = self._pending("alert")
+        self.repository.post_review_message(
+            pending.identity.id, "Please review", "review-alert"
+        )
+        self.repository.post_review_message(
+            pending.identity.id,
+            "Admin reply",
+            "review-alert-reply",
+            actor_person_id=self.admin_person_id,
+        )
+        with self.engine.connect() as connection:
+            alerts = connection.execute(
+                text(
+                    "SELECT n.id, n.notification_type, n.destination_type, "
+                    "array_agg(r.person_id) "
+                    "FROM ntubtob.mobile_notifications n "
+                    "JOIN ntubtob.mobile_notification_recipients r "
+                    "ON r.notification_id = n.id "
+                    "WHERE n.title = '待加入的隊友留言了' GROUP BY n.id"
+                )
+            ).all()
+            self.assertEqual(len(alerts), 1)
+            self.assertEqual(
+                alerts[0][1:3], ("admin_system_announcement", "notification")
+            )
+            self.assertIn(self.admin_person_id, alerts[0][3])
+            self.assertEqual(
+                connection.scalar(
+                    text(
+                        "SELECT count(*) FROM ntubtob.mobile_notification_deliveries "
+                        "WHERE notification_id = :id AND channel = 'push' "
+                        "AND status = 'pending'"
+                    ),
+                    {"id": alerts[0][0]},
+                ),
+                1,
+            )
+
     def test_pending_conversation_throttle_ignore_and_unignore(self):
         pending = self._pending()
         now = datetime.now(timezone.utc)

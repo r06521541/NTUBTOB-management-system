@@ -468,6 +468,35 @@ class PendingReviewServiceTest(unittest.TestCase):
         with self.assertRaises(AuthenticationError):
             service.authenticate(token)
 
+    def test_applicant_message_alerts_officers_once_and_never_fails_the_send(self):
+        lifecycle = SimpleNamespace(
+            identity_status_for_id=Mock(return_value="pending"),
+            review_messages=Mock(return_value=[]),
+            post_review_message=Mock(),
+        )
+        alert = Mock()
+        service = PendingReviewService(
+            lifecycle,
+            HmacAccessTokenCodec(b"x" * 32),
+            clock=lambda: NOW,
+            on_applicant_message=alert,
+        )
+        service.append(77, "嗨，我是假隊友", "fictional-key-0001")
+        alert.assert_called_once_with()
+
+        from shared_module.portal_data.domain import ConflictError
+
+        lifecycle.post_review_message.side_effect = ConflictError("too soon")
+        with self.assertRaises(Conflict):
+            service.append(77, "再一則", "fictional-key-0002")
+        alert.assert_called_once_with()
+
+        lifecycle.post_review_message.side_effect = None
+        alert.side_effect = RuntimeError("discord down")
+        self.assertEqual(
+            service.append(77, "第三則", "fictional-key-0003")["status"], "pending"
+        )
+
 
 class BasicApiServiceTest(unittest.TestCase):
     def test_profile_update_hashes_key_and_replays_exactly(self):

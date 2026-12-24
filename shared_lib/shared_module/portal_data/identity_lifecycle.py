@@ -33,6 +33,9 @@ from .models import (
     LegacyGameRecord,
     LegacyLineUserRecord,
     LegacyMemberRecord,
+    MobileNotificationDeliveryRecord,
+    MobileNotificationRecipientRecord,
+    MobileNotificationRecord,
     PersonQualificationRecord,
     PersonRecord,
     PortalAuthorityStateRecord,
@@ -58,6 +61,28 @@ APPLICANT_MESSAGE_INTERVAL = timedelta(hours=24)
 # non-member; other Google sign-ins still link through the in-App flow.
 REVIEW_CODE_GOOGLE_SUBJECT = "app-review"
 REVIEW_RETENTION = timedelta(days=365)
+PROVIDER_LABELS = {"line": "LINE", "apple": "Apple", "google": "Google"}
+APPLICANT_MESSAGE_DISCORD = (
+    "【待審核留言】有待加入的隊友留言了，"
+    "請到 Portal「待審核身分」或 App「成員資格管理」看看並回覆。"
+)
+
+
+def applicant_message_alert(identity) -> tuple[str, str]:
+    """Title and body telling admins a pending applicant wrote to them."""
+    source = (
+        "審核碼"
+        if identity.provider == "google"
+        and identity.provider_subject == REVIEW_CODE_GOOGLE_SUBJECT
+        else PROVIDER_LABELS.get(identity.provider, "App")
+    )
+    return (
+        "待加入的隊友留言了",
+        f"一位用 {source} 登入、等待確認的申請者留了言。"
+        "到 App「成員資格管理」或 Portal「待審核身分」看看並回覆吧！",
+    )
+
+
 BOOTSTRAP_REASON_PREFIX = "Zero-admin bootstrap: "
 CURRENT_AUTHORITY_REVISION = "0012_persistent_admin_authority"
 AUTHORITY_REVISIONS = frozenset(
@@ -2280,6 +2305,7 @@ class IdentityLifecycleRepository:
             session.add(message)
             if role == "applicant":
                 thread.last_applicant_message_at = now
+                self._alert_admins_in_app(session, identity, now)
             thread.last_activity_at = now
             thread.updated_at = now
             session.add(
@@ -2297,6 +2323,72 @@ class IdentityLifecycleRepository:
             )
             session.flush()
             return ReviewMessage(message.id, role, cleaned, now)
+
+    def _alert_admins_in_app(self, session, identity, now: datetime) -> None:
+        """An App notification with push for every active admin.
+
+        Written with the message, so a replayed request (rejected above by its
+        audit row) or the 24-hour limit never alerts twice.
+        """
+        if (
+            session.scalar(text("SELECT to_regclass('ntubtob.mobile_notifications')"))
+            is None
+        ):
+            return  # identity schema older than App notifications (0007)
+        # Same administrators _require_admin accepts.
+        if self.authority_mode == "legacy_allowlist":
+            query = (
+                select(PersonRecord.id)
+                .join(
+                    LegacyMemberRecord, LegacyMemberRecord.person_id == PersonRecord.id
+                )
+                .where(LegacyMemberRecord.id.in_(self.admin_member_ids or {-1}))
+            )
+        else:
+            query = select(PersonRecord.id).where(
+                PersonRecord.portal_access_level == "admin"
+            )
+        admins = session.scalars(
+            query.where(PersonRecord.portal_status == "active")
+            .distinct()
+            .order_by(PersonRecord.id)
+        ).all()
+        if not admins:
+            return
+        title, body = applicant_message_alert(identity)
+        notification = MobileNotificationRecord(
+            notification_type="admin_system_announcement",
+            title=title,
+            body=body,
+            destination_type="notification",
+            destination_game_id=None,
+            destination_event_id=None,
+            created_at=now,
+            visible_until=now + timedelta(days=90),  # ck_mobile_notification_visibility
+        )
+        session.add(notification)
+        session.flush()
+        session.add_all(
+            MobileNotificationRecipientRecord(
+                notification_id=notification.id, person_id=person_id, created_at=now
+            )
+            for person_id in admins
+        )
+        session.add_all(
+            MobileNotificationDeliveryRecord(
+                notification_id=notification.id,
+                channel=channel,
+                status=status,
+                attempt_count=0,
+                retryable=retryable,
+                created_at=now,
+                updated_at=now,
+            )
+            for channel, status, retryable in (
+                ("in_app", "succeeded", False),
+                ("push", "pending", True),
+            )
+        )
 
     def review_messages(self, identity_id: int) -> list[ReviewMessage]:
         with Session(self.engine) as session:
