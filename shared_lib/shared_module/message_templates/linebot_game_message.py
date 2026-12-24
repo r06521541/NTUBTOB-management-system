@@ -82,6 +82,11 @@ def _produce_invitation_message_by_games_in_a_day(
     return FlexMessage(alt_text=hint, contents=FlexContainer.from_json(contents_string))
 
 
+def batting_side(game: Game) -> str:
+    """The league's guest bats first, so the home team fields first."""
+    return "先守（三壘側）" if game.get_is_home_team() else "先攻（一壘側）"
+
+
 def _produce_game_bubble(game: Game) -> dict[str, Any]:
     game_datetime = game.start_datetime.astimezone(local_timezone)
 
@@ -97,7 +102,7 @@ def _produce_game_bubble(game: Game) -> dict[str, Any]:
     begin_time = game_datetime.strftime("%H%M")
     end_time = (game_datetime + timedelta(minutes=game.duration)).strftime("%H%M")
     location = game.location
-    home_or_away = "先攻（一壘側）" if game.get_is_home_team() else "先守（三壘側）"
+    home_or_away = batting_side(game)
     is_postseason = game.season == 3
     postseason_text = "季後賽 - " if is_postseason else ""
     reminder = offseason_game_reminder if is_postseason else game_reminder
