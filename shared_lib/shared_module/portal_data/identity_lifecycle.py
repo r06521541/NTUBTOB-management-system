@@ -53,6 +53,10 @@ PERSON_TRANSITIONS = {
 }
 QUALIFICATIONS = frozenset({"team_player", "guest_player", "affiliate", "staff"})
 APPLICANT_MESSAGE_INTERVAL = timedelta(hours=24)
+# The App Review code signs in as this Google subject (see mobile_api). Only
+# this Google identity is listed for admins and can be approved as a
+# non-member; other Google sign-ins still link through the in-App flow.
+REVIEW_CODE_GOOGLE_SUBJECT = "app-review"
 REVIEW_RETENTION = timedelta(days=365)
 BOOTSTRAP_REASON_PREFIX = "Zero-admin bootstrap: "
 CURRENT_AUTHORITY_REVISION = "0012_persistent_admin_authority"
@@ -712,7 +716,16 @@ class IdentityLifecycleRepository:
                     IdentityReviewThreadRecord.auth_identity_id
                     == AuthIdentityRecord.id,
                 )
-                .where(AuthIdentityRecord.provider.in_(("line", "apple")))
+                .where(
+                    or_(
+                        AuthIdentityRecord.provider.in_(("line", "apple")),
+                        and_(
+                            AuthIdentityRecord.provider == "google",
+                            AuthIdentityRecord.provider_subject
+                            == REVIEW_CODE_GOOGLE_SUBJECT,
+                        ),
+                    )
+                )
                 .order_by(AuthIdentityRecord.created_at.desc())
                 .limit(250)
             ).all()
@@ -729,11 +742,10 @@ class IdentityLifecycleRepository:
                         "nickname": (
                             legacy.nickname
                             if legacy
-                            else (
-                                "Apple applicant"
-                                if identity.provider == "apple"
-                                else "LINE applicant"
-                            )
+                            else {
+                                "apple": "Apple applicant",
+                                "google": "App 審核碼",
+                            }.get(identity.provider, "LINE applicant")
                         ),
                         "identity_status": identity.status,
                         "ignored": legacy.ignored if legacy else False,
@@ -1466,6 +1478,13 @@ class IdentityLifecycleRepository:
         except SQLAlchemyError as error:
             raise ConflictError("zero-admin bootstrap conflict") from error
 
+    @staticmethod
+    def _non_member_approvable(identity) -> bool:
+        return identity.provider in {"line", "apple"} or (
+            identity.provider == "google"
+            and identity.provider_subject == REVIEW_CODE_GOOGLE_SUBJECT
+        )
+
     def approve_non_member(
         self,
         actor_person_id: int,
@@ -1498,7 +1517,7 @@ class IdentityLifecycleRepository:
                 )
                 if (
                     identity is None
-                    or identity.provider not in {"line", "apple"}
+                    or not self._non_member_approvable(identity)
                     or identity.status != "pending"
                     or identity.person_id
                 ):
