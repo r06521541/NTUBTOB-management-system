@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ..settings import local_timezone
 from .domain import (
     ACCESS_LEVELS,
     ATTENDANCE_REPLIES,
@@ -155,6 +156,40 @@ def utc_now() -> datetime:
 
 def _category_for(qualification: str) -> str:
     return qualification if qualification in QUALIFICATIONS else "other"
+
+
+EVENT_WEEKDAYS = "一二三四五六日"
+
+
+def event_notification_text(
+    notification_type: str, event_title: str, start_at: datetime, activity_count: int
+) -> tuple[str, str]:
+    """The App wording for an event notice (Owner-approved, 2026-12-24)."""
+    local = start_at.astimezone(local_timezone)
+    when = (
+        f"{local.month}/{local.day}（{EVENT_WEEKDAYS[local.weekday()]}）"
+        f"{local:%H:%M}"
+    )
+    name = event_title.strip()
+    if len(name) > 100:
+        name = name[:99] + "…"
+    if notification_type == "event_published":
+        detail = f"・共 {activity_count} 項行程" if activity_count else ""
+        return (
+            f"新活動：{name}",
+            f"{when} 起{detail}。點進來看看，能不能參加都回覆一下喔！",
+        )
+    if notification_type == "event_updated":
+        return (
+            f"活動有更新：{name}",
+            f"時間或行程有調整，現在是 {when} 起。請再看一下，有變動記得改回覆。",
+        )
+    if notification_type == "event_cancelled":
+        return (
+            f"活動取消：{name}",
+            f"原訂 {when} 的活動取消了，不用到場。有問題請問幹部。",
+        )
+    raise ValueError("unknown event notification type")
 
 
 class TeamPortalRepository(Protocol):
@@ -1673,15 +1708,18 @@ class PostgresTeamPortalRepository:
                 if typed_confirmation != snapshot["confirmation_text"]:
                     raise ValidationError("event notification confirmation is invalid")
                 event = snapshot["event"]
-                title = {
-                    "event_published": "活動已發布",
-                    "event_updated": "活動內容已更新",
-                    "event_cancelled": "活動已取消",
-                }[notification_type]
+                activity_count = session.scalar(
+                    select(func.count())
+                    .select_from(ActivityRecord)
+                    .where(ActivityRecord.event_id == event.id)
+                )
+                title, body = event_notification_text(
+                    notification_type, event.title, event.start_at, activity_count
+                )
                 notification = MobileNotificationRecord(
                     notification_type=notification_type,
                     title=title,
-                    body=event.title,
+                    body=body,
                     destination_type="event",
                     destination_game_id=None,
                     destination_event_id=event.id,
