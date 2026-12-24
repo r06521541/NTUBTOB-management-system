@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_theme.dart';
 import 'integration.dart';
 
 class PendingReviewMessage {
@@ -29,6 +30,11 @@ class PendingReview {
         .toList(growable: false));
   }
   final List<PendingReviewMessage> messages;
+}
+
+/// The server allows one applicant message per 24 hours.
+class PendingReviewMessageLimited implements Exception {
+  const PendingReviewMessageLimited();
 }
 
 String _string(Map<String, dynamic> value, String key) {
@@ -78,6 +84,11 @@ class PendingReviewClient {
         headers: {..._headers, 'Idempotency-Key': key},
         body: {'body': normalized});
     _ensureActive();
+    if (response.status == 409) {
+      _pendingBody = null;
+      _pendingKey = null;
+      throw const PendingReviewMessageLimited();
+    }
     if (response.status != 200 || response.body == null) {
       throw const ContractException('pending review message unavailable');
     }
@@ -123,14 +134,17 @@ class _PendingReviewPageState extends State<PendingReviewPage> {
   }
 
   Future<void> _load() async {
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
     try {
       final review = await widget.client.read();
       if (mounted) {
         setState(() => _review = review);
       }
     } on Object {
-      if (mounted) setState(() => _message = '目前無法取得審核狀態；請稍後重新以 LINE 登入。');
+      if (mounted) setState(() => _message = '暫時讀不到對話。可以先離開，晚點重新登入再回來看看。');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -147,31 +161,158 @@ class _PendingReviewPageState extends State<PendingReviewPage> {
           _body.clear();
         });
       }
+    } on PendingReviewMessageLimited {
+      if (mounted) {
+        setState(() => _message = '今天已經留過言了。幹部回覆後會出現在上面，明天可以再留一則。');
+      }
     } on Object {
-      if (mounted) setState(() => _message = '訊息尚未送出，請稍後重試。');
+      if (mounted) setState(() => _message = '留言還沒送出，請稍後再按一次。');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('LINE 身分審核')),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
-          const Text('審核期間只能查看此申請與留言；完成後請重新以 LINE 一般登入。'),
-          if (_busy && _review == null) const CircularProgressIndicator(),
-          for (final item
-              in _review?.messages ?? const <PendingReviewMessage>[])
-            ListTile(
-                title: Text(item.sender == 'applicant' ? '您' : '管理員'),
-                subtitle: Text(item.redacted ? '此訊息已遮蔽' : item.body)),
-          if (_message != null) Text(_message!),
-          TextField(
-              controller: _body,
-              maxLength: 1000,
-              decoration: const InputDecoration(labelText: '補充說明')),
-          FilledButton(
-              onPressed: _busy ? null : _append, child: const Text('送出留言')),
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final theme = Theme.of(context);
+    final messages = _review?.messages ?? const <PendingReviewMessage>[];
+    return Scaffold(
+      appBar: AppBar(title: const Text('歡迎加入')),
+      body: ListView(padding: const EdgeInsets.all(20), children: [
+        Icon(Icons.hourglass_top_rounded, size: 48, color: tokens.accent),
+        const SizedBox(height: 12),
+        Text('嗨，歡迎你 👋',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        Text('我們收到你的登入申請了！幹部確認你是哪位隊友後，就能開始用 App 看賽程、回覆出席。',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(color: tokens.muted)),
+        const SizedBox(height: 20),
+        _Steps(tokens: tokens),
+        const SizedBox(height: 24),
+        Text('和幹部聊聊', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 4),
+        Text(
+            '跟幹部打聲招呼，說說你是誰（名字、入隊年份、守位都可以），幹部會在這裡回你。'
+            '每 24 小時可以留一則，一次寫完整喔！請不要留密碼或證件號碼。',
+            style: theme.textTheme.bodySmall?.copyWith(color: tokens.muted)),
+        const SizedBox(height: 12),
+        if (_busy && _review == null)
+          const Center(child: CircularProgressIndicator())
+        else if (messages.isEmpty)
+          Text('還沒有對話，先跟幹部打聲招呼吧！',
+              style: theme.textTheme.bodySmall?.copyWith(color: tokens.muted))
+        else
+          for (final item in messages) _Bubble(item: item, tokens: tokens),
+        if (_message != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(_message!, style: TextStyle(color: tokens.danger)),
+          ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const ValueKey('pending-review-message'),
+          controller: _body,
+          maxLength: 1000,
+          minLines: 1,
+          maxLines: 4,
+          decoration: const InputDecoration(
+            hintText: '例如：嗨！我是 2015 年入隊的阿明',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 8),
+        FilledButton(
+          key: const ValueKey('pending-review-send'),
+          onPressed: _busy ? null : _append,
+          child: const Text('送出'),
+        ),
+        OutlinedButton.icon(
+          key: const ValueKey('pending-review-refresh'),
+          onPressed: _busy ? null : _load,
+          icon: const Icon(Icons.refresh_rounded),
+          label: const Text('看看幹部回覆了沒'),
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          key: const ValueKey('pending-review-leave'),
+          onPressed: () => Navigator.of(context).maybePop(),
+          child: const Text('先離開，晚點再回來'),
+        ),
+      ]),
+    );
+  }
+}
+
+class _Steps extends StatelessWidget {
+  const _Steps({required this.tokens});
+  final AppVisualTokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget step(IconData icon, Color color, String title, String detail) =>
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(icon, color: color),
+          title: Text(title),
+          subtitle: Text(detail),
+        );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tokens.surface,
+        border: Border.all(color: tokens.border),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        child: Column(children: [
+          step(Icons.check_circle_rounded, tokens.success, '申請送出了',
+              '你剛剛登入的帳號，幹部已經看得到。'),
+          step(Icons.groups_rounded, tokens.accent, '幹部確認你是誰',
+              '幹部會把這個帳號連到你的隊員資料，有問題會在下面問你。'),
+          step(Icons.login_rounded, tokens.muted, '再登入一次就好',
+              '確認後用同樣的方式再登入，就能直接進去了。'),
         ]),
-      );
+      ),
+    );
+  }
+}
+
+class _Bubble extends StatelessWidget {
+  const _Bubble({required this.item, required this.tokens});
+  final PendingReviewMessage item;
+  final AppVisualTokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    final mine = item.sender == 'applicant';
+    return Align(
+      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        constraints: const BoxConstraints(maxWidth: 300),
+        decoration: BoxDecoration(
+          color: mine ? tokens.successSoft : tokens.surface,
+          border: Border.all(color: tokens.border),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          crossAxisAlignment:
+              mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          children: [
+            Text(mine ? '你' : '幹部',
+                style: Theme.of(context)
+                    .textTheme
+                    .labelSmall
+                    ?.copyWith(color: tokens.muted)),
+            Text(item.redacted ? '這則訊息已隱藏' : item.body),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -150,7 +150,10 @@ class AuthStatePanel extends StatelessWidget {
       AuthViewState.loggedOut => (Icons.login, '請使用 LINE 登入'),
       AuthViewState.providerActive => (Icons.open_in_new, 'LINE 登入處理中'),
       AuthViewState.exchanging => (Icons.sync_lock, '登入中…'),
-      AuthViewState.identityPending => (Icons.hourglass_top, '正在確認你的身分，請稍後再試'),
+      AuthViewState.identityPending => (
+          Icons.hourglass_top,
+          '等幹部確認中，確認後再登入一次就好'
+        ),
       AuthViewState.accountUnavailable => (Icons.person_off, '這個帳號目前無法使用 App'),
       AuthViewState.sessionExpired => (Icons.timer_off, '登入已逾期，請重新登入'),
       AuthViewState.cancelled => (Icons.cancel_outlined, '已取消登入'),
