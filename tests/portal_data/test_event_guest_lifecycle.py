@@ -606,6 +606,15 @@ class EventGuestLifecyclePostgresTests(unittest.TestCase):
                 request_id="notify-fictional-event",
             )
         with self.engine.connect() as connection:
+            title, body = connection.execute(
+                text(
+                    "SELECT title, body FROM ntubtob.mobile_notifications "
+                    "WHERE id=:notification_id"
+                ),
+                {"notification_id": result["notification_id"]},
+            ).one()
+            self.assertTrue(title.startswith("新活動："))
+            self.assertIn("點進來看看", body)
             self.assertEqual(
                 connection.scalar(
                     text(
