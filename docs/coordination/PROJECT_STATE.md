@@ -15,11 +15,14 @@
   - 直接讀失敗時改讀快照；超過 30 小時視為沒有、照舊回 500。log 寫 `league_source=…`。Owner 電腦每天 09:30、
     15:30 跑 `tools/league_schedule_snapshot.py`（一般請求、遇等待頁就失敗）；排程指令見
     [`functions/game_crawl/README.md`](../../functions/game_crawl/README.md)。
-  - 待做：部署後呼叫一次確認 200 與 snapshot 來源、Owner 建本機排程（各需 Owner 核准）。
+  - 2026-12-24 Owner 電腦已建 Windows 排程「NTUBTOB league schedule snapshot」（從固定在 main 的獨立 worktree
+    執行，log 在 `%LOCALAPPDATA%\league-schedule-snapshot.log`；電腦要開機並登入）。同日 16:00 直接讀聯盟成功過一次。
   - 移除（聯盟放行後）：拿掉 env 重新部署、刪排程，經 Owner 核准刪 bucket 與 IAM，再刪工具與備援程式。
 - Web Portal 2026-12-18 搬到 `asia-southeast1`（與 Supabase DB 同區，#333）：
   - 2026-12-21 部署 main `7009aac` → `web-portal-00002-fnt`（加上公開 `/privacy`、`/support`
     〔#342〕與活動通知推播〔#351〕；回復：traffic 切回 `web-portal-00001-fcr`，main `366be5d`）。
+  - 2026-12-24 部署 main `0568936` → `web-portal-00003-dr7`（待審核身分可核可審核碼申請 #359；
+    回復：traffic 切回 `web-portal-00002-fnt`）。
   - 網址 `https://web-portal-556891917512.asia-southeast1.run.app`；
     env、Secret 版本、規格與服務帳號都和台灣原服務相同，identity maintenance 開啟。LINE Login callback 已加新網址
     （舊的保留）。Owner 登入驗收：登入回呼 2.7 → 0.7 秒、儀表板 1.4 → 0.1–0.3 秒。
@@ -32,7 +35,8 @@
   缺少時所有人都無法登入；部署工具不檢查這個 key，部署前要確認 env 檔有這一行。
 - 2026-12-14 部署 main `2da5fb0`（賽程同步、新爬蟲與定稿文字）：
   - `update-game-schedule-00029-dow`（加掛 `CHANNEL_ACCESS_TOKEN`）、`game-crawl-00012-lej`（讀聯盟 JSON）；
-  - `notify-cronjob-service-00018-xwk`、`game-broadcast-service-00035-vc9`（private）；
+  - `notify-cronjob-service-00018-xwk`、`game-broadcast-service-00035-vc9`（private；2026-12-24 換成 main `0568936`
+    的 `00036-ggl`，LINE 邀請卡主場改寫「先守（三壘側）」#357，只換 image，回復切回 `00035-vc9`）；
   - `line-webhook-handler-00014-zas`（公開、驗 signature；2026-12-19 起已不接 LINE，見下一點）。
   - 回復版本依序為 `00028-bij`、`00011-qar`、`00017-qms`、`00034-6rf`、`00013-yab`。
 - LINE webhook 2026-12-19 搬到 `asia-southeast1`（#336）：`line-webhook-handler-00001-sar`（main `175b3e0`），
@@ -62,6 +66,8 @@
   - 2026-12-23 部署 main `7009aac` → `mobile-api-00002-zzr`（App 新增活動 #347、審核碼登入 #349、活動推播 #351；
     只換 image 並加 `MOBILE_API_REVIEW_LOGIN_CODE`）。回復：traffic 切回 `mobile-api-00001-b2w`（main `3f1947a`）。
     審核碼存在 Secret `mobile-api-review-login-code` v1（只有 `mobile-api-runtime` 可讀）；送審結束後停用版本或移除掛載。
+  - 2026-12-24 部署 main `0568936` → `mobile-api-00003-4dj`（成員資格管理列出審核碼申請 #359；只換 image）。
+    回復：traffic 切回 `mobile-api-00002-zzr`。
   - DB 沿用 Web Portal 的 `DSN_*` 與 `supabase-database-password`；金鑰 Secret `mobile-api-access-signing-key`、
     `mobile-api-refresh-replay-key`、`mobile-api-push-token-key`（各 v1）；服務帳號只能讀這四個 Secret 與審核碼 Secret。
   - `MOBILE_API_AUDIENCE` 是 Web Portal 的 LINE Login channel（App 設定已由 Owner 補上）；
