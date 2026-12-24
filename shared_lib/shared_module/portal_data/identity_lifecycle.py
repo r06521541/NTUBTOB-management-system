@@ -2324,8 +2324,7 @@ class IdentityLifecycleRepository:
             session.flush()
             return ReviewMessage(message.id, role, cleaned, now)
 
-    @staticmethod
-    def _alert_admins_in_app(session, identity, now: datetime) -> None:
+    def _alert_admins_in_app(self, session, identity, now: datetime) -> None:
         """An App notification with push for every active admin.
 
         Written with the message, so a replayed request (rejected above by its
@@ -2336,12 +2335,22 @@ class IdentityLifecycleRepository:
             is None
         ):
             return  # identity schema older than App notifications (0007)
-        admins = session.scalars(
-            select(PersonRecord.id)
-            .where(
-                PersonRecord.portal_status == "active",
-                PersonRecord.portal_access_level == "admin",
+        # Same administrators _require_admin accepts.
+        if self.authority_mode == "legacy_allowlist":
+            query = (
+                select(PersonRecord.id)
+                .join(
+                    LegacyMemberRecord, LegacyMemberRecord.person_id == PersonRecord.id
+                )
+                .where(LegacyMemberRecord.id.in_(self.admin_member_ids or {-1}))
             )
+        else:
+            query = select(PersonRecord.id).where(
+                PersonRecord.portal_access_level == "admin"
+            )
+        admins = session.scalars(
+            query.where(PersonRecord.portal_status == "active")
+            .distinct()
             .order_by(PersonRecord.id)
         ).all()
         if not admins:
