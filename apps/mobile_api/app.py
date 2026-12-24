@@ -716,6 +716,17 @@ def create_app(dependencies: Dependencies) -> Flask:
             membership().approve_identity(authenticate(), identity_key, body)
         )
 
+    @app.get("/api/v1/admin/identities/<identity_key>/messages")
+    def admin_review_messages(identity_key):
+        return jsonify(membership().review_messages(authenticate(), identity_key))
+
+    @app.post("/api/v1/admin/identities/<identity_key>/messages")
+    def admin_reply_to_applicant(identity_key):
+        body = json_body({"body", "request_id"})
+        return jsonify(
+            membership().reply_to_applicant(authenticate(), identity_key, body)
+        )
+
     def events():
         if dependencies.events is None:
             raise MobileApiError("event management is unavailable")

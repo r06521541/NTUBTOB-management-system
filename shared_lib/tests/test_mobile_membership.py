@@ -13,7 +13,11 @@ from shared_module.mobile_membership import (
     MembershipMaintenanceUnavailable,
     parse_admin_member_ids,
 )
-from shared_module.portal_data.domain import AuthorizationError, ConflictError
+from shared_module.portal_data.domain import (
+    AuthorizationError,
+    ConflictError,
+    ReviewMessage,
+)
 from shared_module.settings import local_timezone
 
 NOW = datetime(2026, 12, 15, 4, tzinfo=timezone.utc)
@@ -125,6 +129,27 @@ class FakeIdentity:
 
     def approve_non_member(self, *args, **kwargs):
         self.calls.append(("approve_non_member", args, kwargs))
+
+
+class FakeConversation(FakeIdentity):
+    def __init__(self):
+        super().__init__()
+        self.messages = [
+            ReviewMessage(1, "applicant", "嗨，我是假申請者", NOW),
+            ReviewMessage(2, "admin", "已刪除", NOW, True),
+        ]
+
+    def review_messages(self, identity_id):
+        self.calls.append(("read", identity_id))
+        return list(self.messages)
+
+    def post_review_message(self, identity_id, body, request_id, actor_person_id=None):
+        self.calls.append(("post", identity_id, body, request_id, actor_person_id))
+        if request_id.endswith("replayed-1"):
+            raise ConflictError("message request already applied")
+        if request_id.endswith("closed-01"):
+            raise ConflictError("review thread is closed")
+        self.messages.append(ReviewMessage(3, "admin", body.strip(), NOW))
 
 
 class FakeGuests:
@@ -321,6 +346,74 @@ class MembershipAdminServiceTest(unittest.TestCase):
     def test_admin_allowlist_parsing_matches_the_web(self):
         self.assertEqual(parse_admin_member_ids(" 3, 7,x,0,-1,"), frozenset({3, 7}))
         self.assertEqual(parse_admin_member_ids(None), frozenset())
+
+
+class AdminReviewConversationTest(unittest.TestCase):
+    def setUp(self):
+        self.identity = FakeConversation()
+        self.writes = True
+        self.service = MembershipAdminService(
+            self.identity, None, identity_writes_enabled=lambda: self.writes
+        )
+
+    def test_admins_read_the_conversation_and_redacted_bodies_stay_hidden(self):
+        result = self.service.review_messages(ADMIN, "identity_41")
+        self.assertEqual(result["identity_id"], "identity_41")
+        self.assertEqual(
+            [
+                (m["id"], m["sender"], m["body"], m["redacted"])
+                for m in result["messages"]
+            ],
+            [
+                ("message_1", "applicant", "嗨，我是假申請者", False),
+                ("message_2", "admin", "", True),
+            ],
+        )
+        self.assertEqual(result["messages"][0]["created_at"], "2026-12-15T04:00:00Z")
+        with self.assertRaises(PermissionDenied):
+            self.service.review_messages(PLAYER, "identity_41")
+        with self.assertRaises(InvalidArgument):
+            self.service.review_messages(ADMIN, "identity_041")
+
+    def test_reply_is_sent_as_the_admin_and_returns_the_conversation(self):
+        result = self.service.reply_to_applicant(
+            ADMIN,
+            "identity_41",
+            {"body": "歡迎！請問你是哪一屆的？", "request_id": "fake-req-01"},
+        )
+        self.assertIn(
+            (
+                "post",
+                41,
+                "歡迎！請問你是哪一屆的？",
+                "mobile-admin-review-fake-req-01",
+                1,
+            ),
+            self.identity.calls,
+        )
+        self.assertEqual(result["messages"][-1]["sender"], "admin")
+
+    def test_replayed_reply_succeeds_and_other_conflicts_surface(self):
+        result = self.service.reply_to_applicant(
+            ADMIN, "identity_41", {"body": "再一次", "request_id": "replayed-1"}
+        )
+        self.assertEqual(len(result["messages"]), 2)
+        with self.assertRaises(Conflict):
+            self.service.reply_to_applicant(
+                ADMIN, "identity_41", {"body": "關了", "request_id": "closed-01"}
+            )
+
+    def test_reply_needs_admin_maintenance_and_a_request_id(self):
+        body = {"body": "嗨", "request_id": "fake-req-02"}
+        with self.assertRaises(PermissionDenied):
+            self.service.reply_to_applicant(PLAYER, "identity_41", body)
+        with self.assertRaises(InvalidArgument):
+            self.service.reply_to_applicant(
+                ADMIN, "identity_41", {"body": "嗨", "request_id": "short"}
+            )
+        self.writes = False
+        with self.assertRaises(MembershipMaintenanceUnavailable):
+            self.service.reply_to_applicant(ADMIN, "identity_41", body)
 
 
 if __name__ == "__main__":

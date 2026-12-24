@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ntubtob_portal/basic_app.dart';
 import 'package:ntubtob_portal/integration.dart';
 import 'package:ntubtob_portal/membership_admin.dart';
+import 'package:ntubtob_portal/pending_review.dart';
 
 import 'basic_app_test.dart' show QueueTransport, apiFor;
 
@@ -130,6 +131,27 @@ class FakeMembershipAdmin implements MembershipAdminClient {
       {'kind': kind, 'member_id': memberId, 'reason': reason}
     ));
   }
+
+  final conversation = [
+    PendingReviewMessage(
+        'message_1', 'applicant', '我是新來的阿明', DateTime.utc(2026, 12, 20), false),
+  ];
+
+  @override
+  Future<List<PendingReviewMessage>> reviewMessages(String identityId) async {
+    _maybeFail();
+    return List.of(conversation);
+  }
+
+  @override
+  Future<List<PendingReviewMessage>> replyToApplicant(
+      String identityId, String body) async {
+    _maybeFail();
+    calls.add(('reply', identityId, {'body': body}));
+    conversation.add(PendingReviewMessage(
+        'message_2', 'admin', body, DateTime.utc(2026, 12, 20, 1), false));
+    return List.of(conversation);
+  }
 }
 
 Future<void> _pumpAccount(WidgetTester tester, MembershipAdminClient client,
@@ -244,6 +266,8 @@ void main() {
     await tester
         .tap(find.byKey(const ValueKey('membership-identity-identity_9')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('identity-approve')));
+    await tester.pumpAndSettle();
 
     final submit = find.byKey(const ValueKey('approval-submit'));
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);
@@ -259,6 +283,129 @@ void main() {
     expect((call.$1, call.$2), ('approve', 'identity_9'));
     expect(call.$3, {'kind': 'member', 'member_id': 50, 'reason': '本人確認'});
     expect(find.text('已核准'), findsOneWidget);
+  });
+
+  testWidgets('admin reads the applicant conversation and replies',
+      (tester) async {
+    final client = FakeMembershipAdmin();
+    await tester
+        .pumpWidget(MaterialApp(home: MembershipAdminPage(client: client)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('membership-pending-tab')));
+    await tester.pumpAndSettle();
+    await tester
+        .tap(find.byKey(const ValueKey('membership-identity-identity_9')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('我是新來的阿明'), findsOneWidget);
+    expect(find.text('申請者'), findsOneWidget);
+    final send = find.byKey(const ValueKey('identity-reply-send'));
+    expect(tester.widget<IconButton>(send).onPressed, isNull);
+    await tester.enterText(
+        find.byKey(const ValueKey('identity-reply')), ' 歡迎！你是哪一屆的？ ');
+    await tester.pump();
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+
+    final call = client.calls.single;
+    expect((call.$1, call.$2), ('reply', 'identity_9'));
+    expect(call.$3, {'body': '歡迎！你是哪一屆的？'});
+    expect(find.text('歡迎！你是哪一屆的？'), findsOneWidget);
+    expect(find.text('你'), findsOneWidget);
+    // The box is cleared for the next message.
+    expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('identity-reply')))
+            .controller!
+            .text,
+        isEmpty);
+  });
+
+  testWidgets('a refused reply keeps the text and says why', (tester) async {
+    final client = FakeMembershipAdmin();
+    await tester.pumpWidget(MaterialApp(
+      home: PendingIdentityPage(
+        client: client,
+        identity: const PendingIdentity(
+            identityId: 'identity_9',
+            provider: 'google',
+            nickname: 'App 審核碼',
+            stale: false),
+        targets: const [],
+        writesEnabled: true,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    client.failNext = '目前未開放身分審核，請稍後再試';
+    await tester.enterText(find.byKey(const ValueKey('identity-reply')), '哈囉');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('identity-reply-send')));
+    await tester.pumpAndSettle();
+    expect(find.text('目前未開放身分審核，請稍後再試'), findsOneWidget);
+    expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('identity-reply')))
+            .controller!
+            .text,
+        '哈囉');
+  });
+
+  testWidgets('without identity maintenance the conversation is read-only',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: PendingIdentityPage(
+        client: FakeMembershipAdmin(),
+        identity: const PendingIdentity(
+            identityId: 'identity_9',
+            provider: 'line',
+            nickname: '新申請者',
+            stale: false),
+        targets: const [],
+        writesEnabled: false,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('我是新來的阿明'), findsOneWidget);
+    expect(find.byKey(const ValueKey('identity-conversation-readonly')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('identity-reply')), findsNothing);
+    expect(find.byKey(const ValueKey('identity-approve')), findsNothing);
+  });
+
+  test('session client reads and replies to the conversation', () async {
+    final transport = QueueTransport();
+    final api = await apiFor(transport, MemoryStore());
+    final client = SessionMembershipAdminClient(api.session, random: Random(1));
+    const message = {
+      'id': 'message_1',
+      'sender': 'applicant',
+      'body': '嗨',
+      'created_at': '2026-12-20T00:00:00Z',
+      'redacted': false,
+    };
+    transport.responses.add(const ApiResponse(200, {
+      'identity_id': 'identity_9',
+      'messages': [message]
+    }));
+    final read = await client.reviewMessages('identity_9');
+    expect(read.single.body, '嗨');
+    expect(transport.calls.last.$2, '/admin/identities/identity_9/messages');
+
+    transport.responses.add(const ApiResponse(200, {
+      'identity_id': 'identity_9',
+      'messages': [message]
+    }));
+    await client.replyToApplicant('identity_9', '歡迎');
+    final (method, path, _, body) = transport.calls.last;
+    expect((method, path), ('POST', '/admin/identities/identity_9/messages'));
+    expect(body!['body'], '歡迎');
+    expect(body['request_id'], startsWith('app-'));
+
+    transport.responses.add(const ApiResponse(503, {
+      'error': {'code': 'maintenance_unavailable'}
+    }));
+    await expectLater(client.replyToApplicant('identity_9', '歡迎'),
+        throwsA(isA<MembershipActionException>()));
   });
 
   test('session client sends audited bodies with a fresh request id', () async {

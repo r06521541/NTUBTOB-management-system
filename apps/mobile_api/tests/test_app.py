@@ -910,6 +910,35 @@ class MobileApiRouteTest(unittest.TestCase):
         )
         self.assertEqual(rejected.status_code, 422)
         membership.approve_identity.assert_not_called()
+        membership.review_messages.return_value = {"messages": []}
+        membership.reply_to_applicant.return_value = {"messages": [1]}
+        self.assertEqual(
+            client.get(
+                "/api/v1/admin/identities/identity_9/messages", headers=headers
+            ).get_json(),
+            {"messages": []},
+        )
+        membership.review_messages.assert_called_once_with(self.principal, "identity_9")
+        reply = {"body": "歡迎", "request_id": "reply-0001"}
+        self.assertEqual(
+            client.post(
+                "/api/v1/admin/identities/identity_9/messages",
+                headers=headers,
+                json=reply,
+            ).get_json(),
+            {"messages": [1]},
+        )
+        membership.reply_to_applicant.assert_called_once_with(
+            self.principal, "identity_9", reply
+        )
+        self.assertEqual(
+            client.post(
+                "/api/v1/admin/identities/identity_9/messages",
+                headers=headers,
+                json={"body": "歡迎", "sender": "applicant"},
+            ).status_code,
+            422,
+        )
 
     def test_officer_event_routes_delegate_to_the_event_service(self):
         headers = {"Authorization": "Bearer token"}

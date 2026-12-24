@@ -206,7 +206,7 @@ class _PendingReviewPageState extends State<PendingReviewPage> {
           Text('還沒有對話，先跟幹部打聲招呼吧！',
               style: theme.textTheme.bodySmall?.copyWith(color: tokens.muted))
         else
-          for (final item in messages) _Bubble(item: item, tokens: tokens),
+          for (final item in messages) ReviewMessageBubble(item: item),
         if (_message != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -281,14 +281,19 @@ class _Steps extends StatelessWidget {
   }
 }
 
-class _Bubble extends StatelessWidget {
-  const _Bubble({required this.item, required this.tokens});
+/// One message of the applicant–officer conversation. The applicant sees
+/// their own messages on the right; with [adminView] the officer does.
+class ReviewMessageBubble extends StatelessWidget {
+  const ReviewMessageBubble(
+      {super.key, required this.item, this.adminView = false});
   final PendingReviewMessage item;
-  final AppVisualTokens tokens;
+  final bool adminView;
 
   @override
   Widget build(BuildContext context) {
-    final mine = item.sender == 'applicant';
+    final tokens = context.appTokens;
+    final mine = item.sender == (adminView ? 'admin' : 'applicant');
+    final label = mine ? '你' : (adminView ? '申請者' : '幹部');
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -304,7 +309,7 @@ class _Bubble extends StatelessWidget {
           crossAxisAlignment:
               mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
           children: [
-            Text(mine ? '你' : '幹部',
+            Text(label,
                 style: Theme.of(context)
                     .textTheme
                     .labelSmall
