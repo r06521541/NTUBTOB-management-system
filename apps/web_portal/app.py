@@ -2895,7 +2895,11 @@ def identity_admin_action():
             abort(400)
     except (TypeError, ValueError):
         abort(400)
-    except Exception:
+    except Exception as error:
+        # Only the type: domain messages may carry names or provider details.
+        logger.warning(
+            "identity_action_failed action=%s error=%s", action, type(error).__name__
+        )
         return "Identity action could not be applied", 409
     try:
         notify_management_message("【身分核可】已處理一筆身分操作")

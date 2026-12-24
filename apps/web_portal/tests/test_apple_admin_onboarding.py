@@ -84,6 +84,20 @@ class AppleAdminOnboardingRoutesTests(unittest.TestCase):
             },
         )
 
+    def test_a_failed_identity_action_logs_only_the_error_type(self):
+        self.repository.approve_non_member.side_effect = RuntimeError(
+            "fictional private detail"
+        )
+        with self.assertLogs(level="WARNING") as logs:
+            response = self.post("approve_non_member", display_name="Fictional")
+        self.assertEqual(response.status_code, 409)
+        output = "\n".join(logs.output)
+        self.assertIn(
+            "identity_action_failed action=approve_non_member error=RuntimeError",
+            output,
+        )
+        self.assertNotIn("fictional private detail", output)
+
     def test_pending_apple_card_identifies_provider_without_line_only_actions(self):
         response = self.client.get("/manage/pending-identities")
         self.assertEqual(response.status_code, 200)
