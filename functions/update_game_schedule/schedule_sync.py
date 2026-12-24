@@ -457,6 +457,9 @@ def apply_plan(
                 stored, crawled, actions, local_timezone, notified=invited
             )
         )
+        if invited:
+            # The App has no day notice, so every invited change gets one.
+            actions.app_notify("change", stored, crawled)
         if not notify_members:
             # Not invited yet: the later invitation carries the new details.
             continue
@@ -480,6 +483,7 @@ def apply_plan(
         )
         if not invited:
             continue
+        actions.app_notify("reschedule", stored, crawled)
         announcement = reschedule_announcement(
             actions.summary(stored), actions.summary(crawled)
         )
@@ -515,6 +519,9 @@ def apply_plan(
         )
         if reduced not in announced_days:
             continue
+        for game in reduced.cancelled:
+            if game.invitation_time is not None and game.start_datetime >= now:
+                actions.app_notify("cancellation", game)
         if actions.broadcast(notice):
             for game in reduced.cancelled:
                 actions.mark_cancellation_announced(game.id, now)
@@ -561,6 +568,8 @@ def apply_plan(
         )
         if not announced:
             continue
+        for stored, (_, comment) in announced:
+            actions.app_notify("postponement", stored, comment)
         notice = postponement_announcement([entry for _, entry in announced])
         if actions.broadcast(notice):
             # The cancellation trigger skips announced games, so members do

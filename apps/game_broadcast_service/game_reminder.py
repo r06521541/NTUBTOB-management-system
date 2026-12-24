@@ -27,17 +27,24 @@ class WeatherServiceError(RuntimeError):
     pass
 
 
-def get_game_reminder_string(before_days: int) -> str:
-
-    # Set up time and date variables
+def _target_date(before_days: int) -> datetime:
     now = datetime.now(local_timezone)
-    target_date = (
+    return (
         datetime.combine(now, time.min, tzinfo=local_timezone)
         + timedelta(days=before_days)
     ).replace(tzinfo=None)
 
-    # Search for games and ballpark information
-    games = Game.search_games(target_date, target_date + timedelta(days=1), True)
+
+def reminder_games(before_days: int) -> list:
+    """The invited games on the reminder day, as the LINE reminder lists them."""
+    target_date = _target_date(before_days)
+    return Game.search_games(target_date, target_date + timedelta(days=1), True)
+
+
+def get_game_reminder_string(before_days: int, games=None) -> str:
+    target_date = _target_date(before_days)
+    if games is None:
+        games = reminder_games(before_days)
     if not games:
         return None
 

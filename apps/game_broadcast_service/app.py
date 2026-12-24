@@ -57,6 +57,38 @@ def announce(message: str):
     get_linebot_announcement_helper().announce(message)
 
 
+def app_notifier():
+    from shared_module.game_app_notifications import GameAppNotifier
+    from shared_module.models.db import engine
+    from shared_module.portal_data.system_notifications import (
+        SystemNotificationRepository,
+    )
+
+    return GameAppNotifier(
+        SystemNotificationRepository(engine),
+        local_timezone,
+        lambda: datetime.now(local_timezone),
+    )
+
+
+def facts(game):
+    from shared_module.game_app_notifications import GameFacts
+
+    return GameFacts.of(game)
+
+
+def notify_app(action: str, publish) -> None:
+    """Create the App notification; LINE already went out, so only alarm."""
+    try:
+        publish(app_notifier())
+    except Exception as e:
+        logging.error("App %s notification failed: %s", action, type(e).__name__)
+        notify_alarm_log(
+            message_templates_management.app_notification_failed.format(action=action)
+            + f"\n{type(e).__name__}"
+        )
+
+
 @app.route("/invitation-announcement/trigger", methods=["POST"])
 def invite():
     request_time = get_request_time_window(local_timezone)
@@ -69,6 +101,12 @@ def invite():
         try:
             if line_messaging_api.broadcast(messages):
                 mark_games_as_invited(games, request_time.now)
+                notify_app(
+                    "比賽邀請",
+                    lambda notifier: [
+                        notifier.invitation(facts(game)) for game in games
+                    ],
+                )
                 notify_successful_log(
                     message_templates_management.invited.format(count=len(games))
                 )
@@ -116,6 +154,10 @@ def announce_cancellation():
         try:
             line_messaging_api.broadcast(messages)
             mark_games_as_cancellation_announced(games, request_time.now)
+            notify_app(
+                "比賽取消",
+                lambda notifier: [notifier.cancellation(facts(game)) for game in games],
+            )
             notify_successful_log(
                 message_templates_management.cancellation_announced.format(
                     count=len(games)
@@ -143,7 +185,8 @@ def mark_games_as_cancellation_announced(games: list[Game], announced_at: dateti
 
 @app.route("/game-reminder/trigger", methods=["POST"])
 def announce_game_reminder():
-    text = game_reminder.get_game_reminder_string(1)
+    games = game_reminder.reminder_games(1)
+    text = game_reminder.get_game_reminder_string(1, games)
     if text:
         messages = [TextMessage(text=text)]
         try:
@@ -154,6 +197,10 @@ def announce_game_reminder():
                 f"{message_templates_management.game_reminder_failed}\n{e!r}"
             )
             return jsonify({"error": "Failed to broadcast game reminder"}), 500
+        notify_app(
+            "賽前提醒",
+            lambda notifier: notifier.reminder([facts(game) for game in games]),
+        )
     return "OK"
 
 

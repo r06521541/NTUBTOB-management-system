@@ -129,6 +129,26 @@ class SystemNotificationRepositoryTest(unittest.TestCase):
             dict(rosters[0].replies), {self.player_a: 1, self.player_b: None}
         )
 
+    def test_rosters_for_games_include_cancelled_and_uninvited_games(self):
+        rosters = self.repository.rosters_for_games(
+            (self.cancelled, self.uninvited, self.invited)
+        )
+        self.assertEqual(
+            sorted(roster.game_id for roster in rosters),
+            sorted((self.invited, self.uninvited, self.cancelled)),
+        )
+        by_game = {roster.game_id: dict(roster.replies) for roster in rosters}
+        self.assertEqual(by_game[self.invited], {self.player_a: 1, self.player_b: None})
+        self.assertEqual(
+            by_game[self.cancelled], {self.player_a: None, self.player_b: None}
+        )
+        self.assertEqual(self.repository.rosters_for_games(()), [])
+
+    def test_game_change_is_a_system_notification_type(self):
+        self.assertIsNotNone(
+            self.publish(notification_type="game_change", game_id=self.cancelled)
+        )
+
     def test_trackable_means_a_reply_within_the_previous_twelve_games(self):
         with self.engine.begin() as connection:
             prior = list(

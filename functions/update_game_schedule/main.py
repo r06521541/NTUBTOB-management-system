@@ -79,6 +79,31 @@ class SyncActions:
 
         return line_messaging_api.broadcast([TextMessage(text=message)])
 
+    def app_notify(self, kind: str, game: Game, *extra) -> None:
+        """Tell App users too; a failure only alarms, LINE is unaffected."""
+        from shared_module.game_app_notifications import GameAppNotifier, GameFacts
+        from shared_module.portal_data.system_notifications import (
+            SystemNotificationRepository,
+        )
+
+        try:
+            notifier = GameAppNotifier(
+                SystemNotificationRepository(engine),
+                settings.local_timezone,
+                lambda: datetime.now(timezone.utc),
+            )
+            args = [GameFacts.of(game)]
+            if kind in {"change", "reschedule"}:
+                args.append(GameFacts.of(extra[0]))
+            elif kind == "postponement":
+                args.append(extra[0])
+            getattr(notifier, kind)(*args)
+        except Exception as error:
+            notify_alarm_log(
+                f"【系統警示】App 賽程通知建立失敗（{kind}）：LINE 照常處理，"
+                f"只有 App 使用者沒收到。\n{type(error).__name__}"
+            )
+
     log = staticmethod(notify_successful_log)
     alarm = staticmethod(notify_alarm_log)
     manage = staticmethod(notify_management_message)

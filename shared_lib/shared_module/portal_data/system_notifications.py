@@ -33,7 +33,9 @@ from .models import (
 )
 
 SYSTEM_NOTIFICATION_LOCK_KEY = 0x4E545542 + 0x200000
-SYSTEM_NOTIFICATION_TYPES = frozenset({"attendance_reminder", "game_reminder"})
+SYSTEM_NOTIFICATION_TYPES = frozenset(
+    {"attendance_reminder", "game_reminder", "game_change"}
+)
 MAX_SYSTEM_RECIPIENTS = 500
 # A player is worth chasing ("待追蹤") when they replied to at least one of the
 # invited, not cancelled games before this one, counting this many games back.
@@ -79,53 +81,71 @@ class SystemNotificationRepository:
                 )
                 .order_by(LegacyGameRecord.start_datetime, LegacyGameRecord.id)
             ).all()
-            if not games:
-                return []
-            history = session.scalars(
+            return self._rosters(session, games)
+
+    def rosters_for_games(self, game_ids) -> list[GameRoster]:
+        """Rosters for these games, invited or not, cancelled or not.
+
+        Used to tell the same team players about a cancellation or change.
+        """
+        with Session(self.engine) as session:
+            games = session.scalars(
                 select(LegacyGameRecord)
                 .where(
-                    LegacyGameRecord.invitation_time.is_not(None),
-                    LegacyGameRecord.cancellation_time.is_(None),
+                    LegacyGameRecord.id.in_(tuple(game_ids)),
                     LegacyGameRecord.start_datetime.is_not(None),
-                    LegacyGameRecord.start_datetime < games[-1].start_datetime,
                 )
-                .order_by(
-                    LegacyGameRecord.start_datetime.desc(),
-                    LegacyGameRecord.id.desc(),
-                )
-                .limit(TRACKING_HISTORY_GAMES + len(games))
+                .order_by(LegacyGameRecord.start_datetime, LegacyGameRecord.id)
             ).all()
-            people = session.execute(
-                select(
-                    PersonRecord.id, LegacyMemberRecord.id, PersonQualificationRecord
+            return self._rosters(session, games)
+
+    @staticmethod
+    def _rosters(session, games) -> list[GameRoster]:
+        if not games:
+            return []
+        history = session.scalars(
+            select(LegacyGameRecord)
+            .where(
+                LegacyGameRecord.invitation_time.is_not(None),
+                LegacyGameRecord.cancellation_time.is_(None),
+                LegacyGameRecord.start_datetime.is_not(None),
+                LegacyGameRecord.start_datetime < games[-1].start_datetime,
+            )
+            .order_by(
+                LegacyGameRecord.start_datetime.desc(),
+                LegacyGameRecord.id.desc(),
+            )
+            .limit(TRACKING_HISTORY_GAMES + len(games))
+        ).all()
+        people = session.execute(
+            select(PersonRecord.id, LegacyMemberRecord.id, PersonQualificationRecord)
+            .outerjoin(
+                LegacyMemberRecord,
+                LegacyMemberRecord.person_id == PersonRecord.id,
+            )
+            .join(
+                PersonQualificationRecord,
+                PersonQualificationRecord.person_id == PersonRecord.id,
+            )
+            .where(
+                PersonRecord.portal_status == "active",
+                PersonQualificationRecord.qualification == "team_player",
+            )
+            .order_by(PersonRecord.id)
+        ).all()
+        replies = session.scalars(
+            select(LegacyGameAttendanceReplyRecord)
+            .where(
+                LegacyGameAttendanceReplyRecord.game_id.in_(
+                    {game.id for game in games} | {game.id for game in history}
                 )
-                .outerjoin(
-                    LegacyMemberRecord,
-                    LegacyMemberRecord.person_id == PersonRecord.id,
-                )
-                .join(
-                    PersonQualificationRecord,
-                    PersonQualificationRecord.person_id == PersonRecord.id,
-                )
-                .where(
-                    PersonRecord.portal_status == "active",
-                    PersonQualificationRecord.qualification == "team_player",
-                )
-                .order_by(PersonRecord.id)
-            ).all()
-            replies = session.scalars(
-                select(LegacyGameAttendanceReplyRecord)
-                .where(
-                    LegacyGameAttendanceReplyRecord.game_id.in_(
-                        {game.id for game in games} | {game.id for game in history}
-                    )
-                )
-                .order_by(
-                    LegacyGameAttendanceReplyRecord.game_id,
-                    LegacyGameAttendanceReplyRecord.updated_at.desc(),
-                    LegacyGameAttendanceReplyRecord.id.desc(),
-                )
-            ).all()
+            )
+            .order_by(
+                LegacyGameAttendanceReplyRecord.game_id,
+                LegacyGameAttendanceReplyRecord.updated_at.desc(),
+                LegacyGameAttendanceReplyRecord.id.desc(),
+            )
+        ).all()
         member_people = {
             member_id: person_id
             for person_id, member_id, _qualification in people
