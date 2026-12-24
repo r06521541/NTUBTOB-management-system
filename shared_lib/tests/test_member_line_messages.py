@@ -12,6 +12,7 @@ with patch.dict(
 ):
     from shared_lib.shared_module.message_templates import line_notify_message
     from shared_lib.shared_module.message_templates.linebot_game_message import (
+        batting_side,
         produce_cancellation_message_by_games,
     )
 
@@ -67,6 +68,16 @@ class WeeklyScheduleMessageTest(unittest.TestCase):
             message = line_notify_message.generate_schedule_message_for_team([game])
         self.assertTrue(message.startswith("本週賽程來囉📅\n\n本週的比賽如下：\n"))
         self.assertTrue(message.endswith("期待你到場助陣！\U0001F4AA"))
+
+
+class InvitationBubbleTest(unittest.TestCase):
+    def side(self, is_home):
+        return batting_side(SimpleNamespace(get_is_home_team=lambda: is_home))
+
+    def test_home_games_field_second_like_the_reminder_and_weekly_schedule(self):
+        # The league's guest bats first, so the home team fields first.
+        self.assertEqual(self.side(True), "先守（三壘側）")
+        self.assertEqual(self.side(False), "先攻（一壘側）")
 
 
 if __name__ == "__main__":
