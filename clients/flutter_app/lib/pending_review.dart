@@ -98,6 +98,23 @@ class PendingReviewClient {
     return review;
   }
 
+  /// Keeps this installation's push token for one "account activated" push.
+  Future<bool> registerActivationPush({
+    required String installationId,
+    required String platform,
+    required String token,
+  }) async {
+    _ensureActive();
+    final response = await transport
+        .send('PUT', '/auth/line/review/device', headers: _headers, body: {
+      'installation_id': installationId,
+      'platform': platform,
+      'provider': 'fcm',
+      'token': token,
+    });
+    return response.status == 200;
+  }
+
   void retire() {
     _active = false;
     _pendingBody = null;
@@ -110,8 +127,11 @@ class PendingReviewClient {
 }
 
 class PendingReviewPage extends StatefulWidget {
-  const PendingReviewPage({super.key, required this.client});
+  const PendingReviewPage({super.key, required this.client, this.onNotifyMe});
   final PendingReviewClient client;
+
+  /// Turns on the "account activated" push; null when push is unavailable.
+  final Future<bool> Function()? onNotifyMe;
   @override
   State<PendingReviewPage> createState() => _PendingReviewPageState();
 }
@@ -121,6 +141,25 @@ class _PendingReviewPageState extends State<PendingReviewPage> {
   PendingReview? _review;
   String? _message;
   bool _busy = false;
+  bool? _notifyOn; // null: not asked yet, true: on, false: could not
+  bool _notifyBusy = false;
+
+  Future<void> _notifyMe() async {
+    setState(() => _notifyBusy = true);
+    var ok = false;
+    try {
+      ok = await widget.onNotifyMe!();
+    } on Object {
+      ok = false;
+    }
+    if (mounted) {
+      setState(() {
+        _notifyOn = ok;
+        _notifyBusy = false;
+      });
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -191,7 +230,32 @@ class _PendingReviewPageState extends State<PendingReviewPage> {
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(color: tokens.muted)),
         const SizedBox(height: 20),
-        _Steps(tokens: tokens),
+        _Steps(tokens: tokens, notify: widget.onNotifyMe != null),
+        if (widget.onNotifyMe != null) ...[
+          const SizedBox(height: 12),
+          if (_notifyOn == true)
+            Row(key: const ValueKey('pending-review-notify-on'), children: [
+              Icon(Icons.notifications_active_rounded, color: tokens.success),
+              const SizedBox(width: 8),
+              const Expanded(child: Text('開通時會通知你，可以先離開了 🙌')),
+            ])
+          else ...[
+            FilledButton.tonalIcon(
+              key: const ValueKey('pending-review-notify'),
+              onPressed: _notifyBusy ? null : _notifyMe,
+              icon: const Icon(Icons.notifications_outlined),
+              label: const Text('開通時通知我'),
+            ),
+            if (_notifyOn == false)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('沒辦法開啟通知。可以到手機設定允許通知後再按一次，或晚點自己回來登入看看。',
+                    key: const ValueKey('pending-review-notify-failed'),
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: tokens.muted)),
+              ),
+          ],
+        ],
         const SizedBox(height: 24),
         Text('和幹部聊聊', style: theme.textTheme.titleMedium),
         const SizedBox(height: 4),
@@ -248,8 +312,9 @@ class _PendingReviewPageState extends State<PendingReviewPage> {
 }
 
 class _Steps extends StatelessWidget {
-  const _Steps({required this.tokens});
+  const _Steps({required this.tokens, this.notify = false});
   final AppVisualTokens tokens;
+  final bool notify;
 
   @override
   Widget build(BuildContext context) {
@@ -274,7 +339,7 @@ class _Steps extends StatelessWidget {
           step(Icons.groups_rounded, tokens.accent, '幹部確認你是誰',
               '幹部會把這個帳號連到你的隊員資料，有問題會在下面問你。'),
           step(Icons.login_rounded, tokens.muted, '再登入一次就好',
-              '確認後用同樣的方式再登入，就能直接進去了。'),
+              notify ? '確認後會通知你，用同樣的方式再登入就能直接進去了。' : '確認後用同樣的方式再登入，就能直接進去了。'),
         ]),
       ),
     );

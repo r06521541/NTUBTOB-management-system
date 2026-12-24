@@ -26,6 +26,7 @@ class OpenApiContractTest(unittest.TestCase):
                 "/auth/identity-link/cancel",
                 "/auth/line/review",
                 "/auth/line/review/messages",
+                "/auth/line/review/device",
                 "/auth/refresh",
                 "/auth/logout",
                 "/me",

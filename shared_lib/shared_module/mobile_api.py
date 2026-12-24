@@ -1404,9 +1404,51 @@ class PendingReviewService:
         *,
         clock: Callable[[], datetime] = utc_now,
         on_applicant_message: Optional[Callable[[], None]] = None,
+        activation=None,
+        push_cipher=None,
     ):
         self.lifecycle, self.token_codec, self.clock = lifecycle, token_codec, clock
         self.on_applicant_message = on_applicant_message
+        self.activation, self.push_cipher = activation, push_cipher
+
+    def register_activation_push(
+        self, identity_id: int, *, installation_id, platform, token
+    ) -> dict:
+        """Keep this installation's push token for one "account activated" push."""
+        if self.activation is None or self.push_cipher is None:
+            raise MobileApiError("activation push is unavailable")
+        if (
+            platform not in {"ios", "android"}
+            or not isinstance(installation_id, str)
+            or not 16 <= len(installation_id) <= 200
+            or not isinstance(token, str)
+            or not 32 <= len(token) <= 4096
+            or not token.isascii()
+            or not token.isprintable()
+            or any(character.isspace() for character in token)
+        ):
+            raise InvalidArgument("device registration is malformed")
+        from .portal_data.activation_push import (
+            ActivationIdentityNotPending,
+            ActivationPushUnavailable,
+        )
+
+        try:
+            self.activation.register(
+                identity_id,
+                installation_id_hash=secret_hash(installation_id),
+                platform=platform,
+                token_hash=secret_hash(token),
+                token_ciphertext=self.push_cipher.encrypt(token),
+                now=self.clock(),
+            )
+        except ActivationPushUnavailable:
+            raise MobileApiError("activation push is unavailable") from None
+        except ActivationIdentityNotPending:
+            raise AuthenticationError(
+                "review unavailable; repeat normal authentication"
+            ) from None
+        return {"status": "registered"}
 
     def authenticate(self, token: str) -> int:
         identity_id = self.token_codec.verify_review(token, self.clock())

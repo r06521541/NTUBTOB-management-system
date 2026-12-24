@@ -114,6 +114,75 @@ void main() {
     expect(find.textContaining('今天已經留過言了'), findsOneWidget);
   });
 
+  test('the activation push token goes only to the review device route',
+      () async {
+    final transport = _Transport()..response = const ApiResponse(200, {});
+    final client =
+        PendingReviewClient(transport, 'fixture-review', SecureIds());
+    expect(
+        await client.registerActivationPush(
+            installationId: 'fictional-installation-0001',
+            platform: 'ios',
+            token: 'fictional-fcm-token'),
+        isTrue);
+    final (method, path, headers, body) = transport.calls.single;
+    expect((method, path), ('PUT', '/auth/line/review/device'));
+    expect(headers['Authorization'], 'Bearer fixture-review');
+    expect(body, {
+      'installation_id': 'fictional-installation-0001',
+      'platform': 'ios',
+      'provider': 'fcm',
+      'token': 'fictional-fcm-token',
+    });
+    transport.response = const ApiResponse(503, null);
+    expect(
+        await client.registerActivationPush(
+            installationId: 'fictional-installation-0001',
+            platform: 'ios',
+            token: 'fictional-fcm-token'),
+        isFalse);
+  });
+
+  testWidgets('the pending page offers to notify on activation',
+      (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var answers = [false, true];
+    await tester.pumpWidget(MaterialApp(
+      theme: appTheme(Brightness.light),
+      home: PendingReviewPage(
+        client:
+            PendingReviewClient(_Transport(), 'fixture-review', SecureIds()),
+        onNotifyMe: () async => answers.removeAt(0),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('確認後會通知你'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pending-review-notify')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pending-review-notify-failed')),
+        findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pending-review-notify')));
+    await tester.pumpAndSettle();
+    expect(
+        find.byKey(const ValueKey('pending-review-notify-on')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pending-review-notify')), findsNothing);
+  });
+
+  testWidgets('without push the pending page has no notify button',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: appTheme(Brightness.light),
+      home: PendingReviewPage(
+          client:
+              PendingReviewClient(_Transport(), 'fixture-review', SecureIds())),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pending-review-notify')), findsNothing);
+    expect(find.textContaining('確認後用同樣的方式再登入'), findsOneWidget);
+  });
+
   test('profile mutation parses refreshed root person', () {
     final mutation = ProfileMutation.fromJson({
       'person': {

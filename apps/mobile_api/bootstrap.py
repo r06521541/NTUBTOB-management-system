@@ -36,6 +36,7 @@ from shared_module.mobile_notifications import NotificationPublishingService
 from shared_module.mobile_push import PushTokenCipher
 from shared_module.models.db import engine
 from shared_module.portal_data.account_deletion import AccountDeletionRepository
+from shared_module.portal_data.activation_push import ActivationPushRepository
 from shared_module.portal_data.identity_lifecycle import IdentityLifecycleRepository
 from shared_module.portal_data.mobile_repository import MobileRepository
 from shared_module.portal_data.repository import PostgresTeamPortalRepository
@@ -216,7 +217,11 @@ app = create_app(
         NotificationPublishingService(repository, push_cipher=push_cipher),
         revision_is_current,
         PendingReviewService(
-            data, auth.token_codec, on_applicant_message=alert_officers_on_discord
+            data,
+            auth.token_codec,
+            on_applicant_message=alert_officers_on_discord,
+            activation=ActivationPushRepository(engine),
+            push_cipher=push_cipher,
         ),
         google_auth,
         identity_link,

@@ -68,6 +68,10 @@ abstract interface class PushMessagingPort {
   /// Lets iOS show the banner, badge and sound while the App is open.
   /// Only called once the user has allowed notifications.
   Future<void> showWhileOpen();
+
+  /// Data of the push that opened the App (the launch one first, then any
+  /// later tap). Only listened to once the user has allowed notifications.
+  Stream<Map<String, String>> get opened;
 }
 
 class FirebasePushMessaging implements PushMessagingPort {
@@ -118,6 +122,17 @@ class FirebasePushMessaging implements PushMessagingPort {
   // Without this, iOS drops the banner for a push that arrives while the App
   // is in the foreground; it would only appear in the in-app center.
   @override
+  Stream<Map<String, String>> get opened async* {
+    final messaging = await _messaging();
+    final initial = await messaging.getInitialMessage();
+    if (initial != null) yield _data(initial);
+    yield* FirebaseMessaging.onMessageOpenedApp.map(_data);
+  }
+
+  static Map<String, String> _data(RemoteMessage message) =>
+      {for (final entry in message.data.entries) entry.key: '${entry.value}'};
+
+  @override
   Future<void> showWhileOpen() async =>
       (await _messaging()).setForegroundNotificationPresentationOptions(
         alert: true,
@@ -164,6 +179,7 @@ class PushRegistration implements NotificationPermissionPort {
   bool _again = false;
   bool _showingWhileOpen = false;
   StreamSubscription<String>? _refresh;
+  StreamSubscription<Map<String, String>>? _opened;
 
   /// Called whenever the app reaches the authenticated state.
   Future<void> attach(SessionController session) {
@@ -256,9 +272,36 @@ class PushRegistration implements NotificationPermissionPort {
   @override
   Future<void> openSystemSettings() async {}
 
+  /// A pending applicant's token for the one "account activated" push.
+  /// Asks for permission (after an explicit tap); null when not allowed.
+  Future<String?> activationToken() async {
+    try {
+      if (!await messaging.requestAuthorization()) return null;
+      await optIn.enable();
+      await _showWhileOpen();
+      final token = await messaging.token();
+      return token == null || token.isEmpty ? null : token;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Calls [handler] with the data of each push that opens the App.
+  Future<void> listenOpened(void Function(Map<String, String>) handler) async {
+    if (_opened != null) return;
+    try {
+      if (!await optIn.enabled()) return;
+      _opened = messaging.opened.listen(handler, onError: (Object _) {});
+    } on Object {
+      // Opening the App from a push is a nicety; ignore provider failures.
+    }
+  }
+
   Future<void> dispose() async {
     _session = null;
     await _refresh?.cancel();
     _refresh = null;
+    await _opened?.cancel();
+    _opened = null;
   }
 }

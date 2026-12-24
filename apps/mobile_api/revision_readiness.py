@@ -5,7 +5,7 @@ import socket
 
 from sqlalchemy import text
 
-EXPECTED_REVISION = "0015_push_permission_reports"
+EXPECTED_REVISION = "0016_activation_push_tokens"
 ACCEPTED_REVISIONS = (
     "0008_mobile_notification_delivery",
     "0009_event_management_writes",
@@ -14,6 +14,7 @@ ACCEPTED_REVISIONS = (
     "0012_persistent_admin_authority",
     "0013_account_deletion_requests",
     "0014_mobile_push_fcm",
+    "0015_push_permission_reports",
     EXPECTED_REVISION,
 )
 APPLE_LIFECYCLE_CONFIGURATION_KEYS = frozenset(
