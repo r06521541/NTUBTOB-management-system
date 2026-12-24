@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ntubtob_portal/app_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ntubtob_portal/foundation.dart';
 import 'package:ntubtob_portal/basic_app.dart';
@@ -89,6 +90,30 @@ void main() {
     );
   });
 
+  testWidgets('a second message within 24 hours explains the daily limit',
+      (tester) async {
+    final transport = _Transport();
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: appTheme(Brightness.light),
+      home: PendingReviewPage(
+          client:
+              PendingReviewClient(transport, 'fixture-review', SecureIds())),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('還沒有對話，先跟幹部打聲招呼吧！'), findsOneWidget);
+    transport.response = const ApiResponse(409, null);
+    await tester.enterText(
+        find.byKey(const ValueKey('pending-review-message')), '嗨，我是假隊友');
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('pending-review-send')));
+    await tester.tap(find.byKey(const ValueKey('pending-review-send')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('今天已經留過言了'), findsOneWidget);
+  });
+
   test('profile mutation parses refreshed root person', () {
     final mutation = ProfileMutation.fromJson({
       'person': {
@@ -155,7 +180,7 @@ void main() {
     expect(find.byType(PendingReviewPage), findsOneWidget);
     expect(find.text('請補充球隊屆別。'), findsOneWidget);
     // Any provider can land here, so the page never names LINE.
-    expect(find.text('等待幹部確認'), findsOneWidget);
+    expect(find.text('歡迎加入'), findsOneWidget);
     expect(find.textContaining('LINE'), findsNothing);
     await tester.scrollUntilVisible(
         find.byKey(const ValueKey('pending-review-leave')), 200,
