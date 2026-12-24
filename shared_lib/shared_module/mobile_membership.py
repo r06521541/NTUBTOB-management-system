@@ -220,7 +220,54 @@ class MembershipAdminService:
             and person.get("status") in {"active", "inactive"}
         ]
 
+    def review_messages(self, principal: MobilePrincipal, identity_key: str) -> dict:
+        """The conversation with one pending applicant, oldest first."""
+        self._require_admin(principal)
+        identity_id = _key("identity_", identity_key)
+        messages = self._call(lambda: self.identity.review_messages(identity_id))
+        return {
+            "identity_id": f"identity_{identity_id}",
+            "messages": [
+                {
+                    "id": f"message_{message.id}",
+                    "sender": message.sender_role,
+                    "body": "" if message.redacted else (message.body or ""),
+                    "created_at": _utc(message.created_at),
+                    "redacted": bool(message.redacted),
+                }
+                for message in messages
+            ],
+        }
+
     # -- writes ----------------------------------------------------------
+
+    def reply_to_applicant(
+        self, principal: MobilePrincipal, identity_key: str, body: dict
+    ) -> dict:
+        self._require_admin(principal)
+        if not self.identity_writes_enabled():
+            raise MembershipMaintenanceUnavailable(
+                "identity maintenance is not enabled"
+            )
+        identity_id = _key("identity_", identity_key)
+        message = _text(body, "body")
+        request_id = _text(body, "request_id")
+        if not 8 <= len(request_id) <= 80:
+            raise InvalidArgument("request_id is required")
+        try:
+            self._call(
+                lambda: self.identity.post_review_message(
+                    identity_id,
+                    message,
+                    f"mobile-admin-review-{request_id}",
+                    actor_person_id=principal.person_id,
+                )
+            )
+        except Conflict as error:
+            # A retried send that already landed is a success.
+            if "already applied" not in str(error):
+                raise
+        return self.review_messages(principal, identity_key)
 
     def change_qualification(
         self, principal: MobilePrincipal, person_key: str, body: dict

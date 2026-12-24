@@ -54,6 +54,7 @@ class OpenApiContractTest(unittest.TestCase):
                 "/admin/membership",
                 "/admin/people/{person_id}/qualifications",
                 "/admin/people/{person_id}/guest",
+                "/admin/identities/{identity_id}/messages",
                 "/admin/identities/{identity_id}/approval",
                 "/officer/events",
                 "/officer/events/{event_id}",

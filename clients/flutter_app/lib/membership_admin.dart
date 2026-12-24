@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
 import 'integration.dart';
+import 'pending_review.dart';
 
 /// Qualification names as the server sends them.
 const membershipQualificationLabels = {
@@ -201,6 +202,9 @@ abstract interface class MembershipAdminClient {
     String? displayName,
     List<String> qualifications = const [],
   });
+  Future<List<PendingReviewMessage>> reviewMessages(String identityId);
+  Future<List<PendingReviewMessage>> replyToApplicant(
+      String identityId, String body);
 }
 
 class SessionMembershipAdminClient implements MembershipAdminClient {
@@ -301,6 +305,27 @@ class SessionMembershipAdminClient implements MembershipAdminClient {
         if (displayName != null) 'display_name': displayName,
         if (kind == 'non_member') 'qualifications': qualifications,
       });
+
+  static List<PendingReviewMessage> _messages(ApiResponse response) {
+    final items = response.body?['messages'];
+    if (response.status != 200 || items is! List) throw _failure(response);
+    return [
+      for (final item in items)
+        PendingReviewMessage.fromJson(Map<String, dynamic>.from(item as Map))
+    ];
+  }
+
+  @override
+  Future<List<PendingReviewMessage>> reviewMessages(String identityId) async =>
+      _messages(await session.authorized(
+          'GET', '/admin/identities/$identityId/messages'));
+
+  @override
+  Future<List<PendingReviewMessage>> replyToApplicant(
+          String identityId, String body) async =>
+      _messages(await session.authorized(
+          'POST', '/admin/identities/$identityId/messages',
+          body: {'body': body, 'request_id': _requestId()}));
 }
 
 String _string(Map<String, dynamic> json, String key) {
@@ -376,16 +401,14 @@ class _MembershipAdminPageState extends State<MembershipAdminPage> {
   }
 
   Future<void> _review(PendingIdentity identity) async {
-    final approved = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _IdentityApprovalSheet(
+    final approved = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => PendingIdentityPage(
         client: widget.client,
         identity: identity,
         targets: directory!.memberTargets,
+        writesEnabled: directory!.identityWritesEnabled,
       ),
-    );
+    ));
     if (approved == true) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -564,10 +587,7 @@ class _MembershipAdminPageState extends State<MembershipAdminPage> {
                     if (identity.stale) '超過 30 天未處理',
                   ].join('・')),
                   trailing: const Icon(Icons.chevron_right),
-                  enabled: value.identityWritesEnabled,
-                  onTap: value.identityWritesEnabled
-                      ? () => _review(identity)
-                      : null,
+                  onTap: () => _review(identity),
                 ),
               ],
             ]),
@@ -941,6 +961,195 @@ Future<String?> _askReason(BuildContext context,
       },
     ),
   );
+}
+
+/// One pending applicant: the conversation, a reply box and the approval.
+class PendingIdentityPage extends StatefulWidget {
+  const PendingIdentityPage({
+    super.key,
+    required this.client,
+    required this.identity,
+    required this.targets,
+    required this.writesEnabled,
+  });
+  final MembershipAdminClient client;
+  final PendingIdentity identity;
+  final List<MemberTarget> targets;
+  final bool writesEnabled;
+
+  @override
+  State<PendingIdentityPage> createState() => _PendingIdentityPageState();
+}
+
+class _PendingIdentityPageState extends State<PendingIdentityPage> {
+  final reply = TextEditingController();
+  List<PendingReviewMessage>? messages;
+  String? error;
+  bool sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    reply.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() => error = null);
+    try {
+      final loaded =
+          await widget.client.reviewMessages(widget.identity.identityId);
+      if (mounted) setState(() => messages = loaded);
+    } on MembershipActionException catch (caught) {
+      if (mounted) setState(() => error = caught.message);
+    } catch (_) {
+      if (mounted) setState(() => error = '無法讀取對話，請確認網路後再試');
+    }
+  }
+
+  Future<void> _send() async {
+    final text = reply.text.trim();
+    if (text.isEmpty) return;
+    setState(() {
+      sending = true;
+      error = null;
+    });
+    try {
+      final updated = await widget.client
+          .replyToApplicant(widget.identity.identityId, text);
+      reply.clear();
+      if (mounted) setState(() => messages = updated);
+    } on MembershipActionException catch (caught) {
+      if (mounted) setState(() => error = caught.message);
+    } catch (_) {
+      if (mounted) setState(() => error = '暫時無法送出，請稍後再試');
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  Future<void> _approve() async {
+    final approved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _IdentityApprovalSheet(
+        client: widget.client,
+        identity: widget.identity,
+        targets: widget.targets,
+      ),
+    );
+    if (approved == true && mounted) Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final loaded = messages;
+    return Scaffold(
+      backgroundColor: tokens.canvas,
+      appBar: AppBar(
+        title: Text(widget.identity.nickname),
+        backgroundColor: tokens.canvas,
+        actions: [
+          IconButton(
+            key: const ValueKey('identity-conversation-refresh'),
+            tooltip: '重新整理',
+            onPressed: _load,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(children: [
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(AppSpacing.regular),
+              children: [
+                Text('申請者看得到你的回覆。先聊聊確認是誰，再按下方「審核」連結隊員或核准。',
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: tokens.muted)),
+                const SizedBox(height: AppSpacing.compact),
+                if (loaded == null && error == null)
+                  const AppStatusPanel(
+                      icon: Icons.forum_outlined, title: '讀取對話中', loading: true)
+                else if (loaded != null && loaded.isEmpty)
+                  const AppStatusPanel(
+                      key: ValueKey('identity-conversation-empty'),
+                      icon: Icons.forum_outlined,
+                      title: '還沒有對話',
+                      message: '可以先打聲招呼，問問對方是誰。')
+                else
+                  for (final item in loaded ?? const <PendingReviewMessage>[])
+                    ReviewMessageBubble(item: item, adminView: true),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(error!,
+                        key: const ValueKey('identity-conversation-error'),
+                        style: TextStyle(color: tokens.danger)),
+                  ),
+              ],
+            ),
+          ),
+          if (!widget.writesEnabled)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.regular, vertical: 8),
+              child: Text('目前未開放身分審核，只能查看對話。',
+                  key: const ValueKey('identity-conversation-readonly'),
+                  style: TextStyle(color: tokens.muted)),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.regular, 8,
+                  AppSpacing.regular, AppSpacing.regular),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(children: [
+                      Expanded(
+                        child: TextField(
+                          key: const ValueKey('identity-reply'),
+                          controller: reply,
+                          maxLength: 1000,
+                          minLines: 1,
+                          maxLines: 4,
+                          enabled: !sending,
+                          decoration: const InputDecoration(
+                              hintText: '回覆申請者', counterText: ''),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton.filled(
+                        key: const ValueKey('identity-reply-send'),
+                        tooltip: '送出',
+                        onPressed:
+                            sending || reply.text.trim().isEmpty ? null : _send,
+                        icon: const Icon(Icons.send),
+                      ),
+                    ]),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      key: const ValueKey('identity-approve'),
+                      onPressed: sending ? null : _approve,
+                      icon: const Icon(Icons.how_to_reg_outlined),
+                      label: const Text('審核'),
+                    ),
+                  ]),
+            ),
+        ]),
+      ),
+    );
+  }
 }
 
 class _IdentityApprovalSheet extends StatefulWidget {

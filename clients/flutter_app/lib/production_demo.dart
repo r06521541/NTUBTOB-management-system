@@ -669,6 +669,7 @@ class _DemoMembershipState {
       ],
     ),
   ];
+  final conversations = <String, List<PendingReviewMessage>>{};
   final pending = <PendingIdentity>[
     const PendingIdentity(
         identityId: 'identity_9301',
@@ -781,6 +782,24 @@ class _DemoMembershipAdmin implements MembershipAdminClient {
       String? displayName,
       List<String> qualifications = const []}) async {
     state.pending.removeWhere((item) => item.identityId == identityId);
+  }
+
+  @override
+  Future<List<PendingReviewMessage>> reviewMessages(String identityId) async =>
+      List.of(state.conversations[identityId] ??
+          [
+            PendingReviewMessage('message_1', 'applicant',
+                '幹部好，我是新加入的隊友，麻煩幫我確認 🙏', DateTime.utc(2026, 12, 20, 3), false),
+          ]);
+
+  @override
+  Future<List<PendingReviewMessage>> replyToApplicant(
+      String identityId, String body) async {
+    final messages = await reviewMessages(identityId);
+    messages.add(PendingReviewMessage('message_${messages.length + 1}', 'admin',
+        body, DateTime.now().toUtc(), false));
+    state.conversations[identityId] = messages;
+    return List.of(messages);
   }
 }
 

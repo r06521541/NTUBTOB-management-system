@@ -244,6 +244,111 @@
         "responses": {"200": {"description": "Changed", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["person_id", "changed"], "properties": {"person_id": {"type": "string"}, "changed": {"const": true}, "replayed": {"type": "boolean"}}}}}}, "401": {"$ref": "#/components/responses/Unauthenticated"}, "403": {"$ref": "#/components/responses/Forbidden"}, "409": {"$ref": "#/components/responses/Conflict"}, "422": {"$ref": "#/components/responses/Validation"}, "503": {"$ref": "#/components/responses/Unavailable"}}
       }
     },
+    "/admin/identities/{identity_id}/messages": {
+      "get": {
+        "description": "Administrator only. The conversation with one pending applicant, oldest first.",
+        "parameters": [
+          {
+            "name": "identity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^identity_[1-9][0-9]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conversation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminReviewConversation"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          }
+        }
+      },
+      "post": {
+        "description": "Administrator only, and only while identity maintenance is enabled (503 maintenance_unavailable otherwise). Reply to a pending applicant; replaying the same request_id returns the conversation without a second message.",
+        "parameters": [
+          {
+            "name": "identity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^identity_[1-9][0-9]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "body",
+                  "request_id"
+                ],
+                "properties": {
+                  "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "request_id": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 80
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reply stored; the updated conversation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminReviewConversation"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
     "/admin/identities/{identity_id}/approval": {
       "post": {
         "description": "Administrator only, and only while identity maintenance is enabled and no rollout freeze is active (503 maintenance_unavailable otherwise). Link a pending identity to an existing Member person, or approve it as a new non-Member person with optional affiliate/staff.",
@@ -363,6 +468,7 @@
       "SessionEnvelope": {"type": "object", "additionalProperties": false, "required": ["access_token", "refresh_token", "session_id", "expires_in"], "properties": {"access_token": {"type": "string", "writeOnly": true}, "refresh_token": {"type": "string", "writeOnly": true}, "session_id": {"type": "string", "maxLength": 64}, "expires_in": {"type": "integer", "const": 900}}},
       "PendingReviewEnvelope": {"type": "object", "additionalProperties": false, "required": ["review_credential", "expires_in", "status"], "properties": {"review_credential": {"type": "string", "writeOnly": true}, "expires_in": {"type": "integer", "const": 600}, "status": {"const": "pending"}}},
       "PendingReview": {"type": "object", "additionalProperties": false, "required": ["status", "messages"], "properties": {"status": {"const": "pending"}, "messages": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["id", "sender", "body", "created_at", "redacted"], "properties": {"id": {"type": "string"}, "sender": {"type": "string", "enum": ["applicant", "admin"]}, "body": {"type": "string"}, "created_at": {"type": "string", "format": "date-time"}, "redacted": {"type": "boolean"}}}}}},
+      "AdminReviewConversation": {"type": "object", "additionalProperties": false, "required": ["identity_id", "messages"], "properties": {"identity_id": {"type": "string", "pattern": "^identity_[1-9][0-9]*$"}, "messages": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["id", "sender", "body", "created_at", "redacted"], "properties": {"id": {"type": "string"}, "sender": {"type": "string", "enum": ["applicant", "admin"]}, "body": {"type": "string"}, "created_at": {"type": "string", "format": "date-time"}, "redacted": {"type": "boolean"}}}}}},
       "ProfileMutation": {"type": "object", "additionalProperties": false, "required": ["person", "changed", "idempotent_replay"], "properties": {"person": {"$ref": "#/components/schemas/Person"}, "changed": {"type": "boolean"}, "idempotent_replay": {"type": "boolean"}}},
       "Person": {"type": "object", "additionalProperties": false, "required": ["id", "display_name", "access_level", "capabilities"], "properties": {"id": {"type": "string", "maxLength": 64}, "display_name": {"type": "string", "maxLength": 120}, "access_level": {"type": "string", "enum": ["basic", "officer", "admin"]}, "capabilities": {"type": "array", "uniqueItems": true, "items": {"type": "string", "enum": ["games:read", "events:read", "attendance:reply:self", "notifications:read", "attendance:report:read", "notifications:publish"]}}}},
       "NotificationDestination": {"oneOf": [{"type": "object", "additionalProperties": false, "required": ["type", "notification_id"], "properties": {"type": {"const": "notification"}, "notification_id": {"type": "string", "pattern": "^notification_[1-9][0-9]*$"}}}, {"type": "object", "additionalProperties": false, "required": ["type", "game_id"], "properties": {"type": {"const": "game"}, "game_id": {"type": "string", "pattern": "^game_-?[1-9][0-9]*$", "maxLength": 25}}}, {"type": "object", "additionalProperties": false, "required": ["type", "event_id"], "properties": {"type": {"const": "event"}, "event_id": {"type": "string", "pattern": "^event_[1-9][0-9]*$", "maxLength": 25}}}], "description": "Typed identifier only. Unknown, malformed, out-of-range, unauthorized or expired destinations safely fall back to the notification list."},
