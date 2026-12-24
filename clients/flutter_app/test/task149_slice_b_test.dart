@@ -154,6 +154,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(PendingReviewPage), findsOneWidget);
     expect(find.text('請補充球隊屆別。'), findsOneWidget);
+    // Any provider can land here, so the page never names LINE.
+    expect(find.text('等待幹部確認'), findsOneWidget);
+    expect(find.textContaining('LINE'), findsNothing);
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('pending-review-leave')), 200,
+        scrollable: find
+            .descendant(
+                of: find.byType(PendingReviewPage),
+                matching: find.byType(Scrollable))
+            .first);
+    expect(find.textContaining('LINE'), findsNothing);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('demo-settings')));
