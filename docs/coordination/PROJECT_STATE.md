@@ -25,6 +25,8 @@
     回復：traffic 切回 `web-portal-00002-fnt`）。
   - 2026-12-24 部署 main `db1274c` → `web-portal-00004-nhg`（活動通知文字 #361、待審核留言通知管理員 #362、
     身分操作失敗記錄錯誤類型 #365；回復：traffic 切回 `web-portal-00003-dr7`）。
+  - 2026-12-24 部署 main `2a53863` → `web-portal-00005-v47`（接受 0016、帳號開通通知 E4 #367；
+    回復：traffic 切回 `web-portal-00004-nhg`）。
   - 網址 `https://web-portal-556891917512.asia-southeast1.run.app`；
     env、Secret 版本、規格與服務帳號都和台灣原服務相同，identity maintenance 開啟。LINE Login callback 已加新網址
     （舊的保留）。Owner 登入驗收：登入回呼 2.7 → 0.7 秒、儀表板 1.4 → 0.1–0.3 秒。
@@ -51,9 +53,10 @@
 - Phase C（`PORTAL_DATA_PHASE_C_ENABLED`）在 Web Portal、notify cron、LINE webhook 都是開啟；三者必須一致。
 - Scheduler `BroadcastGameCancellation` 改為每天 16:30（含週六）；2026-12-16 新增 `BroadcastRainAdvisory`
   （每天 07:00 → game broadcast `POST /rain-advisory/trigger`）。
-- 正式 DB 在 Alembic revision `0015_push_permission_reports`（2026-12-17 由 Owner 以
-  [`portal-data-0014-to-0015.sql`](../operations/sql/portal-data-0014-to-0015.sql) 套用；0014 是 2026-12-16 以
-  [`portal-data-0009-to-0014.sql`](../operations/sql/portal-data-0009-to-0014.sql)。兩次前後檢查皆符合、既有資料筆數不變）。
+- 正式 DB 在 Alembic revision `0016_activation_push_tokens`（2026-12-28 由 Owner 以
+  [`portal-data-0015-to-0016.sql`](../operations/sql/portal-data-0015-to-0016.sql) 套用，只新增空表
+  `mobile_activation_push_tokens`〔RLS 開、無 policy〕；0015 是 2026-12-17、0014 是 2026-12-16 以
+  [`portal-data-0009-to-0014.sql`](../operations/sql/portal-data-0009-to-0014.sql)。每次前後檢查皆符合、既有資料筆數不變）。
   `portal_authority_state` 為 `legacy_allowlist`：管理權仍由 `WEB_PORTAL_ADMIN_MEMBER_IDS` allowlist 決定。
   Owner 本人的 `people.portal_access_level` 已改為 `admin`（App 幹部功能需要 officer 或 admin）。
 - 197 位 Member／Person、56 組已配對 LINE 身分（Phase C 時的資料）。
@@ -74,6 +77,9 @@
     回復：traffic 切回 `mobile-api-00002-zzr`。
   - 2026-12-24 部署 main `db1274c` → `mobile-api-00004-xk7`（#361、#362、管理員在 App 讀回待審核對話 #366；
     只換 image；回復：traffic 切回 `mobile-api-00003-4dj`）。App 端要 build 11 才有對話畫面。
+  - 2026-12-24 部署 main `2a53863` → `mobile-api-00005-fmp`（接受 0016、E4 #367；只換 image；
+    回復：traffic 切回 `mobile-api-00004-xk7`）。`mobile-push-drain` job 同時換成同一 image
+    `sha256:524745eb…`（回復：換回 `sha256:5a75994d…`）；0016 套用後執行正常。
   - DB 沿用 Web Portal 的 `DSN_*` 與 `supabase-database-password`；金鑰 Secret `mobile-api-access-signing-key`、
     `mobile-api-refresh-replay-key`、`mobile-api-push-token-key`（各 v1）；服務帳號只能讀這四個 Secret 與審核碼 Secret。
   - `MOBILE_API_AUDIENCE` 是 Web Portal 的 LINE Login channel（App 設定已由 Owner 補上）；
@@ -95,7 +101,7 @@
 
 ## 已在 main、尚未上線
 
-- 下一個 migration（`0016` 之後）上線前，同樣要先部署接受新 revision 的 web-portal、mobile-api 與 drain job，
+- 下一個 migration（`0017` 以後）上線前，同樣要先部署接受新 revision 的 web-portal、mobile-api 與 drain job，
   否則 Portal 的權限檢查會讓所有人無法登入。
 - 帳號刪除（DEC-116）：App 內申請、Portal「帳號刪除申請」頁由管理員執行、App 告知 30 天內完成。
 - Apple 首次登入與 Portal 人工核可（DEC-112），預設關閉。
@@ -127,6 +133,9 @@
   run 被標為失敗，原因是上傳後的檢查發現 logs 裡多了一個不在已知 Apple 清單上的檔案（`EXTERNAL_METADATA_CHANGED`）；上傳本身 exit 0，沒有重送。
   #330（回覆轉圈）、#331（前景推播）有在這個 build 裡；#334（預約通知）、#337（Android 滑動返回）要等下一個 build。
   #334（預約通知兩步確認）在之後的 main，要下一個 build 才帶到。
+- 1.0.0(10)：main `e0024ca`，2026-12-23 簽署 workflow run 51222820843 上傳；Owner 驗收新增活動、送出通知與推播。
+- 1.0.0(11)：main `2a53863`（管理員讀回待審核對話 #366、帳號開通通知 E4 #367），2026-12-28 簽署 workflow
+  run 52238663270 上傳（workflow 成功、上傳 exit 0；TestFlight 處理狀態待 Owner 確認）。
 - Android：Closed Testing 的 Gradle、release contract 與 App 設定載入仍限定 staging，也還沒接推播；待另開 PR。
 - 匿名 crash reporting 預設關閉、只存本機；尚無上傳端。
 
@@ -150,14 +159,11 @@
    - 手動建立的「聯盟臨時賽」之後出現在官網時併入原紀錄（保留出席回覆、補上聯盟 `id`）：同一天同隊伍只有一個候選就併入，
      時段不同視為改時間並發異動通知；同隊伍同一天有多個候選時依時間順序配對，數量不符就不自動處理、通知幹部。
      友誼賽等非聯盟比賽永不自動併入。
-8. 帳號開通通知（E4，Owner 2026-12-13 核定、2026-12-24 選「推播＋一鍵重新登入」）：程式已在 main，需 migration
-   `0016_activation_push_tokens`（只新增一張表）。
+8. 帳號開通通知（E4，Owner 2026-12-13 核定、2026-12-24 選「推播＋一鍵重新登入」）：已上線（服務 2026-12-24、
+   0016 於 2026-12-28、App build 11）。待真人走一次待審核 →「開通時通知我」→ 核可 → 收到推播。
    - 待審核頁的「開通時通知我」把推播 token 存在 `mobile_activation_push_tokens`，綁待審核的登入身分（不建 Person、
      不給工作階段）。推播 drain 看到身分已核准就送一則「帳號開通了 🎉」再刪；被拒、封鎖或等超過 60 天的直接刪。
    - 點推播打開 App 會顯示「你已經通過了！」，再用同樣方式登入一次。不做免登入直接進入（需要新的長效憑證）。
-   - 上線順序（各需 Owner 核准）：部署接受 0016 的 web-portal、mobile-api 與 `mobile-push-drain` job → 依
-     [`portal-data-0015-to-0016`](../operations/sql/portal-data-0015-to-0016.sql) precheck／upgrade／postcheck →
-     新 App build。順序反過來會讓 Portal 權限檢查失敗、所有人無法登入。
 9. 刪除完成通知（E6）：申請刪除時說明「30 天內完成、完成後自動登出」，並要求填 email，完成後寄信、寄出即刪。
    待 Owner 選寄信服務（Gmail API 或 SendGrid 等，需新 Secret）；需 migration 與隱私說明更新。
 10. 暫停出席通知（Owner 2026-12-14 核定；待 #306 那串合併後做，需 migration）：給出國、長期不能打的人。
