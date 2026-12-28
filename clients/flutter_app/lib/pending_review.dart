@@ -240,7 +240,7 @@ class _PendingReviewPageState extends State<PendingReviewPage> {
               Expanded(
                   child: Text(messages.any((m) => m.sender == 'applicant')
                       ? '開通時會通知你 🔔 幹部的回覆也會出現在下面。'
-                      : '開通時會通知你 🔔 先在下面跟幹部說說你是誰，幹部確認得更快喔 👇')),
+                      : '開通時會通知你 🔔 先在下面跟幹部說說你是誰，以利幹部確認身分哦 👇')),
             ])
           else ...[
             FilledButton.tonalIcon(
