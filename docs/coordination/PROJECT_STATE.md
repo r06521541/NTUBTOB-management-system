@@ -80,6 +80,10 @@
   - 2026-12-24 部署 main `2a53863` → `mobile-api-00005-fmp`（接受 0016、E4 #367；只換 image；
     回復：traffic 切回 `mobile-api-00004-xk7`）。`mobile-push-drain` job 同時換成同一 image
     `sha256:524745eb…`（回復：換回 `sha256:5a75994d…`）；0016 套用後執行正常。
+  - 2026-12-28 部署 main `3f30398` → `mobile-api-00006-dz6`（待審核者讀回對話 #370、幹部回覆推播與等待頁文字
+    #371／#372），並加上 `PORTAL_DATA_PHASE_C_ENABLED`、`WEB_PORTAL_IDENTITY_MAINTENANCE_ENABLED`（App 內回覆與審核）；
+    回復：traffic 切回 `mobile-api-00005-fmp`。`mobile-push-drain` 換成同一 image `sha256:7277e403…`
+    （回復：換回 `sha256:524745eb…`）。
   - DB 沿用 Web Portal 的 `DSN_*` 與 `supabase-database-password`；金鑰 Secret `mobile-api-access-signing-key`、
     `mobile-api-refresh-replay-key`、`mobile-api-push-token-key`（各 v1）；服務帳號只能讀這四個 Secret 與審核碼 Secret。
   - `MOBILE_API_AUDIENCE` 是 Web Portal 的 LINE Login channel（App 設定已由 Owner 補上）；
@@ -136,6 +140,8 @@
 - 1.0.0(10)：main `e0024ca`，2026-12-23 簽署 workflow run 51222820843 上傳；Owner 驗收新增活動、送出通知與推播。
 - 1.0.0(11)：main `2a53863`（管理員讀回待審核對話 #366、帳號開通通知 E4 #367），2026-12-28 簽署 workflow
   run 52238663270 上傳（workflow 成功、上傳 exit 0；TestFlight 處理狀態待 Owner 確認）。
+- 1.0.0(12)：main `3f30398`（#371 幹部回覆推播、#372 等待頁文字），2026-12-28 簽署 workflow run 52254353772 上傳
+  （上傳 exit 0）。第一次 run 52249258543 因 GitHub macOS runner 容量不足未啟動就取消，沒有簽署或上傳。
 - Android：Closed Testing 的 Gradle、release contract 與 App 設定載入仍限定 staging，也還沒接推播；待另開 PR。
 - 匿名 crash reporting 預設關閉、只存本機；尚無上傳端。
 
@@ -160,7 +166,9 @@
      時段不同視為改時間並發異動通知；同隊伍同一天有多個候選時依時間順序配對，數量不符就不自動處理、通知幹部。
      友誼賽等非聯盟比賽永不自動併入。
 8. 帳號開通通知（E4，Owner 2026-12-13 核定、2026-12-24 選「推播＋一鍵重新登入」）：已上線（服務 2026-12-24、
-   0016 於 2026-12-28、App build 11）。待真人走一次待審核 →「開通時通知我」→ 核可 → 收到推播。
+   0016 於 2026-12-28、App build 11）。2026-12-28 Owner 以審核碼帳號驗過開通推播。之後加上幹部回覆推播
+   （待審核且開了通知的人，每批幹部回覆送一則；build 12），待用從未登入的帳號走一次：留言 → App 回覆與審核 →
+   回覆推播 → 核可 → 開通推播。
    - 待審核頁的「開通時通知我」把推播 token 存在 `mobile_activation_push_tokens`，綁待審核的登入身分（不建 Person、
      不給工作階段）。推播 drain 看到身分已核准就送一則「帳號開通了 🎉」再刪；被拒、封鎖或等超過 60 天的直接刪。
    - 點推播打開 App 會顯示「你已經通過了！」，再用同樣方式登入一次。不做免登入直接進入（需要新的長效憑證）。
