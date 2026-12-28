@@ -135,7 +135,7 @@
   #334（預約通知兩步確認）在之後的 main，要下一個 build 才帶到。
 - 1.0.0(10)：main `e0024ca`，2026-12-23 簽署 workflow run 51222820843 上傳；Owner 驗收新增活動、送出通知與推播。
 - 1.0.0(11)：main `2a53863`（管理員讀回待審核對話 #366、帳號開通通知 E4 #367），2026-12-28 簽署 workflow
-  run 52238663270 上傳。
+  run 52238663270 上傳（workflow 成功、上傳 exit 0；TestFlight 處理狀態待 Owner 確認）。
 - Android：Closed Testing 的 Gradle、release contract 與 App 設定載入仍限定 staging，也還沒接推播；待另開 PR。
 - 匿名 crash reporting 預設關閉、只存本機；尚無上傳端。
 
