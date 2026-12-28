@@ -20,9 +20,9 @@ TestFlight 可以繼續並行：每個 build 90 天到期，正式上架前隊�
 | 2 | App 內隱私權政策與支援連結（5.1.1） | Claude | 完成（#345） |
 | 3 | 「用 Apple 登入」正式環境（4.8） | Owner＋Claude | **擋送審**：App 有按鈕，但正式 mobile-api 與 Web Portal 都沒有 Apple 設定，按了無法登入 |
 | 4 | 審核員帳號（2.1） | Claude＋Owner | 完成：審核碼已上線、「App 審核」已核可，Owner 登入過 |
-| 5 | Google 登入 | Owner | **擋送審**：OAuth 同意畫面仍是 Testing，名單外的人無法登入；要發布或先隱藏按鈕 |
-| 6 | 刪除完成的確認 | Claude | Apple 接受人工刪除，但要告知時間並在完成時確認；目前只告知 30 天、完成後自動登出，沒有明確確認 |
-| 7 | iPad | Owner 決定 | App 目前同時支援 iPhone 與 iPad，見「待 Owner 決定」 |
+| 5 | Google 登入 | Claude | build 13 起正式版隱藏 Google 登入與連結（Owner 2026-12-29）；OAuth 同意畫面發布後再打開 |
+| 6 | 刪除完成的確認 | Claude | Apple 接受人工刪除，但要告知時間並在完成時確認；build 13 起在登入頁顯示「帳號已刪除完成」，需先部署 mobile-api |
+| 7 | iPad | Claude | build 13 起只支援 iPhone（Owner 2026-12-29）；依 Apple QA1623，上架後不能移除已支援的裝置，所以在第一次上架前定案 |
 | 8 | Repository 送審 gate | Claude | 3 驗收後更新 |
 | 9 | App Store Connect 資料 | Owner 填 | 草稿見「商店資料」；截圖未拍 |
 | 10 | 從未登入帳號的完整流程 | Owner | 待用 build 12 以後驗收 |
@@ -33,12 +33,9 @@ TestFlight 可以繼續並行：每個 build 90 天到期，正式上架前隊�
 
 ## 待 Owner 決定
 
-1. **iPad**：建議第一版只支援 iPhone（iPad 仍能以相容模式執行）。依 Apple 的 QA1623，上架後不能用更新移除已支援的裝置，
-   所以要在第一次上架前決定。保留 iPad 就要在 iPad 上驗收並提供 13 吋截圖。
-2. **聯絡資料**：建議提供一個支援信箱（`WEB_PORTAL_SUPPORT_EMAIL`），審核員不一定有 LINE；
+1. **聯絡資料**：建議提供一個支援信箱（`WEB_PORTAL_SUPPORT_EMAIL`），審核員不一定有 LINE；
    維運者名稱（`WEB_PORTAL_OPERATOR_NAME`）會公開，未設定時顯示「球隊隊務系統維運者」。
-3. **審核員看得到真實名單**：審核帳號會看到賽程與隊員姓名。接受就不用改；不接受要另做示範資料。
-4. **Google 登入**：發布 OAuth 同意畫面，或第一版先隱藏 Google 按鈕。
+2. **審核員看得到真實名單**：審核帳號會看到賽程與隊員姓名。接受就不用改；不接受要另做示範資料。
 
 ## 「用 Apple 登入」正式環境
 
@@ -102,7 +99,7 @@ App 提供 LINE（以及之後的 Google）登入，依 Guideline 4.8 要同時�
 - 帳號刪除說明：`https://web-portal-556891917512.asia-southeast1.run.app/support#delete-account`
 - App 隱私權問卷依 [MOBILE_PRIVACY_DRAFT](MOBILE_PRIVACY_DRAFT.md) 的資料盤點逐項填，送審 build 要重新核對。
 - 截圖用送審 build 的畫面，但帳號與隊員資料要是虛構的（Guideline 2.3.9），不能出現真實隊員姓名。
-  iPhone 至少一張 Apple 當下要求的尺寸；支援 iPad 時另需 13 吋。
+  iPhone 至少一張 Apple 當下要求的尺寸。
 
 ### 商店文字草稿（待 Owner 定稿）
 

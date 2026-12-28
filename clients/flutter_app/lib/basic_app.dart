@@ -397,6 +397,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
   AnonymousCrashQueue? _crashQueue;
   PushPermissionStatus? _pushPermission;
   bool _pushPromptShown = false;
+  bool _deletionCompleted = false;
   // The push prompt waits while the one-time LINE tour is about to show.
   bool _lineWelcomePending = false;
   final _permissionReporter = PushPermissionReporter(
@@ -532,6 +533,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
           await reportCache.clearInstallation();
           await basicApi.clearPendingAttendanceIntents();
           await basicApi.clearPendingProfileIntents();
+          unawaited(_confirmDeletionCompleted());
         },
       );
       final line =
@@ -554,6 +556,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
         ids: _ids,
         session: session,
         onRecovered: _loadBasic,
+        googleOffered: widget.config.googleSignInOffered,
         onTerminalSession: () => _showFailure(const SessionExpiredException()),
       );
       basicApi = BasicApi(session, _store, installationId, _ids);
@@ -975,6 +978,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
         cacheSessionAggregate = aggregate;
         state = AuthViewState.authenticated;
       });
+      if (_deletionCompleted) unawaited(_dismissDeletionCompleted());
       final push = _push;
       final session = _session;
       if (push != null && session != null) unawaited(push.attach(session));
@@ -1024,6 +1028,24 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
       }
       cacheSessionAggregate = aggregate;
     });
+    if (classified == AuthViewState.loggedOut) {
+      unawaited(_confirmDeletionCompleted());
+    }
+  }
+
+  /// Deletion signs this device out, so the sign-in screen confirms it.
+  Future<void> _confirmDeletionCompleted() async {
+    final id = await _preferences?.deletionRequestId();
+    if (id == null || !mounted) return;
+    final completed = await accountDeletionCompleted(
+        HttpApiTransport(widget.config.apiBaseUrl!, _http), id);
+    if (!completed || !mounted || state == AuthViewState.authenticated) return;
+    setState(() => _deletionCompleted = true);
+  }
+
+  Future<void> _dismissDeletionCompleted() async {
+    setState(() => _deletionCompleted = false);
+    await _preferences?.clearDeletionRequestId();
   }
 
   Future<void> _logout() => runBasicLogoutIfAllowed(
@@ -1172,25 +1194,32 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
                       aggregate: cacheSessionAggregate,
                       diagnosticEnabled: widget.diagnosticEnabled,
                       child: SignInScreen(
-                        status: AuthStatePanel(
-                          state: state,
-                          compact: true,
-                          onRecoverIdentity: shouldOfferIdentityRecovery(
-                                  state: state,
-                                  pendingReviewCredential:
-                                      pendingReviewCredential(
-                                          _login,
-                                          _googleLogin,
-                                          _appleLogin,
-                                          _reviewCodeLogin))
-                              ? _openIdentityRecovery
-                              : null,
-                        ),
+                        status: _deletionCompleted &&
+                                (state == AuthViewState.loggedOut ||
+                                    state == AuthViewState.sessionExpired)
+                            ? AccountDeletionCompletedNotice(
+                                onDismiss: _dismissDeletionCompleted)
+                            : AuthStatePanel(
+                                state: state,
+                                compact: true,
+                                onRecoverIdentity: shouldOfferIdentityRecovery(
+                                        state: state,
+                                        pendingReviewCredential:
+                                            pendingReviewCredential(
+                                                _login,
+                                                _googleLogin,
+                                                _appleLogin,
+                                                _reviewCodeLogin))
+                                    ? _openIdentityRecovery
+                                    : null,
+                              ),
                         actions: LoginActionButton(
                           state: state,
                           onLogin: _login == null ? null : _signIn,
-                          onGoogleLogin:
-                              _googleLogin == null ? null : _signInGoogle,
+                          onGoogleLogin: _googleLogin == null ||
+                                  !widget.config.googleSignInOffered
+                              ? null
+                              : _signInGoogle,
                           onAppleLogin:
                               _appleLogin == null ? null : _signInApple,
                           onReviewCodeLogin: _reviewCodeLogin == null
@@ -1245,6 +1274,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
     return _deletionClient = AccountDeletionClient(
       session,
       isOnline: () => mounted && state == AuthViewState.authenticated,
+      onReceipt: (id) async => _preferences?.saveDeletionRequestId(id),
     );
   }
 
@@ -1401,14 +1431,16 @@ class LoginActionButton extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.w700)),
             ),
           ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            key: const ValueKey('google-login'),
-            onPressed: onGoogleLogin,
-            style: outlined,
-            icon: const Icon(Icons.g_mobiledata_rounded, size: 28),
-            label: const Text('Google 登入'),
-          ),
+          if (onGoogleLogin != null) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: const ValueKey('google-login'),
+              onPressed: onGoogleLogin,
+              style: outlined,
+              icon: const Icon(Icons.g_mobiledata_rounded, size: 28),
+              label: const Text('Google 登入'),
+            ),
+          ],
           if (onAppleLogin != null) ...[
             const SizedBox(height: 10),
             OutlinedButton.icon(

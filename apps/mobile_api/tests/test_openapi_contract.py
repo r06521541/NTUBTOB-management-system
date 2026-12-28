@@ -31,6 +31,7 @@ class OpenApiContractTest(unittest.TestCase):
                 "/auth/logout",
                 "/me",
                 "/me/account-deletion",
+                "/account-deletion/status",
                 "/games",
                 "/games/{game_id}",
                 "/events",

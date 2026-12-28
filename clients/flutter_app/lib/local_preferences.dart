@@ -40,6 +40,14 @@ class LocalPreferences {
       await store.read('${_prefix}line_welcome') == 'seen';
   Future<void> markLineWelcomeSeen() =>
       store.write('${_prefix}line_welcome', 'seen');
+
+  /// The deletion request sent from this device, until its result was seen.
+  Future<String?> deletionRequestId() =>
+      store.read('${_prefix}deletion_request');
+  Future<void> saveDeletionRequestId(String id) =>
+      store.write('${_prefix}deletion_request', id);
+  Future<void> clearDeletionRequestId() =>
+      store.delete('${_prefix}deletion_request');
   Future<bool> pushEnabled() async =>
       await store.read('${_prefix}push') == 'enabled';
   Future<void> enablePush() => store.write('${_prefix}push', 'enabled');

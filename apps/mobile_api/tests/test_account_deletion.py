@@ -57,6 +57,32 @@ class AccountDeletionRouteTests(unittest.TestCase):
         self.repository.request.assert_called_once_with(self.principal)
         self.assertEqual(response.headers["Cache-Control"], "no-store")
 
+    def test_signed_out_device_reads_only_the_outcome_of_its_receipt(self):
+        path = "/api/v1/account-deletion/status"
+        receipt = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+        for status in ("requested", "completed", "unknown"):
+            self.repository.outcome.return_value = status
+            response = self.client.post(path, json={"id": receipt})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json, {"status": status})
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.repository.outcome.assert_called_with(receipt)
+        self.auth.authenticate.assert_not_called()
+
+        self.repository.outcome.reset_mock()
+        for body in (
+            {"id": "not-a-uuid"},
+            {"id": receipt.upper()},
+            {"id": 1},
+            {},
+            {"id": receipt, "extra": 1},
+        ):
+            self.assertEqual(self.client.post(path, json=body).status_code, 422)
+        self.assertEqual(
+            self.client.post(path, json={"id": "a" * 300}).status_code, 400
+        )
+        self.repository.outcome.assert_not_called()
+
     def test_default_disabled_is_truthful_nonretryable_unavailable(self):
         dependencies = Dependencies(
             auth=self.auth, basic=Mock(), publishing=Mock(), revision_check=lambda: True

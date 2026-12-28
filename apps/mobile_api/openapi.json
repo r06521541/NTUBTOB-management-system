@@ -152,6 +152,14 @@
       "get": {"responses": {"200": {"description": "Active Person and request-time server-computed capabilities", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Person"}}}}, "401": {"$ref": "#/components/responses/Unauthenticated"}, "403": {"$ref": "#/components/responses/Forbidden"}, "503": {"$ref": "#/components/responses/Unavailable"}}},
       "patch": {"parameters": [{"$ref": "#/components/parameters/IdempotencyKey"}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["display_name"], "properties": {"display_name": {"type": "string", "minLength": 1, "maxLength": 120}}}}}}, "responses": {"200": {"description": "Refreshed self Person with truthful changed and idempotent_replay", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProfileMutation"}}}}, "401": {"$ref": "#/components/responses/Unauthenticated"}, "403": {"$ref": "#/components/responses/Forbidden"}, "409": {"$ref": "#/components/responses/Conflict"}, "422": {"$ref": "#/components/responses/Validation"}}}
     },
+    "/account-deletion/status": {
+      "post": {
+        "security": [],
+        "description": "Tell a signed-out device whether its own deletion request was carried out. Completed deletion removes every session, so no Bearer is accepted; the random receipt ID previously returned to that device is the only input. The response names no person or account. Accept one bounded 256-byte JSON object with one id field. unknown means the ID matches no request or completed deletion. Read only. Cache-Control: no-store.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"type": "string", "format": "uuid"}}}}}},
+        "responses": {"200": {"description": "Outcome of that request", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["status"], "properties": {"status": {"enum": ["requested", "completed", "unknown"]}}}}}}, "400": {"$ref": "#/components/responses/Validation"}, "422": {"$ref": "#/components/responses/Validation"}, "503": {"$ref": "#/components/responses/AccountDeletionUnavailable"}}
+      }
+    },
     "/me/account-deletion": {
       "get": {
         "description": "Composed in the normal bootstrap; 503 when the database revision is unavailable. Read only the current active Person's deletion request after fresh identity, Person and session checks. No query parameters. Cache-Control: no-store. A null request is not proof that an in-flight submission cannot still complete. Pending/unlinked/restricted account access and deletion fulfillment are not implemented.",
