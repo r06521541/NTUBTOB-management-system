@@ -468,6 +468,28 @@ class PendingReviewServiceTest(unittest.TestCase):
         with self.assertRaises(AuthenticationError):
             service.authenticate(token)
 
+    def test_applicant_reads_back_a_conversation_with_messages(self):
+        from shared_module.portal_data.domain import ReviewMessage
+
+        lifecycle = SimpleNamespace(
+            identity_status_for_id=Mock(return_value="pending"),
+            review_messages=Mock(
+                return_value=[
+                    ReviewMessage(1, "applicant", "嗨，我是假隊友", NOW),
+                    ReviewMessage(2, "admin", None, NOW, redacted=True),
+                ]
+            ),
+        )
+        service = PendingReviewService(
+            lifecycle, HmacAccessTokenCodec(b"x" * 32), clock=lambda: NOW
+        )
+        messages = service.status(77)["messages"]
+        self.assertEqual(
+            [(m["sender"], m["body"], m["redacted"]) for m in messages],
+            [("applicant", "嗨，我是假隊友", False), ("admin", "", True)],
+        )
+        self.assertEqual(messages[0]["created_at"], "2026-08-18T12:00:00Z")
+
     def test_applicant_message_alerts_officers_once_and_never_fails_the_send(self):
         lifecycle = SimpleNamespace(
             identity_status_for_id=Mock(return_value="pending"),

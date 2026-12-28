@@ -1468,11 +1468,11 @@ class PendingReviewService:
                 {
                     "id": f"message_{message.id}",
                     "sender": message.sender_role,
-                    "body": message.body,
+                    "body": "" if message.redacted else (message.body or ""),
                     "created_at": message.created_at.astimezone(timezone.utc)
                     .isoformat()
                     .replace("+00:00", "Z"),
-                    "redacted": message.body_redacted,
+                    "redacted": bool(message.redacted),
                 }
                 for message in messages
             ],
