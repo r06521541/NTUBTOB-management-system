@@ -14,6 +14,8 @@ from shared_module.mobile_push import PushDispatcher, PushOutcome, PushTokenCiph
 from shared_module.portal_data.activation_push import (
     ACTIVATION_DATA,
     ACTIVATION_TITLE,
+    REPLY_DATA,
+    REPLY_TITLE,
     ActivationIdentityNotPending,
     ActivationPushUnavailable,
     ActivationTarget,
@@ -95,9 +97,11 @@ class RegisterActivationPushTest(unittest.TestCase):
 
 
 class FakeQueue:
-    def __init__(self, targets):
+    def __init__(self, targets, replies=()):
         self.targets = targets
+        self.replies = list(replies)
         self.finished = []
+        self.replied = []
 
     def due(self, now, limit):
         self.limit = limit
@@ -105,6 +109,12 @@ class FakeQueue:
 
     def finish(self, target_id, *, retry, now):
         self.finished.append((target_id, retry))
+
+    def replies_due(self, now, limit):
+        return self.replies
+
+    def finish_reply(self, target_id, *, outcome, now):
+        self.replied.append((target_id, outcome))
 
 
 class FakeSender:
@@ -150,9 +160,37 @@ class ActivationDrainTest(unittest.TestCase):
         self.assertEqual(sender.sent[0], (TOKEN, ACTIVATION_TITLE, ACTIVATION_DATA))
         self.assertEqual(len(sender.sent), 3)
 
+    def test_each_unannounced_officer_reply_gets_one_push(self):
+        queue = FakeQueue(
+            [],
+            replies=[
+                ActivationTarget(5, CIPHER.encrypt(TOKEN)),
+                ActivationTarget(6, CIPHER.encrypt(TOKEN + "b")),
+                ActivationTarget(7, CIPHER.encrypt(TOKEN + "c")),
+                ActivationTarget(8, "unreadable"),
+            ],
+        )
+        sender = FakeSender(
+            [
+                PushOutcome("sent"),
+                PushOutcome("failed", "unavailable", retryable=True),
+                PushOutcome("failed", "unregistered", revoke_device=True),
+            ]
+        )
+        summary = PushDispatcher(
+            NoDeliveries(), sender, CIPHER, clock=lambda: NOW, activations=queue
+        ).drain()
+        self.assertEqual(summary["replies"], 1)
+        self.assertEqual(
+            queue.replied,
+            [(5, "sent"), (6, "retry"), (7, "invalid"), (8, "invalid")],
+        )
+        self.assertEqual(sender.sent[0], (TOKEN, REPLY_TITLE, REPLY_DATA))
+
     def test_without_activations_the_summary_is_unchanged(self):
         summary = PushDispatcher(NoDeliveries(), FakeSender([]), CIPHER).drain()
         self.assertNotIn("activations", summary)
+        self.assertNotIn("replies", summary)
 
 
 if __name__ == "__main__":

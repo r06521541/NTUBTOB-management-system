@@ -168,6 +168,48 @@ void main() {
     expect(
         find.byKey(const ValueKey('pending-review-notify-on')), findsOneWidget);
     expect(find.byKey(const ValueKey('pending-review-notify')), findsNothing);
+    expect(find.textContaining('先在下面跟幹部說說你是誰'), findsOneWidget);
+    expect(find.textContaining('可以先離開'), findsNothing);
+  });
+
+  testWidgets('after saying hello the notify line points at the replies',
+      (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final transport = _Transport()
+      ..response = const ApiResponse(200, {
+        'status': 'pending',
+        'messages': [
+          {
+            'id': 'message_1',
+            'sender': 'applicant',
+            'body': '嗨，我是假隊友',
+            'created_at': '2026-12-28T06:51:47Z',
+            'redacted': false,
+          }
+        ],
+      });
+    await tester.pumpWidget(MaterialApp(
+      theme: appTheme(Brightness.light),
+      home: PendingReviewPage(
+        client: PendingReviewClient(transport, 'fixture-review', SecureIds()),
+        onNotifyMe: () async => true,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('pending-review-notify')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('幹部的回覆也會出現在下面'), findsOneWidget);
+    expect(find.textContaining('先在下面跟幹部說說你是誰'), findsNothing);
+  });
+
+  test('pending applicant pushes each open their own notice', () {
+    expect(pendingPushNotice('account_activated')?.title, '你已經通過了！🎉');
+    expect(pendingPushNotice('review_reply')?.title, '幹部回覆你了 💬');
+    expect(pendingPushNotice('review_reply')?.key, 'review-reply');
+    expect(pendingPushNotice(null), isNull);
+    expect(pendingPushNotice('notification'), isNull);
   });
 
   testWidgets('without push the pending page has no notify button',

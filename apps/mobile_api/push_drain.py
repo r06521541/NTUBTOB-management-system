@@ -99,6 +99,8 @@ def run(engine, repository, environ: Mapping[str, str], **kwargs) -> dict:
     )
     if "activations" in summary:
         logger.info("mobile_push_drain_activations sent=%d", summary["activations"])
+    if "replies" in summary:
+        logger.info("mobile_push_drain_review_replies sent=%d", summary["replies"])
     return {"status": "completed", **summary}
 
 
