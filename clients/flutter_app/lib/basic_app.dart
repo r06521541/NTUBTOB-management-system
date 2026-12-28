@@ -112,6 +112,22 @@ Future<void> runBasicLogoutIfAllowed({
   await logout();
 }
 
+/// What an opened push for a pending applicant says, or null for other pushes.
+({String key, String title, String body})? pendingPushNotice(String? type) =>
+    switch (type) {
+      'account_activated' => (
+          key: 'account-activated',
+          title: '你已經通過了！🎉',
+          body: '幹部已經確認你的身分。用同樣的方式再登入一次，就能開始使用囉！',
+        ),
+      'review_reply' => (
+          key: 'review-reply',
+          title: '幹部回覆你了 💬',
+          body: '用同樣的方式再登入一次，就能看到幹部的回覆。',
+        ),
+      _ => null,
+    };
+
 String? pendingReviewCredential(
   LoginCoordinator? line,
   GoogleLoginCoordinator? google, [
@@ -766,11 +782,10 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
     }
   }
 
-  /// The "account activated" push: say so and lead back to sign-in.
+  /// The pending applicant's pushes: say what happened and lead to sign-in.
   void _onPushOpened(Map<String, String> data) {
-    if (data['type'] != 'account_activated' ||
-        !mounted ||
-        state == AuthViewState.authenticated) {
+    final notice = pendingPushNotice(data['type']);
+    if (notice == null || !mounted || state == AuthViewState.authenticated) {
       return;
     }
     if (state == AuthViewState.identityPending) _retirePendingReview();
@@ -779,12 +794,12 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
     unawaited(showDialog<void>(
       context: overlayContext,
       builder: (context) => AlertDialog(
-        key: const ValueKey('account-activated'),
-        title: const Text('你已經通過了！🎉'),
-        content: const Text('幹部已經確認你的身分。用同樣的方式再登入一次，就能開始使用囉！'),
+        key: ValueKey(notice.key),
+        title: Text(notice.title),
+        content: Text(notice.body),
         actions: [
           FilledButton(
-            key: const ValueKey('account-activated-login'),
+            key: ValueKey('${notice.key}-login'),
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('去登入'),
           ),

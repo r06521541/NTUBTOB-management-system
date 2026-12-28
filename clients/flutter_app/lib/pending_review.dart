@@ -237,7 +237,10 @@ class _PendingReviewPageState extends State<PendingReviewPage> {
             Row(key: const ValueKey('pending-review-notify-on'), children: [
               Icon(Icons.notifications_active_rounded, color: tokens.success),
               const SizedBox(width: 8),
-              const Expanded(child: Text('開通時會通知你，可以先離開了 🙌')),
+              Expanded(
+                  child: Text(messages.any((m) => m.sender == 'applicant')
+                      ? '開通時會通知你 🔔 幹部的回覆也會出現在下面。'
+                      : '開通時會通知你 🔔 先在下面跟幹部說說你是誰，幹部確認得更快喔 👇')),
             ])
           else ...[
             FilledButton.tonalIcon(

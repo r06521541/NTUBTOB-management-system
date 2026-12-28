@@ -156,7 +156,32 @@ class PushDispatcher:
             summary["deliveries"] += 1
         if self.activations is not None:
             summary["activations"] = self.drain_activations(limit)
+            summary["replies"] = self.drain_replies(limit)
         return summary
+
+    def drain_replies(self, limit: int) -> int:
+        """One "an officer replied" push per pending applicant's token."""
+        from .portal_data.activation_push import REPLY_BODY, REPLY_DATA, REPLY_TITLE
+
+        sent = 0
+        for target in self.activations.replies_due(self.clock(), limit):
+            try:
+                token = self.cipher.decrypt(target.token_ciphertext)
+            except PushConfigurationError:
+                outcome = PushOutcome("failed", "token_unreadable")
+            else:
+                outcome = self.sender.send(
+                    token, REPLY_TITLE, REPLY_BODY, dict(REPLY_DATA)
+                )
+            if outcome.status == "sent":
+                result = "sent"
+            elif outcome.retryable:
+                result = "retry"
+            else:
+                result = "invalid"
+            sent += int(result == "sent")
+            self.activations.finish_reply(target.id, outcome=result, now=self.clock())
+        return sent
 
     def drain_activations(self, limit: int) -> int:
         """One "account activated" push per approved applicant's token."""

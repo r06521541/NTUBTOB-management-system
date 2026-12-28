@@ -88,6 +88,9 @@ class PushDrainTest(unittest.TestCase):
                 self.limit = limit
                 return []
 
+            def replies_due(self, now, limit):
+                return []
+
         activations = Activations()
         result = push_drain.run(
             engine_at(("0016_activation_push_tokens",)),
@@ -97,6 +100,7 @@ class PushDrainTest(unittest.TestCase):
             activations=activations,
         )
         self.assertEqual(result["activations"], 0)
+        self.assertEqual(result["replies"], 0)
         self.assertEqual(activations.limit, push_drain.DEFAULT_LIMIT)
         main = Path(push_drain.__file__).read_text(encoding="utf-8")
         self.assertIn("activations=ActivationPushRepository(engine)", main)
