@@ -1,27 +1,44 @@
 # iOS App Store 上架計畫
 
-狀態：2026-12-19 草稿。整理從 TestFlight（DEC-117）走到 App Store 還缺什麼、誰做、順序。
+狀態：2026-12-29 盤點（build 1.0.0(12)）。整理從 TestFlight（DEC-117）走到 App Store 還缺什麼、誰做、順序。
 平台規則以提交當下 App Store Connect 與 [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) 為準。
 
 ## 發布方式
 
 建議用 [Unlisted App Distribution](https://developer.apple.com/support/unlisted-app-distribution/)：
 只有拿到連結的人能下載、搜尋不到，適合只給隊員用的 App；一樣要過 App Review。
-Owner 先在 Apple 網站送申請（需要 App Store Connect 已有這個 App）。
+順序是先送 App Review（Review Notes 註明要 Unlisted），再到 Apple 網站送 Unlisted 申請；還沒送審或仍是 beta 的 App 會被拒。
+送審時把發布方式設成手動，等 Unlisted 核准再上架，避免先公開出現在商店。
 
 TestFlight 可以繼續並行：每個 build 90 天到期，正式上架前隊友照常用。
 
 ## 缺口與順序
 
-| # | 項目 | 誰 | 狀態 |
+| # | 項目 | 誰 | 狀態（2026-12-29） |
 | --- | --- | --- | --- |
-| 1 | 公開隱私權政策與支援頁 | Claude／Owner 定稿 | PR #342；部署需核准 |
-| 2 | App 內可點的隱私權政策與支援連結（Guideline 5.1.1） | Claude（App） | 待做；App 目前沒有外部連結 |
-| 3 | 「用 Apple 登入」正式環境（Guideline 4.8） | Owner＋Claude | 見下節；工具 PR #343 |
-| 4 | 給審核員的帳號（Guideline 2.1） | Claude＋Owner | 方案 B（Owner 2026-12-19 選定），見下節 |
-| 5 | Repository 允許 `app-store` 打包 | Claude | 3 驗收後才做 |
-| 6 | App Store Connect：App 隱私權問卷、截圖、說明、分級、地區、審核備註 | Owner | 1–4 完成後 |
-| 7 | 送審、上架、通知隊員改裝 | Owner | 最後 |
+| 1 | 公開隱私權政策與支援頁 | Claude／Owner | 已上線、匿名可開；支援信箱與維運者名稱未設定，見「待 Owner 決定」 |
+| 2 | App 內隱私權政策與支援連結（5.1.1） | Claude | 完成（#345） |
+| 3 | 「用 Apple 登入」正式環境（4.8） | Owner＋Claude | **擋送審**：App 有按鈕，但正式 mobile-api 與 Web Portal 都沒有 Apple 設定，按了無法登入 |
+| 4 | 審核員帳號（2.1） | Claude＋Owner | 完成：審核碼已上線、「App 審核」已核可，Owner 登入過 |
+| 5 | Google 登入 | Owner | **擋送審**：OAuth 同意畫面仍是 Testing，名單外的人無法登入；要發布或先隱藏按鈕 |
+| 6 | 刪除完成的確認 | Claude | Apple 接受人工刪除，但要告知時間並在完成時確認；目前只告知 30 天、完成後自動登出，沒有明確確認 |
+| 7 | iPad | Owner 決定 | App 目前同時支援 iPhone 與 iPad，見「待 Owner 決定」 |
+| 8 | Repository 送審 gate | Claude | 3 驗收後更新 |
+| 9 | App Store Connect 資料 | Owner 填 | 草稿見「商店資料」；截圖未拍 |
+| 10 | 從未登入帳號的完整流程 | Owner | 待用 build 12 以後驗收 |
+| 11 | 送審、Unlisted 申請、上架、通知隊員 | Owner | 最後 |
+
+已確認沒問題：build 12 上傳成功（iOS 26 SDK、最低 iOS 15）、1024 圖示沒有透明層、出口合規已宣告、App 內可申請刪除帳號。
+尚未查證：App Store Connect 內已填的內容，以及 archive 的隱私 manifest 彙總結果。
+
+## 待 Owner 決定
+
+1. **iPad**：建議第一版只支援 iPhone（iPad 仍能以相容模式執行）。依 Apple 的 QA1623，上架後不能用更新移除已支援的裝置，
+   所以要在第一次上架前決定。保留 iPad 就要在 iPad 上驗收並提供 13 吋截圖。
+2. **聯絡資料**：建議提供一個支援信箱（`WEB_PORTAL_SUPPORT_EMAIL`），審核員不一定有 LINE；
+   維運者名稱（`WEB_PORTAL_OPERATOR_NAME`）會公開，未設定時顯示「球隊隊務系統維運者」。
+3. **審核員看得到真實名單**：審核帳號會看到賽程與隊員姓名。接受就不用改；不接受要另做示範資料。
+4. **Google 登入**：發布 OAuth 同意畫面，或第一版先隱藏 Google 按鈕。
 
 ## 「用 Apple 登入」正式環境
 
@@ -75,7 +92,8 @@ App 提供 LINE（以及之後的 Google）登入，依 Guideline 4.8 要同時�
 4. Owner 用 App 的審核碼登入一次 → 出現待核准 → 在 Portal「待審核身分」（或 App「成員資格管理」）找到「App 審核碼」申請，
    按「核可為非會員」，顯示名稱填「App 審核」、不勾任何資格（會建立一位 Basic 人員；第 1 步可省略）→ 再用審核碼登入一次就能進入。
 5. 送審時把審核碼寫在 App Store Connect 的 Review Notes（只在 Console，不進 repository）。
-6. 審核通過後移除 Secret 掛載重新部署，或在 Portal 撤銷這個身分；兩者都會讓審核碼失效。
+   審核期間不要撤銷「App 審核」身分，也不要停用這個 Secret；之後每次更新送審都要能用。
+6. 不再需要審核登入時移除 Secret 掛載重新部署，或在 Portal 撤銷這個身分；兩者都會讓審核碼失效。下次送審前要恢復。
 
 ## 商店資料
 
@@ -83,9 +101,54 @@ App 提供 LINE（以及之後的 Google）登入，依 Guideline 4.8 要同時�
 - 支援 URL：`https://web-portal-556891917512.asia-southeast1.run.app/support`
 - 帳號刪除說明：`https://web-portal-556891917512.asia-southeast1.run.app/support#delete-account`
 - App 隱私權問卷依 [MOBILE_PRIVACY_DRAFT](MOBILE_PRIVACY_DRAFT.md) 的資料盤點逐項填，送審 build 要重新核對。
-- 截圖用送審 build 實機拍，不用舊版或假資料畫面。
+- 截圖用送審 build 的畫面，但帳號與隊員資料要是虛構的（Guideline 2.3.9），不能出現真實隊員姓名。
+  iPhone 至少一張 Apple 當下要求的尺寸；支援 iPad 時另需 13 吋。
 
-## Repository 打包（第 5 項，Apple 登入驗收後）
+### 商店文字草稿（待 Owner 定稿）
+
+| 欄位 | 草稿 |
+| --- | --- |
+| 名稱 | `臺大校友比賽報你知`（與手機上顯示的名稱一致） |
+| 副標 | `臺大棒球校友隊隊務平台` |
+| 類別／價格 | 運動／免費，無 App 內購買 |
+| 關鍵字 | `棒球,校友隊,賽程,出席,隊務` |
+
+說明：
+
+> 臺大棒球校友隊隊員專用的隊務 App。
+>
+> ・查看賽程、時間與場地
+> ・回覆比賽與活動的出席
+> ・接收比賽邀請、賽前提醒與異動通知
+> ・幹部安排活動、查看出席狀況
+>
+> 首次登入需要球隊幹部確認身分。非本隊成員無法使用。
+
+Review Notes（審核碼只在 Console 填入）：
+
+> This app is for members of one amateur alumni baseball team and is intended for unlisted distribution.
+> New accounts must be approved by a team officer, so signing in with your own account shows a pending screen.
+>
+> To review the app: tap "審核碼登入" (Review code sign-in) at the bottom of the login screen and enter the code: [CODE].
+> This opens an approved member account with the schedule, attendance replies and notifications.
+>
+> Account deletion: 我的 (Me) > 支援與 App 資訊 (Support and app info) > 刪除申請與狀態 (Deletion request and status).
+> An administrator completes the request within 30 days. The app states this before the request is submitted.
+
+### App 隱私權問卷草稿
+
+追蹤全部答「否」；下列都與使用者身分連結，用途都是「App 功能」。送出前依 Console 當下定義與送審 build 重新核對。
+
+| Apple 資料類型 | 本服務的資料 |
+| --- | --- |
+| 姓名 | 隊員姓名或暱稱 |
+| 使用者 ID | LINE／Google／Apple 登入識別碼、隊員編號 |
+| 裝置 ID | 安裝識別碼、推播識別碼 |
+| 其他使用者內容 | 出席回覆、身分審核對話、活動內容 |
+
+不收集：定位、聯絡人、照片、財務、健康、瀏覽紀錄、當機資料（只存本機）。LINE、Google、Firebase SDK 的揭露仍要對照各自官方文件。
+
+## Repository 打包（第 8 項，Apple 登入驗收後）
 
 `clients/flutter_app/ios/validate_store_release_config.sh` 只在下列條件都成立時允許 `production:app-store`：
 `StoreReleaseContract.xcconfig` 改成 `ready`、Dart define `APPLE_SIGN_IN_RUNTIME_IMPLEMENTED=true`、
