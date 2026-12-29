@@ -142,6 +142,8 @@ if apple_lifecycle_configuration_is_valid(apple_values, refresh_replay_key):
             client_secret=apple_values["client_secret"],
         ),
         audience=apple_audience,
+        # DEC-112: an unknown Apple user becomes a pending identity, never a member.
+        allow_first_login=True,
     )
     apple_notifications = AppleNotificationService(
         repository,
