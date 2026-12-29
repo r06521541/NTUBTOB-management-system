@@ -197,7 +197,7 @@ class AccountDeletionCompletedNotice extends StatelessWidget {
           ),
         ]),
         const SizedBox(height: 6),
-        Text('你的登入身分與 App 資料已經刪除，謝謝你使用。',
+        Text('你的登入身分與 App 資料已經刪除，謝謝你的使用。',
             textAlign: TextAlign.center,
             style: textTheme.bodyMedium?.copyWith(color: tokens.muted)),
         TextButton(
