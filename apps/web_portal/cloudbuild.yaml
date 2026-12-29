@@ -79,7 +79,7 @@ steps:
     args:
     - '-c'
     - |
-      secret_bindings="DSN_PASSWORD=supabase-database-password:latest,LINE_LOGIN_CHANNEL_SECRET=${_WEB_PORTAL_LINE_LOGIN_SECRET_REF},SECRET_KEY=${_WEB_PORTAL_SESSION_SECRET_REF},WEATHER_API_KEY=${_WEB_PORTAL_WEATHER_SECRET_REF}"
+      secret_bindings="DSN_PASSWORD=supabase-database-password:latest,LINE_LOGIN_CHANNEL_SECRET=${_WEB_PORTAL_LINE_LOGIN_SECRET_REF},SECRET_KEY=${_WEB_PORTAL_SESSION_SECRET_REF},WEATHER_API_KEY=${_WEB_PORTAL_WEATHER_SECRET_REF},MOBILE_API_APPLE_CLIENT_SECRET=mobile-api-apple-client-secret:latest,MOBILE_API_APPLE_PROVIDER_CREDENTIAL_KEY=mobile-api-apple-provider-credential-key:latest"
       identity_cleanup=()
       if [[ '${_WEB_IDENTITY_LINK_MODE}' == 'enabled' ]]; then
         secret_bindings+=",WEB_IDENTITY_LINK_GOOGLE_CLIENT_SECRET=${_WEB_IDENTITY_LINK_GOOGLE_SECRET_REF},WEB_IDENTITY_LINK_LINE_CLIENT_SECRET=${_WEB_IDENTITY_LINK_LINE_SECRET_REF}"

@@ -7,7 +7,8 @@
     root.querySelectorAll('form[method="post"]').forEach((form, index) => {
         const submit = form.querySelector('button[type="submit"], button:not([type])');
         if (!submit) return;
-        const label = submit.textContent.trim() || "開啟操作";
+        const label =
+            form.dataset.dialogLabel || submit.textContent.trim() || "開啟操作";
         const dialog = document.createElement("dialog");
         dialog.className = "portal-action-dialog";
         dialog.setAttribute("aria-labelledby", `identity-dialog-title-${index}`);

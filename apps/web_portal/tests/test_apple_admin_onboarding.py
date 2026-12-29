@@ -2,6 +2,7 @@
 
 import os
 import unittest
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -110,6 +111,31 @@ class AppleAdminOnboardingRoutesTests(unittest.TestCase):
         self.assertNotIn('value="unlink"', body)
         self.assertNotIn('value="remap"', body)
         self.assertIn("不會自動變成管理員", body)
+
+    def test_card_shows_the_conversation_and_a_clear_reply_button(self):
+        created_at = datetime(2026, 12, 29, 17, 31, tzinfo=timezone.utc)
+        self.repository.review_messages.return_value = [
+            SimpleNamespace(
+                sender_role="applicant",
+                body="<b>我是虛構學長</b>",
+                created_at=created_at,
+                redacted=False,
+            ),
+            SimpleNamespace(
+                sender_role="admin", body=None, created_at=created_at, redacted=True
+            ),
+        ]
+        body = self.client.get("/manage/pending-identities").get_data(as_text=True)
+        self.repository.review_messages.assert_called_once_with(81)
+        self.assertIn("&lt;b&gt;我是虛構學長&lt;/b&gt;", body)
+        self.assertIn("這則訊息已經過了保存期限", body)
+        # Forms collapse into buttons; this one must not be named just "送出".
+        self.assertIn('data-dialog-label="回覆申請者"', body)
+
+    def test_card_says_when_the_applicant_has_not_written(self):
+        self.repository.review_messages.return_value = []
+        body = self.client.get("/manage/pending-identities").get_data(as_text=True)
+        self.assertIn("申請者還沒留言", body)
 
     def test_member_approval_uses_existing_protected_route(self):
         response = self.post("approve_member", member_id="8")

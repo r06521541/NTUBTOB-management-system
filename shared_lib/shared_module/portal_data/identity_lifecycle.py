@@ -769,7 +769,7 @@ class IdentityLifecycleRepository:
                             legacy.nickname
                             if legacy
                             else {
-                                "apple": "Apple applicant",
+                                "apple": f"Apple 申請者 #{identity.id}",
                                 "google": "App 審核碼",
                             }.get(identity.provider, "LINE applicant")
                         ),

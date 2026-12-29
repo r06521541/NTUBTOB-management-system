@@ -115,6 +115,7 @@ class FakeRunner:
         service_url=SERVICE_URL,
         identity_link_mode=IDENTITY_LINK_MODE_ENABLED,
         disabled_identity_drift=None,
+        apple_audience="tw.org.ntubtob.portal",
     ):
         self.root = root
         self.dirty = dirty
@@ -137,12 +138,17 @@ class FakeRunner:
         self.service_url = service_url
         self.identity_link_mode = identity_link_mode
         self.disabled_identity_drift = disabled_identity_drift
+        self.apple_audience = apple_audience
 
     def env_entries(self):
         entries = [
             {"name": name, "value": "fixture-plain-value"}
             for name in deploy.REQUIRED_PLAIN_KEYS
         ]
+        if self.apple_audience is not None:
+            entries.append(
+                {"name": "MOBILE_API_APPLE_AUDIENCE", "value": self.apple_audience}
+            )
         exact_plain = {
             "WEB_IDENTITY_LINK_GOOGLE_CLIENT_ID": GOOGLE_CLIENT_ID,
             "WEB_IDENTITY_LINK_GOOGLE_REDIRECT_URI": GOOGLE_REDIRECT,
@@ -167,6 +173,10 @@ class FakeRunner:
             "LINE_LOGIN_CHANNEL_SECRET": LINE_REF,
             "SECRET_KEY": SESSION_REF,
             "WEATHER_API_KEY": WEATHER_REF,
+            "MOBILE_API_APPLE_CLIENT_SECRET": "mobile-api-apple-client-secret:latest",
+            "MOBILE_API_APPLE_PROVIDER_CREDENTIAL_KEY": (
+                "mobile-api-apple-provider-credential-key:latest"
+            ),
             "WEB_IDENTITY_LINK_GOOGLE_CLIENT_SECRET": GOOGLE_IDENTITY_REF,
             "WEB_IDENTITY_LINK_LINE_CLIENT_SECRET": LINE_IDENTITY_REF,
         }
@@ -641,6 +651,7 @@ class WebPortalDeploymentWrapperTests(unittest.TestCase):
         self.assertEqual(
             self.temporary_env.read_text(),
             "SAFE_SETTING: kept\n"
+            'MOBILE_API_APPLE_AUDIENCE: "tw.org.ntubtob.portal"\n'
             'PORTAL_DATA_PHASE_C_ENABLED: "true"\n'
             'PORTAL_DATA_ROLLOUT_FREEZE_ENABLED: "false"\n'
             'WEB_PORTAL_IDENTITY_MAINTENANCE_ENABLED: "false"\n',
@@ -650,6 +661,27 @@ class WebPortalDeploymentWrapperTests(unittest.TestCase):
         self.assertNotIn("WEATHER_API_KEY", rendered)
         self.assertNotIn("fixture-google-secret", rendered)
         self.assertNotIn("fixture-line-identity-secret", rendered)
+
+    def test_deployment_keeps_the_apple_revocation_settings(self):
+        source = self.root / "envs" / "web_portal" / ".env.yaml"
+        with source.open("a", encoding="utf-8") as output:
+            output.write("MOBILE_API_APPLE_AUDIENCE: stale")
+        deploy.write_filtered_env(source, self.temporary_env)
+        lines = self.temporary_env.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(
+            [line for line in lines if "APPLE" in line],
+            ['MOBILE_API_APPLE_AUDIENCE: "tw.org.ntubtob.portal"'],
+        )
+        cloudbuild = (
+            Path(deploy.__file__).parents[1] / "apps/web_portal/cloudbuild.yaml"
+        ).read_text(encoding="utf-8")
+        for name, reference in deploy.APPLE_SECRET_REFS.items():
+            self.assertIn(f"{name}={reference}", cloudbuild)
+
+    def test_revision_without_the_apple_audience_is_rejected(self):
+        self.temporary_env.unlink(missing_ok=True)
+        with self.assertRaises(deploy.DeploymentStageError):
+            self.execute(FakeRunner(self.root, apple_audience=None))
 
     def test_filtered_env_replaces_identity_plain_values_exactly(self):
         source = self.root / "envs" / "web_portal" / ".env.yaml"

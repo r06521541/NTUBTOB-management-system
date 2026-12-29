@@ -368,7 +368,7 @@ class AppleAdminApprovalUnitTests(unittest.TestCase):
         result = self.repository.admin_dashboard(11)
         row = result["identities"][0]
         self.assertEqual(row["provider"], "apple")
-        self.assertEqual(row["nickname"], "Apple applicant")
+        self.assertEqual(row["nickname"], f"Apple 申請者 #{self.identity.id}")
         self.assertNotIn(self.identity.provider_subject, repr(result))
         statement = self.session.execute.call_args_list[0].args[0]
         sql = str(
@@ -533,7 +533,7 @@ class AppleAdminApprovalPostgresTests(unittest.TestCase):
             ]
             if row["identity_id"] == identity_id
         )
-        self.assertEqual(item["nickname"], "Apple applicant")
+        self.assertEqual(item["nickname"], f"Apple 申請者 #{identity_id}")
         self.assertFalse(item["ignored"])
         principal = self.repository.approve_non_member(
             self.admin_person_id,
