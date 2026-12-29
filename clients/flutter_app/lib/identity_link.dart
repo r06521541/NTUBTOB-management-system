@@ -63,6 +63,7 @@ class IdentityLinkController extends ChangeNotifier {
       this.onRecovered,
       this.onTerminalSession,
       this.online = true,
+      this.googleOffered = true,
       DateTime Function()? clock})
       : clock = clock ?? DateTime.now;
   final ApiTransport transport;
@@ -75,6 +76,7 @@ class IdentityLinkController extends ChangeNotifier {
   final Future<void> Function()? onRecovered;
   final Future<void> Function()? onTerminalSession;
   final bool online;
+  final bool googleOffered;
   final DateTime Function() clock;
   IdentityLinkStage stage = IdentityLinkStage.idle;
   IdentityLinkFailure? failure;
@@ -85,6 +87,12 @@ class IdentityLinkController extends ChangeNotifier {
   bool linkedMethodsLoaded = false;
   int _generation = 0;
   DateTime? _expiresAt;
+
+  bool offers(LoginProvider provider, String platform) => switch (provider) {
+        LoginProvider.line => true,
+        LoginProvider.google => googleOffered,
+        LoginProvider.apple => platform == 'ios',
+      };
 
   bool _isExpired() => _expiresAt != null && !clock().isBefore(_expiresAt!);
 
@@ -464,7 +472,7 @@ class IdentityLinkPanel extends StatelessWidget {
           ],
           if (controller.stage == IdentityLinkStage.idle && controller.online)
             for (final provider in LoginProvider.values
-                .where((provider) => _providerSupported(provider, platform)))
+                .where((provider) => controller.offers(provider, platform)))
               if ((recovery || controller.linkedMethodsLoaded) &&
                   (recovery ||
                       !controller.linkedMethods
@@ -477,7 +485,7 @@ class IdentityLinkPanel extends StatelessWidget {
           if (controller.stage == IdentityLinkStage.candidateReady)
             for (final provider in LoginProvider.values.where((provider) =>
                 provider != controller.candidateProvider &&
-                _providerSupported(provider, platform)))
+                controller.offers(provider, platform)))
               ElevatedButton(
                   key: ValueKey('identity-link-proof-${provider.name}'),
                   onPressed: () => controller.prove(provider),
@@ -510,9 +518,6 @@ class IdentityLinkPanel extends StatelessWidget {
         ]),
       );
 }
-
-bool _providerSupported(LoginProvider provider, String platform) =>
-    provider != LoginProvider.apple || platform == 'ios';
 
 String _providerLabel(LoginProvider provider) => switch (provider) {
       LoginProvider.line => 'LINE',

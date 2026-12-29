@@ -9,6 +9,9 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import text
 
+from shared_lib.shared_module.portal_data.account_deletion import (
+    AccountDeletionRepository,
+)
 from shared_lib.shared_module.portal_data.account_deletion_execution import (
     AccountDeletionError,
     AccountDeletionExecutor,
@@ -194,7 +197,12 @@ class AccountDeletionExecutorPostgresTests(unittest.TestCase):
         self.assertEqual(item.providers, ("apple", "line"))
 
     def test_execute_deletes_account_and_keeps_team_person(self):
+        receipts = AccountDeletionRepository(self.engine)
+        request_id = self.target["request_id"]
+        self.assertEqual(receipts.outcome(request_id), "requested")
         result = self.executor.execute(self.admin_person_id, self.target["request_id"])
+        self.assertEqual(receipts.outcome(request_id), "completed")
+        self.assertEqual(receipts.outcome(str(uuid4())), "unknown")
         self.assertEqual((result.identities, result.sessions), (2, 1))
         self.assertEqual(self.revoked, [b"fake-sealed-token"])
         person_id = self.target["person_id"]

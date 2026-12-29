@@ -131,6 +131,7 @@ void main() {
   test('HTTP client is exact self scope, fixed body and stable request key',
       () async {
     final requests = <http.Request>[];
+    final remembered = <String>[];
     final httpClient = MockClient((request) async {
       requests.add(request);
       return http.Response(
@@ -145,11 +146,14 @@ void main() {
     );
     await session.accept(_session);
     final client = AccountDeletionClient(session,
-        isOnline: () => true, requestId: () => _id);
+        isOnline: () => true,
+        requestId: () => _id,
+        onReceipt: (id) async => remembered.add(id));
     expect((await client.read())!.id, _id);
     expect((await client.request(confirmed: true)).id, _id);
     expect((await client.request(confirmed: true)).id, _id);
     expect(requests, hasLength(3));
+    expect(remembered, [_id, _id, _id]);
     for (final request in requests) {
       expect(request.url.path, '/api/v1/me/account-deletion');
       expect(request.url.query, isEmpty);

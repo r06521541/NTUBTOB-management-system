@@ -17,6 +17,7 @@ from ..mobile_api import (
     utc_now,
 )
 from .models import (
+    AccessAuditRecord,
     AccountDeletionRequestRecord,
     AuthIdentityRecord,
     MobileSessionRecord,
@@ -36,6 +37,27 @@ class AccountDeletionRepository:
         result = self._current_request(principal, create=True)
         assert result is not None
         return result
+
+    def outcome(self, request_id: str) -> str:
+        try:
+            with Session(self.engine) as session:
+                # The executor removes the request and writes its audits in one
+                # transaction; checking in this order never misses a completion.
+                pending = session.get(AccountDeletionRequestRecord, request_id)
+                if pending is not None:
+                    return "requested"
+                completed = session.scalar(
+                    select(AccessAuditRecord.id)
+                    .where(
+                        AccessAuditRecord.request_id.startswith(
+                            f"account-deletion-{request_id}-", autoescape=True
+                        )
+                    )
+                    .limit(1)
+                )
+                return "unknown" if completed is None else "completed"
+        except SQLAlchemyError:
+            raise AccountDeletionUnavailable() from None
 
     def _current_request(
         self, principal: MobilePrincipal, *, create: bool

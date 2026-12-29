@@ -35,6 +35,15 @@ class AccountDeletionStore(Protocol):
 
     def request(self, principal: MobilePrincipal) -> AccountDeletionRequest: ...
 
+    def outcome(self, request_id: str) -> str: ...
+
+
+def _canonical_uuid(value: object) -> bool:
+    try:
+        return isinstance(value, str) and len(value) == 36 and str(UUID(value)) == value
+    except ValueError:
+        return False
+
 
 class AccountDeletionService:
     def __init__(self, repository: AccountDeletionStore):
@@ -44,20 +53,23 @@ class AccountDeletionService:
         record = self.repository.status(principal)
         return {"request": None if record is None else record.public()}
 
+    def outcome(self, request_id: object) -> dict:
+        """Tell a signed-out device whether its own request was carried out.
+
+        Deletion removes every session, so the random receipt ID is the only
+        thing the device still holds. The answer names no person or account.
+        """
+        if not _canonical_uuid(request_id):
+            raise InvalidArgument("canonical UUID deletion request id required")
+        return {"status": self.repository.outcome(request_id)}
+
     def request(
         self, principal: MobilePrincipal, confirmed: object, idempotency_key: object
     ) -> dict:
         if confirmed is not True:
             raise InvalidArgument("explicit confirmation required")
-        try:
-            if (
-                not isinstance(idempotency_key, str)
-                or len(idempotency_key) != 36
-                or str(UUID(idempotency_key)) != idempotency_key
-            ):
-                raise ValueError
-        except (ValueError, AttributeError, TypeError):
-            raise InvalidArgument("canonical UUID Idempotency-Key required") from None
+        if not _canonical_uuid(idempotency_key):
+            raise InvalidArgument("canonical UUID Idempotency-Key required")
         # The only valid command has a constant body. One durable request per
         # Person therefore deduplicates every key and every device, without
         # retaining keys or depending on short-lived session replay records.

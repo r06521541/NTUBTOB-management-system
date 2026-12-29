@@ -46,6 +46,10 @@ class Dependencies:
 
 def create_app(dependencies: Dependencies) -> Flask:
     app = Flask(__name__)
+    account_deletion_paths = {
+        "/api/v1/me/account-deletion",
+        "/api/v1/account-deletion/status",
+    }
 
     @app.before_request
     def require_revision():
@@ -55,7 +59,7 @@ def create_app(dependencies: Dependencies) -> Flask:
             except Exception:
                 ready = False
             if not ready:
-                if request.path == "/api/v1/me/account-deletion":
+                if request.path in account_deletion_paths:
                     raise AccountDeletionUnavailable()
                 raise MobileApiError("required database revision is unavailable")
 
@@ -142,7 +146,7 @@ def create_app(dependencies: Dependencies) -> Flask:
 
     @app.after_request
     def account_deletion_no_store(response):
-        if request.path == "/api/v1/me/account-deletion":
+        if request.path in account_deletion_paths:
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -153,13 +157,13 @@ def create_app(dependencies: Dependencies) -> Flask:
             raise InvalidArgument("query parameters are not supported")
         return dependencies.account_deletion
 
-    def deletion_confirmation():
-        # Read at most one small confirmation document, including chunked input.
+    def deletion_field(name):
+        # Read at most one small single-field document, including chunked input.
         if not request.is_json or (request.content_length or 0) > 256:
-            raise MalformedRequest("bounded JSON confirmation required")
+            raise MalformedRequest("bounded JSON document required")
         data = request.stream.read(257)
         if len(data) > 256:
-            raise MalformedRequest("bounded JSON confirmation required")
+            raise MalformedRequest("bounded JSON document required")
 
         def unique_object(pairs):
             result = {}
@@ -175,9 +179,9 @@ def create_app(dependencies: Dependencies) -> Flask:
             raise MalformedRequest("JSON object with unique fields required") from None
         if not isinstance(body, dict):
             raise MalformedRequest("JSON object required")
-        if set(body) != {"confirmed"}:
-            raise InvalidArgument("exact confirmation field required")
-        return body["confirmed"]
+        if set(body) != {name}:
+            raise InvalidArgument(f"exact {name} field required")
+        return body[name]
 
     def authenticate_review():
         if dependencies.review is None:
@@ -505,12 +509,18 @@ def create_app(dependencies: Dependencies) -> Flask:
             jsonify(
                 service.request(
                     principal,
-                    deletion_confirmation(),
+                    deletion_field("confirmed"),
                     request.headers.get("Idempotency-Key", ""),
                 )
             ),
             202,
         )
+
+    @app.post("/api/v1/account-deletion/status")
+    def account_deletion_outcome():
+        # No Bearer: a completed deletion has already removed every session.
+        service = account_deletion_service()
+        return jsonify(service.outcome(deletion_field("id")))
 
     @app.get("/api/v1/auth/line/review")
     def pending_review():

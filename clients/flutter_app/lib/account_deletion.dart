@@ -84,6 +84,7 @@ class AccountDeletionClient implements AccountDeletionPort {
     this.session, {
     required bool Function() isOnline,
     String Function()? requestId,
+    this.onReceipt,
   })  : _isOnline = isOnline,
         _requestId = requestId ?? _newRequestId,
         _generation = session.generation;
@@ -91,6 +92,10 @@ class AccountDeletionClient implements AccountDeletionPort {
   final SessionController session;
   final bool Function() _isOnline;
   final String Function() _requestId;
+
+  /// Lets the app remember the request, so that it can still confirm the
+  /// deletion after the account and its session are gone.
+  final Future<void> Function(String id)? onReceipt;
   final int _generation;
   String? _key;
 
@@ -118,7 +123,9 @@ class AccountDeletionClient implements AccountDeletionPort {
     final response = await session.authorized('GET', '/me/account-deletion');
     requireCurrent();
     if (response.status != 200) throw const AccountDeletionUnavailable();
-    return AccountDeletionReceipt.parse(response.body);
+    final receipt = AccountDeletionReceipt.parse(response.body);
+    if (receipt != null) await onReceipt?.call(receipt.id);
+    return receipt;
   }
 
   @override
@@ -142,6 +149,7 @@ class AccountDeletionClient implements AccountDeletionPort {
       }
       final receipt = AccountDeletionReceipt.parse(response.body);
       if (receipt == null) throw const AccountDeletionOutcomeUncertain();
+      await onReceipt?.call(receipt.id);
       return receipt;
     } on SessionSupersededException {
       rethrow;
@@ -152,6 +160,53 @@ class AccountDeletionClient implements AccountDeletionPort {
       // Even malformed/failed responses cannot prove that POST did not commit.
       throw const AccountDeletionOutcomeUncertain();
     }
+  }
+}
+
+/// Whether the remembered request was carried out. Any doubt answers false.
+Future<bool> accountDeletionCompleted(ApiTransport api, String id) async {
+  try {
+    final response =
+        await api.send('POST', '/account-deletion/status', body: {'id': id});
+    return response.status == 200 && response.body?['status'] == 'completed';
+  } on Object {
+    return false;
+  }
+}
+
+/// Shown on the sign-in screen once the requested deletion is done.
+class AccountDeletionCompletedNotice extends StatelessWidget {
+  const AccountDeletionCompletedNotice({super.key, required this.onDismiss});
+
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    final textTheme = Theme.of(context).textTheme;
+    return Semantics(
+      liveRegion: true,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.check_circle_outline, size: 20, color: tokens.success),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text('帳號已刪除完成',
+                style: textTheme.titleSmall?.copyWith(
+                    color: tokens.text, fontWeight: FontWeight.w700)),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        Text('你的登入身分與 App 資料已經刪除，謝謝你的使用。',
+            textAlign: TextAlign.center,
+            style: textTheme.bodyMedium?.copyWith(color: tokens.muted)),
+        TextButton(
+          key: const ValueKey('account-deletion-completed-dismiss'),
+          onPressed: onDismiss,
+          child: const Text('知道了'),
+        ),
+      ]),
+    );
   }
 }
 
@@ -270,7 +325,7 @@ class _AccountDeletionPageState extends State<AccountDeletionPage> {
         title: const Text('確認提出刪除申請？'),
         content:
             const Text('送出後，管理員會在 30 天內刪除此帳號的登入身分、App 登入狀態、裝置推播資料與 Apple 授權。'
-                '球隊名冊與出席紀錄由球隊保留。刪除完成後，此帳號將無法再登入。'),
+                '球隊名冊與出席紀錄由球隊保留。完成後 App 會自動登出，並在登入頁告訴你已刪除完成。'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),

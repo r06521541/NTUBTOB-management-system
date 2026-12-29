@@ -350,6 +350,39 @@ void main() {
         '哈囉');
   });
 
+  for (final (provider, nickname, prefilled) in const [
+    ('apple', 'Apple 申請者 #9', ''),
+    ('line', '阿明', '阿明'),
+  ]) {
+    testWidgets('approving a $provider applicant prefills only a real name',
+        (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: PendingIdentityPage(
+          client: FakeMembershipAdmin(),
+          identity: PendingIdentity(
+              identityId: 'identity_9',
+              provider: provider,
+              nickname: nickname,
+              stale: false),
+          targets: const [],
+          writesEnabled: true,
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('identity-approve')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('非隊員'));
+      await tester.pumpAndSettle();
+      expect(
+          tester
+              .widget<TextField>(
+                  find.byKey(const ValueKey('approval-display-name')))
+              .controller!
+              .text,
+          prefilled);
+    });
+  }
+
   testWidgets('without identity maintenance the conversation is read-only',
       (tester) async {
     await tester.pumpWidget(MaterialApp(

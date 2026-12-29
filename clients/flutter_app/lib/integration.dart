@@ -72,6 +72,10 @@ class AppConfig {
         googleClientId, googleServerClientId);
   }
 
+  /// The production Google OAuth app only admits listed testers, so teammates
+  /// and App Review must not be offered a sign-in that fails.
+  bool get googleSignInOffered => flavor != AppFlavor.production;
+
   static AppConfig fromEnvironment() => parse(
         flavor: const String.fromEnvironment('APP_FLAVOR'),
         mode: const String.fromEnvironment('CLIENT_MODE'),
