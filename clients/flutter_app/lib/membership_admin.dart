@@ -1170,8 +1170,10 @@ class _IdentityApprovalSheetState extends State<_IdentityApprovalSheet> {
   String kind = 'member';
   MemberTarget? target;
   String query = '';
-  late final TextEditingController name =
-      TextEditingController(text: widget.identity.nickname);
+  // Only LINE gives a real nickname; other providers show a label such as
+  // "Apple 申請者 #12", which must not become someone's display name.
+  late final TextEditingController name = TextEditingController(
+      text: widget.identity.provider == 'line' ? widget.identity.nickname : '');
   final TextEditingController reason = TextEditingController();
   final Set<String> extras = {};
   bool busy = false;
