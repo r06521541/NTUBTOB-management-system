@@ -45,6 +45,16 @@ ROLLOUT_ENV_KEYS = (
     "PORTAL_DATA_ROLLOUT_FREEZE_ENABLED",
     "WEB_PORTAL_IDENTITY_MAINTENANCE_ENABLED",
 )
+# Account deletion needs these to revoke Apple access; without them it refuses.
+# cloudbuild.yaml binds the same Secret references.
+APPLE_AUDIENCE_KEY = "MOBILE_API_APPLE_AUDIENCE"
+APPLE_AUDIENCE = "tw.org.ntubtob.portal"
+APPLE_SECRET_REFS = {
+    "MOBILE_API_APPLE_CLIENT_SECRET": "mobile-api-apple-client-secret:latest",
+    "MOBILE_API_APPLE_PROVIDER_CREDENTIAL_KEY": (
+        "mobile-api-apple-provider-credential-key:latest"
+    ),
+}
 IDENTITY_LINK_PLAIN_KEYS = frozenset(
     {
         "WEB_IDENTITY_LINK_GOOGLE_CLIENT_ID",
@@ -301,9 +311,13 @@ def write_filtered_env(
     excluded = (
         EXCLUDED_ENV_KEYS
         | IDENTITY_LINK_ENV_KEYS
+        | {APPLE_AUDIENCE_KEY, *APPLE_SECRET_REFS}
         | frozenset(ROLLOUT_ENV_KEYS if rollout_values else ())
     )
     filtered = [line for line in lines if parse_env_key(line) not in excluded]
+    if filtered and not filtered[-1].endswith("\n"):
+        filtered[-1] += "\n"
+    filtered.append(f'{APPLE_AUDIENCE_KEY}: "{APPLE_AUDIENCE}"\n')
     if rollout_values is not None:
         if set(rollout_values) != set(ROLLOUT_ENV_KEYS):
             raise DeploymentError("Approved rollout vector is incomplete")
@@ -502,6 +516,7 @@ def validate_revision_contract(
         "LINE_LOGIN_CHANNEL_SECRET": line_secret_ref,
         "SECRET_KEY": session_secret_ref,
         "WEATHER_API_KEY": weather_secret_ref,
+        **APPLE_SECRET_REFS,
     }
     if identity_link_mode == "enabled":
         expected_secrets.update(
@@ -519,6 +534,8 @@ def validate_revision_contract(
         entry = by_name.get(name, {})
         if "value" not in entry or secret_reference(entry) is not None:
             raise DeploymentError(f"Runtime plain configuration is missing: {name}")
+    if by_name.get(APPLE_AUDIENCE_KEY, {}).get("value") != APPLE_AUDIENCE:
+        raise DeploymentError("Runtime Apple audience is missing or invalid")
     if identity_link_mode == "enabled":
         for name, expected_value in oauth_plain_values.items():
             entry = by_name.get(name, {})

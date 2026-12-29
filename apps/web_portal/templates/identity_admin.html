@@ -45,6 +45,16 @@
                 <p class="portal-muted">這是預覽用的範例，不是真的申請，無法操作。</p>
                 <a class="portal-button portal-button-secondary" href="{{ url_for('local_preview_identity_review') }}">查看核可對話效果</a>
             {% else %}
+            {% if item.messages|default(()) %}
+                <h4>對話</h4>
+                <ol class="identity-conversation">
+                    {% for message in item.messages %}
+                        <li><strong>{{ '管理員' if message.sender_role == 'admin' else '申請者' }}</strong>：{{ '這則訊息已經過了保存期限' if message.redacted else message.body }} <small>{{ message.created_at|local_time }}</small></li>
+                    {% endfor %}
+                </ol>
+            {% elif item.review_status == 'open' and pending_only|default(false) %}
+                <p class="portal-muted">申請者還沒留言。</p>
+            {% endif %}
             {% if provider == 'line' or not item.person_id %}
             <form method="post" action="{{ url_for('identity_admin_action') }}">
                 <fieldset class="portal-control-fieldset"{% if not identity_maintenance_enabled %} disabled{% endif %}>
@@ -166,7 +176,7 @@
                 <p>你現在登入用的 LINE 不能重新配對。</p>
             {% endif %}
             {% if item.review_status == 'open' %}
-                <form method="post" action="{{ url_for('identity_admin_action') }}">
+                <form method="post" data-dialog-label="回覆申請者" action="{{ url_for('identity_admin_action') }}">
                     <fieldset class="portal-control-fieldset"{% if not identity_maintenance_enabled %} disabled{% endif %}>
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                     <input type="hidden" name="identity_id" value="{{ item.identity_id }}" />
@@ -175,7 +185,7 @@
                            value="review-admin-{{ item.identity_id }}-{{ request_nonce }}" />
                     <input type="hidden" name="action" value="review_message" />
                     <label>
-                        回覆申請者
+                        回覆內容（會出現在對方的待核准頁，不會傳到 LINE 聊天室）
                         <textarea name="message" minlength="1" maxlength="1000" required></textarea>
                     </label>
                     <button {% if not identity_maintenance_enabled %}disabled{% endif %}>送出</button>

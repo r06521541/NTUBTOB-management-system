@@ -2486,7 +2486,15 @@ def admin_pending_identities():
         repository.admin_dashboard(actor_person_id)
     )
     pending_identities = tuple(
-        item
+        {
+            **item,
+            "messages": (
+                tuple(repository.review_messages(item["identity_id"]))
+                if item.get("review_status") == "open"
+                and not item.get("fictional_sample")
+                else ()
+            ),
+        }
         for item in dashboard["identities"]
         if item["identity_status"] == "pending" or item["review_status"] == "open"
     )
