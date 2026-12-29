@@ -255,6 +255,8 @@ class OpenApiContractTest(unittest.TestCase):
             bootstrap,
         )
         self.assertNotIn('required("MOBILE_API_APPLE_AUDIENCE")', bootstrap)
+        # DEC-112: a new Apple user must reach review, not "account unavailable".
+        self.assertIn("allow_first_login=True", bootstrap)
         self.assertNotIn("MOBILE_LINE_PUBLIC_KEY", bootstrap + env_example)
         self.assertIn('MOBILE_API_APPLE_AUDIENCE: ""', env_example)
         self.assertIn('MOBILE_API_APPLE_CLIENT_SECRET: ""', env_example)

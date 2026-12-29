@@ -51,9 +51,8 @@ credential-state inspection, deployment, and provider smoke remain future
 Owner gates. App access/refresh tokens remain server-owned application sessions,
 not Apple provider sessions.
 
-TASK-203 adds a source-only `allow_first_login=False` Apple auth constructor
-option. Normal bootstrap does not enable it. In isolated tests with the option
-enabled, a verified assertion first creates a pending identity/review thread,
+Bootstrap enables Apple first login (`allow_first_login=True`, DEC-112); the
+constructor default stays off. A verified assertion first creates a pending identity/review thread,
 then the single-use code is exchanged; credential completion rechecks the exact
 pending identity. Provider failure can leave an assertion-verified pending row,
 not an active Person or proof of credential acquisition. Unexpected completion
