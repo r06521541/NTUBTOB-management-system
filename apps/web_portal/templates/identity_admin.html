@@ -55,20 +55,23 @@
                         <p class="portal-muted">這是預覽用的範例，不是真的申請，無法操作。</p>
                         <a class="portal-button portal-button-secondary" href="{{ url_for('local_preview_identity_review') }}">看申請者的畫面</a>
                     {% else %}
-                        {% if item.messages|default(()) %}
-                            {{ conversation(item.messages, 'admin', '和申請者的對話') }}
-                        {% elif item.review_status == 'open' and pending_page and provider != 'google' %}
-                            <p class="portal-hint">申請者還沒留言，可以先打聲招呼，問問對方是誰。</p>
+                        {% if item.messages|default(()) or item.review_status == 'open' %}
+                            <div class="portal-chat">
+                                {% if item.messages|default(()) %}
+                                    {{ conversation(item.messages, 'admin', '和申請者的對話') }}
+                                {% elif pending_page and provider != 'google' %}
+                                    <p class="portal-hint">申請者還沒留言，可以先打聲招呼，問問對方是誰。</p>
+                                {% endif %}
+                                {% if item.review_status == 'open' %}
+                                    <form class="portal-chat-reply" method="post" action="{{ url_for('identity_admin_action') }}" data-inline-form>
+                                        {{ form_fields('review-admin', 'identity_id', item.identity_id) }}
+                                        <textarea name="message" rows="2" minlength="1" maxlength="1000" aria-label="回覆申請者" placeholder="回覆申請者（不會傳到 LINE 聊天室）" required{% if not identity_maintenance_enabled %} disabled{% endif %}></textarea>
+                                        <button type="submit" class="portal-button portal-button-secondary" name="action" value="review_message"{% if not identity_maintenance_enabled %} disabled{% endif %}>送出</button>
+                                    </form>
+                                {% endif %}
+                            </div>
                         {% endif %}
                         <div class="portal-review-actions">
-                            {% if item.review_status == 'open' %}
-                                {{ open_form('回覆申請者') }}
-                                    {{ form_fields('review-admin', 'identity_id', item.identity_id) }}
-                                    <label>回覆內容<textarea name="message" rows="4" minlength="1" maxlength="1000" required></textarea></label>
-                                    <p class="portal-hint">對方會在等待審核的頁面看到，不會傳到 LINE 聊天室。</p>
-                                    {{ submit('review_message', '送出') }}
-                                </fieldset></form>
-                            {% endif %}
                             {% if not item.person_id %}
                                 {% if can_approve and provider != 'google' %}
                                     {{ open_form('連結到隊員', 'primary') }}

@@ -744,7 +744,7 @@ p.portal-notice { margin: 0 0 18px; }
 .portal-review-card header .portal-muted { font-size: .88rem; }
 .portal-review-card .portal-card-top { align-items: start; }
 .portal-review-card > .portal-button { justify-self: start; }
-.portal-review-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 14px; border-top: 1px solid var(--color-border); }
+.portal-review-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .portal-review-actions .portal-dialog-trigger { min-height: 44px; margin: 0; padding: 8px 16px; }
 .portal-control-fieldset { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
 
@@ -762,7 +762,12 @@ p.portal-notice { margin: 0 0 18px; }
 .portal-action-dialog form { margin: 16px 0 0; }
 .portal-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
 
-.conversation { display: grid; gap: 12px; margin: 0; padding: 16px; border-radius: 14px; background: var(--color-canvas); list-style: none; }
+.portal-chat { display: grid; gap: 14px; padding: 14px; border-radius: 14px; background: var(--color-canvas); }
+.portal-chat-reply { display: flex; align-items: end; gap: 8px; }
+.portal-chat-reply textarea { flex: 1 1 auto; min-width: 0; min-height: 48px; padding: 11px 14px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); color: var(--color-text); font: inherit; resize: vertical; }
+.portal-chat-reply textarea:focus { border-color: var(--brand-primary); outline: 2px solid var(--brand-primary); outline-offset: -1px; }
+.portal-chat-reply .portal-button { flex: 0 0 auto; }
+.conversation { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .conversation-item { display: grid; gap: 4px; justify-items: start; }
 .conversation-item-mine { justify-items: end; }
 .conversation-meta { color: var(--color-muted); font-size: .78rem; }
@@ -812,6 +817,10 @@ p.portal-notice { margin: 0 0 18px; }
     .portal-title-row > .portal-button { justify-self: start; }
     .portal-review-card, .event-admin-panel { padding: 18px; }
     .portal-action-dialog { padding: 20px 18px; }
+    /* Two even columns; with an odd count the first action takes the whole row. */
+    .portal-review-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .portal-review-actions > .portal-dialog-trigger:first-of-type:nth-last-of-type(odd) { grid-column: 1 / -1; }
+    .portal-review-actions .portal-button-quiet { border: 1px solid var(--color-border); }
     .portal-dialog-actions > .portal-button { flex: 1 1 0; }
     .event-admin-form > .portal-action { justify-self: stretch; }
 }

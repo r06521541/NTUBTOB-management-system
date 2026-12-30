@@ -129,8 +129,12 @@ class AppleAdminOnboardingRoutesTests(unittest.TestCase):
         self.repository.review_messages.assert_called_once_with(81)
         self.assertIn("&lt;b&gt;我是虛構學長&lt;/b&gt;", body)
         self.assertIn("這則訊息已經過了保存期限", body)
-        # Forms collapse into buttons; this one must not be named just "送出".
-        self.assertIn('data-dialog-label="回覆申請者"', body)
+        # Replying happens inside the conversation, not behind a dialog button.
+        reply = body[body.index('class="portal-chat-reply"') :]
+        reply = reply[: reply.index("</form>")]
+        self.assertIn("data-inline-form", reply)
+        self.assertIn('aria-label="回覆申請者"', reply)
+        self.assertIn('value="review_message"', reply)
 
     def test_card_says_when_the_applicant_has_not_written(self):
         self.repository.review_messages.return_value = []
