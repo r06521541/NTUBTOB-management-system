@@ -151,7 +151,8 @@
 - 1.0.0(12)：main `3f30398`（#371 幹部回覆推播、#372 等待頁文字），2026-12-28 簽署 workflow run 52254353772 上傳
   （上傳 exit 0）。第一次 run 52249258543 因 GitHub macOS runner 容量不足未啟動就取消，沒有簽署或上傳。
 - 1.0.0(13)：main `ac8ea7d`（只支援 iPhone、隱藏 Google、刪除完成畫面 #375；審核表「先不決定」#380；待核准畫面
-  自動更新 #381），2026-12-30 簽署 workflow run 52732781499，上傳結果待確認。之前兩次 run（52644617669、52662461742）
+  自動更新 #381），2026-12-30 簽署 workflow run 52732781499 上傳（上傳 exit 0；
+  run 因上傳後檢查到清單外的 log 檔被標為失敗，和 1.0.0(9) 同樣，沒有重送；TestFlight 處理狀態待 Owner 確認）。之前兩次 run（52644617669、52662461742）
   因 macOS runner 容量不足未啟動就取消，沒有簽署或上傳。
 - Android：Closed Testing 的 Gradle、release contract 與 App 設定載入仍限定 staging，也還沒接推播；待另開 PR。
 - 匿名 crash reporting 預設關閉、只存本機；尚無上傳端。
