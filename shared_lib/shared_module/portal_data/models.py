@@ -841,6 +841,31 @@ class MobilePushPermissionReportRecord(PortalDataBase):
     )
 
 
+class MobileNotificationPreferenceRecord(PortalDataBase):
+    """Whether a person prefers game invitations in the App (0017)."""
+
+    __tablename__ = "mobile_notification_preferences"
+    __table_args__ = (
+        CheckConstraint(
+            "decline_count >= 0", name="ck_mobile_notification_preference_declines"
+        ),
+        {"schema": SCHEMA},
+    )
+
+    person_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey(f"{SCHEMA}.people.id", ondelete="RESTRICT"),
+        primary_key=True,
+        autoincrement=False,
+    )
+    app_first: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    decline_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    last_asked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
+
 class MobileActivationPushTokenRecord(PortalDataBase):
     """A pending applicant's push token for one "account activated" push (0016)."""
 

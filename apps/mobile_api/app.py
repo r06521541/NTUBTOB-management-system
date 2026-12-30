@@ -42,6 +42,7 @@ class Dependencies:
     membership: object | None = None
     events: object | None = None
     review_code_login: object | None = None
+    notification_preference: object | None = None
 
 
 def create_app(dependencies: Dependencies) -> Flask:
@@ -495,6 +496,21 @@ def create_app(dependencies: Dependencies) -> Flask:
             request.headers.get("Idempotency-Key", ""),
         )
         return jsonify({**result, "idempotent_replay": replayed}), status
+
+    def notification_preferences():
+        if dependencies.notification_preference is None:
+            raise MobileApiError("notification preference is unavailable")
+        return dependencies.notification_preference
+
+    @app.get("/api/v1/me/notification-preference")
+    def notification_preference():
+        return jsonify(notification_preferences().get(authenticate()))
+
+    @app.put("/api/v1/me/notification-preference")
+    def choose_notification_preference():
+        principal = authenticate()
+        body = json_body({"choice"})
+        return jsonify(notification_preferences().choose(principal, body.get("choice")))
 
     @app.get("/api/v1/me/account-deletion")
     def account_deletion_status():

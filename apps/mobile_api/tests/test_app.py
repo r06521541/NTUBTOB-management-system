@@ -189,6 +189,7 @@ class MobileApiRouteTest(unittest.TestCase):
             append=Mock(return_value={"status": "pending", "messages": []}),
         )
         self.revision = Mock(return_value=True)
+        self.preference = SimpleNamespace(get=Mock(), choose=Mock())
         self.client = create_app(
             Dependencies(
                 self.auth,
@@ -201,8 +202,26 @@ class MobileApiRouteTest(unittest.TestCase):
                 self.apple_auth,
                 Mock(return_value=True),
                 self.apple_notifications,
+                notification_preference=self.preference,
             )
         ).test_client()
+
+    def test_notification_preference_is_the_callers_own(self):
+        answer = {"app_first": False, "app_reachable": True, "should_ask": True}
+        self.preference.get.return_value = answer
+        self.preference.choose.return_value = {**answer, "app_first": True}
+        path = "/api/v1/me/notification-preference"
+        headers = {"Authorization": "Bearer token"}
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertEqual(self.client.get(path, headers=headers).get_json(), answer)
+        chosen = self.client.put(path, headers=headers, json={"choice": "app_first"})
+        self.assertTrue(chosen.get_json()["app_first"])
+        self.preference.get.assert_called_once_with(self.principal)
+        self.preference.choose.assert_called_once_with(self.principal, "app_first")
+        rejected = self.client.put(
+            path, headers=headers, json={"choice": "line", "person_id": "person_9"}
+        )
+        self.assertEqual(rejected.status_code, 422)
 
     def test_recovery_confirm_requires_explicit_confirmation_and_forwards_platform(
         self,

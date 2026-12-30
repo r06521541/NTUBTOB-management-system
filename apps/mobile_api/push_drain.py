@@ -17,7 +17,12 @@ from sqlalchemy import text
 REQUIRED_REVISION = "0014_mobile_push_fcm"
 # Later additive revisions keep the push tables unchanged.
 ACCEPTED_REVISIONS = frozenset(
-    {REQUIRED_REVISION, "0015_push_permission_reports", "0016_activation_push_tokens"}
+    {
+        REQUIRED_REVISION,
+        "0015_push_permission_reports",
+        "0016_activation_push_tokens",
+        "0017_notification_preferences",
+    }
 )
 FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 DEFAULT_LIMIT = 20

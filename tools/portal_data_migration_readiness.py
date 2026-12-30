@@ -35,6 +35,7 @@ EXPECTED_REVISIONS = (
     "0014_mobile_push_fcm",
     "0015_push_permission_reports",
     "0016_activation_push_tokens",
+    "0017_notification_preferences",
 )
 EXPECTED_TABLES = {
     "access_audit",

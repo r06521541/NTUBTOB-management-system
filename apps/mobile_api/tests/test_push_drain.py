@@ -78,7 +78,11 @@ class PushDrainTest(unittest.TestCase):
             self.assertNotIn(KEY, "\n".join(logs.output))
 
     def test_permission_report_revision_still_drains(self):
-        for revision in ("0015_push_permission_reports", "0016_activation_push_tokens"):
+        for revision in (
+            "0015_push_permission_reports",
+            "0016_activation_push_tokens",
+            "0017_notification_preferences",
+        ):
             result, _repository = self.run_drain(CONFIG, (revision,))
             self.assertEqual(result["status"], "completed")
 
@@ -128,7 +132,7 @@ class BootstrapPushWiringTest(unittest.TestCase):
             "PushTokenCipher(push_token_key) if push_token_key else None", bootstrap
         )
         self.assertIn(
-            "NotificationPublishingService(repository, push_cipher=push_cipher)",
+            "repository, push_cipher=push_cipher, preferences=preferences",
             bootstrap,
         )
 

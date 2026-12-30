@@ -39,11 +39,13 @@ from .models import (
     LegacyLineUserRecord,
     MobileAuthExchangeRecord,
     MobileDeviceRegistrationRecord,
+    MobileNotificationPreferenceRecord,
     MobileNotificationRecipientRecord,
     MobilePushPermissionReportRecord,
     MobileSessionRecord,
     PersonRecord,
 )
+from .notification_preference import preferences_ready
 from .runtime import acquire_admin_event_locks
 
 DELETED_SUBJECT_PREFIX = "deleted:"
@@ -245,6 +247,13 @@ class AccountDeletionExecutor:
                 session.execute(
                     delete(MobilePushPermissionReportRecord).where(
                         MobilePushPermissionReportRecord.person_id == target_id
+                    )
+                )
+            # 0017 notification preference; absent against older schemas.
+            if preferences_ready(session):
+                session.execute(
+                    delete(MobileNotificationPreferenceRecord).where(
+                        MobileNotificationPreferenceRecord.person_id == target_id
                     )
                 )
             if identity_ids:

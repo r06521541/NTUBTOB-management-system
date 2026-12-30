@@ -159,6 +159,11 @@ class AccountDeletionExecutorPostgresTests(unittest.TestCase):
                 t="a" * 64,
             )
             run(
+                "INSERT INTO ntubtob.mobile_notification_preferences (person_id,"
+                " app_first, decline_count, updated_at) VALUES (:p, true, 0, now())",
+                p=person_id,
+            )
+            run(
                 "INSERT INTO ntubtob.apple_provider_credentials (auth_identity_id,"
                 " encrypted_refresh_token, refresh_token_hash, status, created_at,"
                 " updated_at) VALUES (:i, :tok, :h, 'active', now(), now())",
@@ -210,6 +215,7 @@ class AccountDeletionExecutorPostgresTests(unittest.TestCase):
             "account_deletion_requests",
             "mobile_sessions",
             "mobile_device_registrations",
+            "mobile_notification_preferences",
             "apple_provider_credentials",
             "identity_review_threads",
             "identity_review_messages",

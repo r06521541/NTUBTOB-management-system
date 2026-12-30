@@ -92,6 +92,7 @@ AUTHORITY_REVISIONS = frozenset(
         "0014_mobile_push_fcm",
         "0015_push_permission_reports",
         "0016_activation_push_tokens",
+        "0017_notification_preferences",
     }
 )
 PRE_AUTHORITY_REVISIONS = frozenset(
