@@ -126,6 +126,7 @@ void main() {
           utf8.encode(jsonEncode({
             'generated_at': '2037-01-02T03:04:00+00:00',
             'counts': {},
+            'app_first': {'chosen': 3, 'reachable': 2},
             'players': [
               {
                 'person_id': 'person_7',
@@ -151,6 +152,7 @@ void main() {
         [PushReachability.denied, PushReachability.unreported]);
     expect(overview.players.first.lastReportedAt, isNotNull);
     expect(overview.count(PushReachability.denied), 1);
+    expect((overview.appFirstChosen, overview.appFirstReachable), (3, 2));
     expect(
       () => PushPermissionOverview.fromJson({
         'players': [
@@ -233,7 +235,7 @@ void main() {
             personId: 'person_3',
             displayName: '虛構丙',
             status: PushReachability.granted),
-      ]),
+      ], appFirstChosen: 2, appFirstReachable: 1),
     ]);
     await tester.pumpWidget(MaterialApp(
       theme: appTheme(Brightness.light),
@@ -246,6 +248,7 @@ void main() {
         .tap(find.byKey(const ValueKey('push-permission-overview-retry')));
     await tester.pumpAndSettle();
     expect(find.text('1 人收不到推播'), findsOneWidget);
+    expect(find.text('比賽邀請以 App 為主：2 人（目前收得到推播 1 人）'), findsOneWidget);
     expect(find.text('已關閉 1'), findsOneWidget);
     expect(
       find.descendant(

@@ -18,6 +18,7 @@ import 'identity_link.dart';
 import 'line_welcome.dart';
 import 'local_preferences.dart';
 import 'notification_center.dart';
+import 'notification_preference.dart';
 import 'pending_review.dart';
 import 'push_permission.dart';
 import 'push_registration.dart';
@@ -1246,6 +1247,8 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
                         onLogout: _logout,
                         pushPermission: _pushPermission,
                         onEnablePush: _push == null ? null : _enablePush,
+                        notificationPreference:
+                            SessionNotificationPreferenceClient(_api!.session),
                         membershipAdmin:
                             SessionMembershipAdminClient(_api!.session),
                         eventManagement:
@@ -1829,6 +1832,7 @@ class BasicGamesView extends StatefulWidget {
     this.recipientDirectory,
     this.membershipAdmin,
     this.eventManagement,
+    this.notificationPreference,
   });
   final BasicApi api;
   final Person person;
@@ -1858,6 +1862,9 @@ class BasicGamesView extends StatefulWidget {
 
   /// Officer event management; shown to officers and administrators.
   final EventManagementClient? eventManagement;
+
+  /// Where game invitations should reach this person. Null hides it.
+  final NotificationPreferenceClient? notificationPreference;
 
   /// Test injection can disable the diagnostic, but cannot enable it in a
   /// release build because rendering is always additionally gated by
@@ -1918,8 +1925,156 @@ class _BasicGamesViewState extends State<BasicGamesView> {
     }
   }
 
+  NotificationPreference? _preference;
+  bool _preferenceBusy = false;
+  bool _appFirstAsked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.api.storedReplies.addListener(_askAppFirst);
+  }
+
+  Future<void> _loadPreference() async {
+    final client = widget.notificationPreference;
+    if (client == null || !widget.online) return;
+    final personId = widget.person.id;
+    try {
+      final loaded = await client.load();
+      if (mounted && !_preferenceBusy && widget.person.id == personId) {
+        setState(() => _preference = loaded);
+      }
+    } on Object {
+      // An older backend or a lost connection simply shows no switch.
+    }
+  }
+
+  /// Stores a choice and reports whether the server has it.
+  Future<bool> _choosePreference(NotificationPreferenceChoice choice) async {
+    final client = widget.notificationPreference;
+    if (client == null || _preferenceBusy) return false;
+    final personId = widget.person.id;
+    setState(() => _preferenceBusy = true);
+    try {
+      final stored = await client.choose(choice);
+      if (mounted && widget.person.id == personId) {
+        setState(() => _preference = stored);
+      }
+      return true;
+    } on Object {
+      return false;
+    } finally {
+      if (mounted) setState(() => _preferenceBusy = false);
+    }
+  }
+
+  void _showPreferenceMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// After a stored game reply, offers App-first invitations to people whose
+  /// notifications are on. Never touches the reply itself.
+  Future<void> _askAppFirst() async {
+    if (_appFirstAsked ||
+        widget.notificationPreference == null ||
+        widget.pushPermission != PushPermissionStatus.granted) {
+      return;
+    }
+    _appFirstAsked = true;
+    final personId = widget.person.id;
+    await _loadPreference();
+    // Let the reply sheet close first, or it would close this question.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || widget.person.id != personId) return;
+    final preference = _preference;
+    if (preference == null) {
+      // Not known this time; the next reply may try again.
+      _appFirstAsked = false;
+      return;
+    }
+    if (!preference.shouldAsk) return;
+    final accepted = await showAppFirstQuestion(context);
+    if (!mounted || widget.person.id != personId) return;
+    final stored = await _choosePreference(accepted
+        ? NotificationPreferenceChoice.appFirst
+        : NotificationPreferenceChoice.later);
+    if (accepted) {
+      _showPreferenceMessage(
+          stored ? '設定好了 👌 想改回來，到「我的」就可以。' : '暫時沒辦法儲存，請稍後到「我的」再試。');
+    }
+  }
+
+  Future<void> _switchAppFirst(bool value) async {
+    final stored = await _choosePreference(value
+        ? NotificationPreferenceChoice.appFirst
+        : NotificationPreferenceChoice.line);
+    if (!stored) _showPreferenceMessage('暫時沒辦法儲存，請稍後再試。');
+  }
+
+  Widget? _appFirstTile(BuildContext context) {
+    final preference = _preference;
+    final permission = widget.pushPermission;
+    if (preference == null || !widget.online) return null;
+    final granted = permission == PushPermissionStatus.granted;
+    final needsPush = permission?.needsAttention ?? false;
+    // A phone that cannot receive pushes can only turn the choice off.
+    if (!granted && !needsPush && !preference.appFirst) return null;
+    final tokens = context.appTokens;
+    return ListTile(
+      key: const ValueKey('app-first-entry'),
+      contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+      leading: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: tokens.canvas,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(Icons.notifications_active_outlined,
+            size: 21, color: tokens.hero),
+      ),
+      title: Text('比賽邀請以 App 為主',
+          style: Theme.of(context)
+              .textTheme
+              .titleSmall
+              ?.copyWith(color: tokens.text, fontWeight: FontWeight.w700)),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+              needsPush
+                  ? '要先開啟通知，才能以 App 為主。'
+                  : '開啟後，會慢慢減少重複的 LINE 邀請。App 收不到通知時，會改用 LINE 提醒你。',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: tokens.muted)),
+          if (needsPush && widget.onEnablePush != null)
+            TextButton(
+              key: const ValueKey('app-first-enable-push'),
+              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+              onPressed: () => widget.onEnablePush!(),
+              child: const Text('開啟通知'),
+            ),
+        ],
+      ),
+      trailing: Switch(
+        key: const ValueKey('app-first-switch'),
+        value: preference.appFirst,
+        onChanged: _preferenceBusy || (!granted && !preference.appFirst)
+            ? null
+            : _switchAppFirst,
+      ),
+    );
+  }
+
   void _selectTab(_HomeTab tab) {
-    if (tab == _HomeTab.account) _checkAdmin();
+    if (tab == _HomeTab.account) {
+      _checkAdmin();
+      unawaited(_loadPreference());
+    }
     final firstVisit = !_visitedTabs.contains(tab);
     setState(() {
       _selectedTab = tab;
@@ -2022,6 +2177,14 @@ class _BasicGamesViewState extends State<BasicGamesView> {
   @override
   void didUpdateWidget(covariant BasicGamesView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.api != widget.api) {
+      oldWidget.api.storedReplies.removeListener(_askAppFirst);
+      widget.api.storedReplies.addListener(_askAppFirst);
+    }
+    if (oldWidget.person.id != widget.person.id) {
+      _preference = null;
+      _appFirstAsked = false;
+    }
     if (oldWidget.online != widget.online ||
         oldWidget.person != widget.person) {
       _syncReminderLauncher();
@@ -2030,6 +2193,7 @@ class _BasicGamesViewState extends State<BasicGamesView> {
 
   @override
   void dispose() {
+    widget.api.storedReplies.removeListener(_askAppFirst);
     final host = _reminderHost;
     if (host != null) {
       final launcher = _launchReminder;
@@ -2081,7 +2245,9 @@ class _BasicGamesViewState extends State<BasicGamesView> {
         final byStart = left.startAt.compareTo(right.startAt);
         return byStart != 0 ? byStart : left.id.compareTo(right.id);
       });
+    final appFirstTile = _appFirstTile(context);
     final preferenceTiles = <Widget>[
+      if (appFirstTile != null) appFirstTile,
       if (widget.onOpenSettings != null)
         _AccountMenuTile(
           key: const ValueKey('local-preferences-entry'),
