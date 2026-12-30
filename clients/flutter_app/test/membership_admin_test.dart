@@ -383,6 +383,32 @@ void main() {
     });
   }
 
+  testWidgets('the approval sheet can be left without deciding',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: PendingIdentityPage(
+        client: FakeMembershipAdmin(),
+        identity: const PendingIdentity(
+            identityId: 'identity_9',
+            provider: 'line',
+            nickname: '新申請者',
+            stale: false),
+        targets: const [],
+        writesEnabled: true,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('identity-approve')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('approval-later')));
+    await tester.tap(find.byKey(const ValueKey('approval-later')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('approval-submit')), findsNothing);
+    // Back on the conversation, nothing decided.
+    expect(find.byKey(const ValueKey('identity-approve')), findsOneWidget);
+    expect(find.byKey(const ValueKey('identity-reply')), findsOneWidget);
+  });
+
   testWidgets('without identity maintenance the conversation is read-only',
       (tester) async {
     await tester.pumpWidget(MaterialApp(

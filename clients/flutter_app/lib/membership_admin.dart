@@ -1306,6 +1306,12 @@ class _IdentityApprovalSheetState extends State<_IdentityApprovalSheet> {
               onPressed: ready && !busy ? _submit : null,
               child: Text(busy ? '處理中…' : '核准'),
             ),
+            const SizedBox(height: 4),
+            TextButton(
+              key: const ValueKey('approval-later'),
+              onPressed: busy ? null : () => Navigator.of(context).pop(false),
+              child: const Text('先不決定'),
+            ),
           ],
         ),
       ),
