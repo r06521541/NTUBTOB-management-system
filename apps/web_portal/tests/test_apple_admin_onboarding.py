@@ -167,6 +167,17 @@ class AppleAdminOnboardingRoutesTests(unittest.TestCase):
             guest_valid_until=None,
         )
 
+    def test_non_member_approval_without_a_name_says_what_to_fill(self):
+        for values in ({}, {"display_name": "  "}):
+            with self.subTest(values=values):
+                response = self.post("approve_non_member", **values)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("還沒填暱稱", response.get_data(as_text=True))
+        self.repository.approve_non_member.assert_not_called()
+        body = self.client.get("/manage/pending-identities").get_data(as_text=True)
+        self.assertIn("（核可為非會員時必填）", body)
+        self.assertEqual(self.post("reject").status_code, 302)
+
     def test_admin_csrf_maintenance_and_freeze_are_not_bypassed(self):
         for environment, values, expected in (
             ({"WEB_PORTAL_ADMIN_MEMBER_IDS": "8"}, {}, 403),

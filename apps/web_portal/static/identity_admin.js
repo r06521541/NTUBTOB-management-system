@@ -4,6 +4,17 @@
     const root = document.getElementById("identity-admin-root");
     if (!root || typeof HTMLDialogElement === "undefined") return;
 
+    // Rejecting or ignoring shares this form and needs no name, so the field is
+    // required only while the approve button is the one being pressed.
+    root.querySelectorAll('button[value="approve_non_member"]').forEach((approve) => {
+        const name = approve.form.elements.namedItem("display_name");
+        approve.form.querySelectorAll('button[name="action"]').forEach((button) => {
+            button.addEventListener("click", () => {
+                name.required = button === approve;
+            });
+        });
+    });
+
     root.querySelectorAll('form[method="post"]').forEach((form, index) => {
         const submit = form.querySelector('button[type="submit"], button:not([type])');
         if (!submit) return;

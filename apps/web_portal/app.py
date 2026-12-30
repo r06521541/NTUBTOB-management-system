@@ -2757,6 +2757,11 @@ def identity_admin_action():
         abort(400)
     if action == "create_member":
         request_id = _required_request_id("member-create-")
+    if (
+        action == "approve_non_member"
+        and not request.form.get("display_name", "").strip()
+    ):
+        return "還沒填暱稱。請回上一頁填好暱稱，再按「核可為非會員」。", 400
     identity_id = request.form.get("identity_id", type=int)
     person_id = request.form.get("person_id", type=int)
     target_member_id = None
