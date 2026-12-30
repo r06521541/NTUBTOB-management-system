@@ -2194,12 +2194,19 @@ class AppleLoginCoordinator extends ChangeNotifier {
   final Duration loginTimeout;
   LoginState state = LoginState.idle;
   PendingReviewEnvelope? pendingReview;
+
+  /// The Apple proof behind [pendingReview], kept in memory so an existing
+  /// member can attach it to their LINE account without signing in twice.
+  ({String idToken, String nonce})? pendingAssertion;
   String? _activeAttempt;
   String? _nativeAttempt;
   bool _disposed = false;
   bool get nativeFlowUnresolved => _nativeAttempt != null;
 
-  void retirePendingReview() => pendingReview = null;
+  void retirePendingReview() {
+    pendingReview = null;
+    pendingAssertion = null;
+  }
 
   Future<void> login(String platform, {required bool online}) async {
     retirePendingReview();
@@ -2251,6 +2258,7 @@ class AppleLoginCoordinator extends ChangeNotifier {
       }
       if (response.status == 202 && response.body != null) {
         pendingReview = PendingReviewEnvelope.fromJson(response.body!);
+        pendingAssertion = (idToken: authorization.identityToken, nonce: nonce);
         state = LoginState.identityPending;
       } else if (response.status == 201 && response.body != null) {
         await sessions.accept(SessionEnvelope.fromJson(response.body!));

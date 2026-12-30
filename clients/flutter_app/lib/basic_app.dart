@@ -562,7 +562,11 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
         installationId: installationId,
         ids: _ids,
         session: session,
-        onRecovered: _loadBasic,
+        onRecovered: () async {
+          // The pending page is over; close it before the App opens dialogs.
+          if (_pendingReviewClient != null) _retirePendingReview();
+          await _loadBasic();
+        },
         googleOffered: widget.config.googleSignInOffered,
         onTerminalSession: () => _showFailure(const SessionExpiredException()),
       );
@@ -840,6 +844,10 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
       builder: (_) => PendingReviewPage(
         client: client,
         onEnded: () => _showPendingNotice(pendingReviewEndedNotice),
+        onLinkExistingLine:
+            _appleLogin?.pendingAssertion == null || _identityLink == null
+                ? null
+                : _linkPendingAppleToLine,
         onNotifyMe: push == null || platform.isEmpty
             ? null
             : () async {
@@ -855,6 +863,59 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
               },
       ),
     ));
+  }
+
+  /// A new Apple sign-in that belongs to someone who already uses LINE: one
+  /// more LINE sign-in proves it, and the App opens as their own account.
+  Future<String?> _linkPendingAppleToLine() async {
+    const retry = '這次沒有完成，你的申請還在。可以再按一次；還是不行的話，先離開，再用 Apple 登入一次。';
+    final controller = _identityLink;
+    final assertion = _appleLogin?.pendingAssertion;
+    if (controller == null || assertion == null) return retry;
+    final epoch = _authEpoch;
+    controller.retireLocalPresentation();
+    await controller.begin(LoginProvider.apple,
+        recovery: true, assertion: assertion);
+    await controller.prove(LoginProvider.line);
+    if (!mounted || epoch != _authEpoch) {
+      await controller.cancel();
+      return null;
+    }
+    if (controller.stage != IdentityLinkStage.proofReady) {
+      return controller.failure == IdentityLinkFailure.accountNotFound
+          ? '這個 LINE 帳號還沒對應到隊員資料。請在下面留言說你是誰，幹部會幫你處理。'
+          : retry;
+    }
+    final name = controller.safeSummary?['display_name'];
+    final overlayContext = _navigatorKey.currentState?.overlay?.context;
+    if (overlayContext == null || !overlayContext.mounted) return retry;
+    final confirmed = await showDialog<bool>(
+      context: overlayContext,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('existing-member-confirm'),
+        title: const Text('找到你的帳號了 🎉'),
+        content: Text('要把 Apple 登入加到「$name」嗎？'),
+        actions: [
+          TextButton(
+            key: const ValueKey('existing-member-confirm-no'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('這不是我'),
+          ),
+          FilledButton(
+            key: const ValueKey('existing-member-confirm-yes'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('加上，開始使用'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || epoch != _authEpoch) {
+      await controller.cancel();
+      return null;
+    }
+    await controller.confirm(recovery: true, platform: 'ios');
+    return controller.stage == IdentityLinkStage.completed ? null : retry;
   }
 
   void _retirePendingReview({bool popRoutes = true}) {

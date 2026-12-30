@@ -15,7 +15,7 @@ enum IdentityLinkStage {
   error
 }
 
-enum IdentityLinkFailure { expired, generic }
+enum IdentityLinkFailure { expired, accountNotFound, generic }
 
 abstract interface class IdentityCredentialPort {
   Future<String?> authenticate(LoginProvider provider, {String? nonce});
@@ -147,7 +147,10 @@ class IdentityLinkController extends ChangeNotifier {
     }
   }
 
-  Future<void> begin(LoginProvider provider, {bool recovery = false}) async {
+  /// [assertion] reuses a sign-in the person finished a moment ago.
+  Future<void> begin(LoginProvider provider,
+      {bool recovery = false,
+      ({String idToken, String nonce})? assertion}) async {
     if (!online ||
         stage != IdentityLinkStage.idle ||
         (!recovery && !linkedMethodsLoaded)) {
@@ -156,8 +159,10 @@ class IdentityLinkController extends ChangeNotifier {
     failure = null;
     final generation = _generation;
     try {
-      final nonce = provider == LoginProvider.google ? null : ids.next();
-      final token = await credentials.authenticate(provider, nonce: nonce);
+      final nonce = assertion?.nonce ??
+          (provider == LoginProvider.google ? null : ids.next());
+      final token = assertion?.idToken ??
+          await credentials.authenticate(provider, nonce: nonce);
       if (generation != _generation) return;
       if (token == null) {
         _retireLocal(clearLinkedMethods: false);
@@ -209,6 +214,7 @@ class IdentityLinkController extends ChangeNotifier {
       return;
     }
     final generation = _generation;
+    var accountNotFound = false;
     try {
       final nonce = provider == LoginProvider.google ? null : ids.next();
       final token = await credentials.authenticate(provider, nonce: nonce);
@@ -231,6 +237,7 @@ class IdentityLinkController extends ChangeNotifier {
       });
       if (generation != _generation) return;
       final expiresIn = response.body?['expires_in'];
+      accountNotFound = response.status == 401;
       if (response.status != 201 ||
           response.body?['proof_credential'] is! String ||
           response.body?['person'] is! Map ||
@@ -252,7 +259,9 @@ class IdentityLinkController extends ChangeNotifier {
       if (generation != _generation) return;
       _retireLocal(clearLinkedMethods: false);
       await _clearProviderState();
-      failure = IdentityLinkFailure.generic;
+      failure = accountNotFound
+          ? IdentityLinkFailure.accountNotFound
+          : IdentityLinkFailure.generic;
       stage = IdentityLinkStage.error;
       notifyListeners();
     }
