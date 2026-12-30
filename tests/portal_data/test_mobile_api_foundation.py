@@ -877,6 +877,70 @@ class MobileApiFoundationIntegrationTest(unittest.TestCase):
             ),
         )
 
+    def test_first_apple_login_can_attach_to_the_existing_line_member(self):
+        subject = f"existing-member-apple-{self.id()}"
+        pending = self.repository.ensure_apple_link_candidate(
+            subject, "fictional-apple-first-login", NOW, first_login=True
+        )
+        self.repository.reserve_apple_code(
+            code_hash="5" * 64, login_attempt_hash="6" * 64, now=NOW
+        )
+        self.repository.complete_apple_code_for_pending(
+            code_hash="5" * 64,
+            identity_id=pending["identity_id"],
+            subject=subject,
+            encrypted_provider_refresh=b"fictional-member-ciphertext",
+            provider_refresh_hash="7" * 64,
+            now=NOW,
+        )
+        service = IdentityLinkService(
+            self.repository,
+            IdentityLinkProofCodec(b"k" * 32),
+            clock=lambda: NOW + timedelta(seconds=5),
+            recovery_auth=SimpleNamespace(
+                token_factory=lambda: "fake-refresh-token-for-existing-member",
+                token_codec=HmacAccessTokenCodec(b"a" * 32),
+            ),
+        )
+        # The App reuses the Apple assertion it has just exchanged.
+        candidate = service.begin_candidate(
+            provider="apple",
+            subject=subject,
+            raw_assertion="fake-apple-assertion",
+            attempt_id="fake-apple-attempt",
+            binding="fake-installation-binding",
+        )
+        proof = service.issue_fresh_proof(
+            candidate_credential=candidate["candidate_credential"],
+            provider="line",
+            subject=f"mobile-{self.id()}",
+            attempt_id="fake-line-proof-attempt",
+            binding="fake-installation-binding",
+        )
+        result = service.confirm_mobile(
+            candidate_credential=candidate["candidate_credential"],
+            proof_credential=proof["proof_credential"],
+            binding="fake-installation-binding",
+            outcome="recovery_link",
+            platform="ios",
+        )
+        self.assertEqual(result.status, "linked")
+        self.assertIsNotNone(result.mobile_session)
+        with self.engine.connect() as connection:
+            row = connection.execute(
+                text(
+                    "SELECT i.person_id, i.status, t.status, c.status "
+                    "FROM ntubtob.auth_identities i "
+                    "JOIN ntubtob.identity_review_threads t "
+                    "ON t.auth_identity_id=i.id "
+                    "JOIN ntubtob.apple_provider_credentials c "
+                    "ON c.auth_identity_id=i.id WHERE i.id=:identity"
+                ),
+                {"identity": pending["identity_id"]},
+            ).one()
+        # The application is closed and Apple revocation stays possible.
+        self.assertEqual(tuple(row), (self.person_id, "linked", "closed", "active"))
+
     def test_current_device_logout_and_family_expiry_fail_closed(self):
         first = self.repository.exchange(
             provider="line",

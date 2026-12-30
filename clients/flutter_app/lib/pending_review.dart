@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
@@ -136,7 +138,11 @@ class PendingReviewClient {
 
 class PendingReviewPage extends StatefulWidget {
   const PendingReviewPage(
-      {super.key, required this.client, this.onNotifyMe, this.onEnded});
+      {super.key,
+      required this.client,
+      this.onNotifyMe,
+      this.onEnded,
+      this.onLinkExistingLine});
   final PendingReviewClient client;
 
   /// Turns on the "account activated" push; null when push is unavailable.
@@ -144,6 +150,10 @@ class PendingReviewPage extends StatefulWidget {
 
   /// The review is over, so signing in again shows the result.
   final VoidCallback? onEnded;
+
+  /// Attaches this sign-in to the LINE account the person already uses.
+  /// Returns what to tell them when it did not finish, or null.
+  final Future<String?> Function()? onLinkExistingLine;
   @override
   State<PendingReviewPage> createState() => _PendingReviewPageState();
 }
@@ -156,6 +166,50 @@ class _PendingReviewPageState extends State<PendingReviewPage>
   bool _busy = false;
   bool? _notifyOn; // null: not asked yet, true: on, false: could not
   bool _notifyBusy = false;
+  bool _linkBusy = false;
+  String? _linkMessage;
+
+  Future<void> _askExistingMember() async {
+    if (!mounted) return;
+    final existing = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('existing-member-question'),
+        title: const Text('你之前用 LINE 登入過嗎？'),
+        content: const Text('如果你用 LINE 登入過球隊網站或 App，現在再用 LINE 登入一次，'
+            '就能接回原本的帳號，不用等幹部確認。之後用 Apple 或 LINE 登入都可以。'),
+        actions: [
+          TextButton(
+            key: const ValueKey('existing-member-no'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('沒有，我是第一次'),
+          ),
+          FilledButton(
+            key: const ValueKey('existing-member-yes'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('有，用 LINE 確認'),
+          ),
+        ],
+      ),
+    );
+    if (existing == true) await _linkExistingLine();
+  }
+
+  Future<void> _linkExistingLine() async {
+    if (!mounted || _linkBusy) return;
+    setState(() {
+      _linkBusy = true;
+      _linkMessage = null;
+    });
+    final message = await widget.onLinkExistingLine!();
+    if (mounted) {
+      setState(() {
+        _linkBusy = false;
+        _linkMessage = message;
+      });
+    }
+  }
 
   Future<void> _notifyMe() async {
     setState(() => _notifyBusy = true);
@@ -178,6 +232,10 @@ class _PendingReviewPageState extends State<PendingReviewPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _load();
+    if (widget.onLinkExistingLine != null) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => unawaited(_askExistingMember()));
+    }
   }
 
   @override
@@ -255,6 +313,20 @@ class _PendingReviewPageState extends State<PendingReviewPage>
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(color: tokens.muted)),
         const SizedBox(height: 20),
+        if (widget.onLinkExistingLine != null) ...[
+          OutlinedButton(
+            key: const ValueKey('pending-review-link-line'),
+            onPressed: _linkBusy ? null : _linkExistingLine,
+            child: Text(_linkBusy ? '確認中…' : '我之前用 LINE 登入過'),
+          ),
+          if (_linkMessage != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_linkMessage!,
+                  key: const ValueKey('pending-review-link-message')),
+            ),
+          const SizedBox(height: 20),
+        ],
         _Steps(tokens: tokens, notify: widget.onNotifyMe != null),
         if (widget.onNotifyMe != null) ...[
           const SizedBox(height: 12),
