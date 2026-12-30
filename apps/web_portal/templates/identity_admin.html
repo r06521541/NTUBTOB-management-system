@@ -101,7 +101,7 @@
                                     {{ submit('approve_non_member', '核准') }}
                                 </fieldset></form>
                                 {% endif %}
-                                {% if provider == 'line' %}
+                                {% if can_approve and provider == 'line' %}
                                     {% set ignore_label = '取消略過' if item.ignored else '先略過' %}
                                     {{ open_form(ignore_label, 'quiet') }}
                                         {{ form_fields('identity-ignore', 'identity_id', item.identity_id) }}

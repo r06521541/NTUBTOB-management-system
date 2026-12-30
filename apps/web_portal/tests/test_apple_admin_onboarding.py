@@ -227,6 +227,14 @@ class AppleAdminOnboardingRoutesTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 302)
                 self.assertEqual(response.headers["Location"], expected)
 
+    def test_only_pending_line_applicants_can_be_skipped(self):
+        item = self.repository.admin_dashboard.return_value["identities"][0]
+        for status, expected in (("pending", True), ("blocked", False)):
+            with self.subTest(status=status):
+                item.update(provider="line", identity_status=status)
+                body = self.client.get("/match-member").get_data(as_text=True)
+                self.assertEqual('value="ignore"' in body, expected)
+
     def test_linked_apple_has_no_line_only_maintenance_actions(self):
         item = self.repository.admin_dashboard.return_value["identities"][0]
         item.update(person_id=80, identity_status="linked", review_status="closed")
