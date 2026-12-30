@@ -883,7 +883,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
     }
     if (controller.stage != IdentityLinkStage.proofReady) {
       return controller.failure == IdentityLinkFailure.accountNotFound
-          ? '這個 LINE 帳號還沒有開通過。請在下面留言說你是誰，幹部會幫你處理。'
+          ? '這個 LINE 帳號還沒對應到隊員資料。請在下面留言說你是誰，幹部會幫你處理。'
           : retry;
     }
     final name = controller.safeSummary?['display_name'];

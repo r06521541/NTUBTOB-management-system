@@ -176,19 +176,19 @@ class _PendingReviewPageState extends State<PendingReviewPage>
       barrierDismissible: false,
       builder: (context) => AlertDialog(
         key: const ValueKey('existing-member-question'),
-        title: const Text('你之前用 LINE 登入過嗎？'),
-        content: const Text('如果你用 LINE 登入過球隊網站或 App，現在再用 LINE 登入一次，'
-            '就能接回原本的帳號，不用等幹部確認。之後用 Apple 或 LINE 登入都可以。'),
+        title: const Text('你有加入球隊的 LINE 官方帳號嗎？'),
+        content: const Text('有的話，用 LINE 登入一次，就能接上你原本的隊員資料和出席紀錄，'
+            '通常不用再等幹部確認。之後用 Apple 或 LINE 登入都可以。'),
         actions: [
           TextButton(
             key: const ValueKey('existing-member-no'),
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('沒有，我是第一次'),
+            child: const Text('還沒加入'),
           ),
           FilledButton(
             key: const ValueKey('existing-member-yes'),
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('有，用 LINE 確認'),
+            child: const Text('有，用 LINE 登入'),
           ),
         ],
       ),
@@ -317,7 +317,7 @@ class _PendingReviewPageState extends State<PendingReviewPage>
           OutlinedButton(
             key: const ValueKey('pending-review-link-line'),
             onPressed: _linkBusy ? null : _linkExistingLine,
-            child: Text(_linkBusy ? '確認中…' : '我之前用 LINE 登入過'),
+            child: Text(_linkBusy ? '確認中…' : '我有加入 LINE 官方帳號'),
           ),
           if (_linkMessage != null)
             Padding(

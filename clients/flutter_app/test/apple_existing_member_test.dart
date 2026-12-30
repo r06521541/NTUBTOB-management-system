@@ -193,7 +193,7 @@ void main() {
     line.cancels = false;
     server.proofStatus = 401;
     await _tap(tester, 'pending-review-link-line');
-    expect(find.textContaining('這個 LINE 帳號還沒有開通過'), findsOneWidget);
+    expect(find.textContaining('這個 LINE 帳號還沒對應到隊員資料'), findsOneWidget);
 
     server.proofStatus = 201;
     await _tap(tester, 'pending-review-link-line');
