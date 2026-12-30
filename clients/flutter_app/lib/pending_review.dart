@@ -37,6 +37,12 @@ class PendingReviewMessageLimited implements Exception {
   const PendingReviewMessageLimited();
 }
 
+/// The server no longer accepts this review credential: an officer decided, or
+/// it expired. The response does not say which, so neither may the UI.
+class PendingReviewEnded implements Exception {
+  const PendingReviewEnded();
+}
+
 String _string(Map<String, dynamic> value, String key) {
   final item = value[key];
   if (item is! String || item.isEmpty) {
@@ -62,6 +68,7 @@ class PendingReviewClient {
     final response =
         await transport.send('GET', '/auth/line/review', headers: _headers);
     _ensureActive();
+    if (response.status == 401) throw const PendingReviewEnded();
     if (response.status != 200 || response.body == null) {
       throw const ContractException('pending review unavailable');
     }
@@ -84,6 +91,7 @@ class PendingReviewClient {
         headers: {..._headers, 'Idempotency-Key': key},
         body: {'body': normalized});
     _ensureActive();
+    if (response.status == 401) throw const PendingReviewEnded();
     if (response.status == 409) {
       _pendingBody = null;
       _pendingKey = null;
@@ -127,16 +135,21 @@ class PendingReviewClient {
 }
 
 class PendingReviewPage extends StatefulWidget {
-  const PendingReviewPage({super.key, required this.client, this.onNotifyMe});
+  const PendingReviewPage(
+      {super.key, required this.client, this.onNotifyMe, this.onEnded});
   final PendingReviewClient client;
 
   /// Turns on the "account activated" push; null when push is unavailable.
   final Future<bool> Function()? onNotifyMe;
+
+  /// The review is over, so signing in again shows the result.
+  final VoidCallback? onEnded;
   @override
   State<PendingReviewPage> createState() => _PendingReviewPageState();
 }
 
-class _PendingReviewPageState extends State<PendingReviewPage> {
+class _PendingReviewPageState extends State<PendingReviewPage>
+    with WidgetsBindingObserver {
   final _body = TextEditingController();
   PendingReview? _review;
   String? _message;
@@ -163,11 +176,19 @@ class _PendingReviewPageState extends State<PendingReviewPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
+    // An officer may have decided or replied while the App was away.
+    if (lifecycle == AppLifecycleState.resumed && !_busy) _load();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _body.dispose();
     super.dispose();
   }
@@ -182,6 +203,8 @@ class _PendingReviewPageState extends State<PendingReviewPage> {
       if (mounted) {
         setState(() => _review = review);
       }
+    } on PendingReviewEnded {
+      if (mounted) widget.onEnded?.call();
     } on Object {
       if (mounted) setState(() => _message = '暫時讀不到對話。可以先離開，晚點重新登入再回來看看。');
     } finally {
@@ -204,6 +227,8 @@ class _PendingReviewPageState extends State<PendingReviewPage> {
       if (mounted) {
         setState(() => _message = '今天已經留過言了。幹部回覆後會出現在上面，明天可以再留一則。');
       }
+    } on PendingReviewEnded {
+      if (mounted) widget.onEnded?.call();
     } on Object {
       if (mounted) setState(() => _message = '留言還沒送出，請稍後再按一次。');
     } finally {
