@@ -9,6 +9,7 @@ from typing import Callable
 from .mobile_api import (
     IdempotencyConflict,
     InvalidArgument,
+    MobileApiError,
     MobilePrincipal,
     PermissionDenied,
     canonical_hash,
@@ -28,6 +29,8 @@ MAX_RECIPIENTS = 500
 RECIPIENT_HISTORY_GAMES = 12
 # Statuses an installation may report.
 PUSH_PERMISSION_STATUSES = ("granted", "denied", "not_determined", "unsupported")
+# "line" turns the App-first choice off; "later" only postpones the question.
+PREFERENCE_CHOICES = ("app_first", "line", "later")
 # Officer list order: who needs follow-up first, reachable players last.
 PUSH_PERMISSION_ORDER = (
     "denied",
@@ -52,6 +55,41 @@ class RejectingDeliveryAdapter:
 FCM_TOKEN_MAX_LENGTH = 4096
 
 
+class NotificationPreferenceService:
+    """A person's own choice of where game invitations should reach them."""
+
+    def __init__(self, repository, *, clock: Callable[[], datetime] = utc_now):
+        self.repository, self.clock = repository, clock
+
+    def get(self, principal: MobilePrincipal) -> dict:
+        return self._answer(
+            lambda: self.repository.get(principal.person_id, self.clock())
+        )
+
+    def choose(self, principal: MobilePrincipal, choice) -> dict:
+        if not isinstance(choice, str) or choice not in PREFERENCE_CHOICES:
+            raise InvalidArgument("notification preference is malformed")
+        return self._answer(
+            lambda: self.repository.choose(principal.person_id, choice, self.clock())
+        )
+
+    @staticmethod
+    def _answer(read) -> dict:
+        from .portal_data.notification_preference import (
+            NotificationPreferenceUnavailable,
+        )
+
+        try:
+            preference = read()
+        except NotificationPreferenceUnavailable:
+            raise MobileApiError("notification preference is unavailable") from None
+        return {
+            "app_first": preference.app_first,
+            "app_reachable": preference.app_reachable,
+            "should_ask": preference.should_ask,
+        }
+
+
 class NotificationPublishingService:
     def __init__(
         self,
@@ -59,8 +97,11 @@ class NotificationPublishingService:
         *,
         clock: Callable[[], datetime] = utc_now,
         push_cipher=None,
+        preferences=None,
     ):
         self.repository, self.clock = repository, clock
+        # Adds how many players chose the App to the officer overview.
+        self.preferences = preferences
         # FCM registration is accepted only when a token cipher is configured.
         self.push_cipher = push_cipher
 
@@ -395,7 +436,8 @@ class NotificationPublishingService:
         self._authorize(principal)
         now = self.clock()
         players = []
-        for row in self.repository.push_permission_overview(now):
+        rows = self.repository.push_permission_overview(now)
+        for row in rows:
             # The phone that reported last is the one in use; older phones
             # may be retired and should not count as reachable.
             latest = max(row["reports"], key=lambda report: report[1], default=None)
@@ -419,7 +461,18 @@ class NotificationPublishingService:
         counts = {status: 0 for status in PUSH_PERMISSION_ORDER}
         for player in players:
             counts[player["status"]] += 1
-        return {"generated_at": now.isoformat(), "counts": counts, "players": players}
+        return {
+            "generated_at": now.isoformat(),
+            "counts": counts,
+            "app_first": (
+                None
+                if self.preferences is None
+                else self.preferences.app_first_summary(
+                    [row["person_id"] for row in rows], now
+                )
+            ),
+            "players": players,
+        }
 
     def reject_delivery(self, delivery_id: int) -> dict:
         if type(delivery_id) is not int or delivery_id <= 0:

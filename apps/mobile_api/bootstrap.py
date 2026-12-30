@@ -32,13 +32,19 @@ from shared_module.mobile_membership import (
     MembershipAdminService,
     parse_admin_member_ids,
 )
-from shared_module.mobile_notifications import NotificationPublishingService
+from shared_module.mobile_notifications import (
+    NotificationPreferenceService,
+    NotificationPublishingService,
+)
 from shared_module.mobile_push import PushTokenCipher
 from shared_module.models.db import engine
 from shared_module.portal_data.account_deletion import AccountDeletionRepository
 from shared_module.portal_data.activation_push import ActivationPushRepository
 from shared_module.portal_data.identity_lifecycle import IdentityLifecycleRepository
 from shared_module.portal_data.mobile_repository import MobileRepository
+from shared_module.portal_data.notification_preference import (
+    NotificationPreferenceRepository,
+)
 from shared_module.portal_data.repository import PostgresTeamPortalRepository
 from shared_module.portal_data.runtime import (
     admin_authority_mode,
@@ -184,6 +190,7 @@ def alert_officers_on_discord():
 push_token_key = os.environ.get("MOBILE_PUSH_TOKEN_KEY", "")
 push_cipher = PushTokenCipher(push_token_key) if push_token_key else None
 data = IdentityLifecycleRepository(engine)
+preferences = NotificationPreferenceRepository(engine)
 
 # Administrator membership management. Same authority source as the Web
 # Portal (WEB_PORTAL_ADMIN_AUTHORITY_MODE + WEB_PORTAL_ADMIN_MEMBER_IDS); when
@@ -216,7 +223,9 @@ app = create_app(
     Dependencies(
         auth,
         BasicApiService(data, attendance, repository),
-        NotificationPublishingService(repository, push_cipher=push_cipher),
+        NotificationPublishingService(
+            repository, push_cipher=push_cipher, preferences=preferences
+        ),
         revision_is_current,
         PendingReviewService(
             data,
@@ -234,5 +243,6 @@ app = create_app(
         membership,
         events,
         review_code_login,
+        NotificationPreferenceService(preferences),
     )
 )

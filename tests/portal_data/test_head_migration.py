@@ -14,6 +14,7 @@ from tools.portal_data_head_migration import (
     ARTIFACT,
     HEAD_0015,
     HEAD_0016,
+    HEAD_0017,
     POSTCHECK,
     PRECHECK,
     HeadMigrationError,
@@ -54,6 +55,14 @@ class HeadMigrationArtifactTests(unittest.TestCase):
             verify_sql(sql, HEAD_0015)
         with self.assertRaises(HeadMigrationError):
             verify_sql(sql.replace("RAISE EXCEPTION", "RAISE NOTICE"), HEAD_0016)
+
+    def test_0017_upgrade_rejects_edits(self):
+        sql = HEAD_0017.artifact.read_text(encoding="utf-8")
+        verify_sql(sql, HEAD_0017)
+        with self.assertRaises(HeadMigrationError):
+            verify_sql(sql, HEAD_0016)
+        with self.assertRaises(HeadMigrationError):
+            verify_sql(sql.replace("RAISE EXCEPTION", "RAISE NOTICE"), HEAD_0017)
 
     def test_checks_reject_writes(self):
         with self.assertRaises(HeadMigrationError):
@@ -146,6 +155,16 @@ class HeadMigrationPostgresTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "expected exactly revision"):
             self._run_script(HEAD_0016.artifact)
         self.assertEqual(self._revision(), HEAD_0016.target)
+
+    def test_0017_precheck_upgrade_postcheck(self):
+        self._fresh_database(HEAD_0017.source)
+        before = self._check(HEAD_0017.precheck)
+        self._run_script(HEAD_0017.artifact)
+        self.assertEqual(self._revision(), HEAD_0017.target)
+        self.assertEqual(self._check(HEAD_0017.postcheck), before)
+        with self.assertRaisesRegex(Exception, "expected exactly revision"):
+            self._run_script(HEAD_0017.artifact)
+        self.assertEqual(self._revision(), HEAD_0017.target)
 
 
 if __name__ == "__main__":

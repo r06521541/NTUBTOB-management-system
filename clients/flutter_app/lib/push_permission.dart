@@ -116,9 +116,14 @@ class PushPermissionPlayer {
 }
 
 class PushPermissionOverview {
-  const PushPermissionOverview(this.players);
+  const PushPermissionOverview(this.players,
+      {this.appFirstChosen, this.appFirstReachable});
 
   final List<PushPermissionPlayer> players;
+
+  /// Players who want game invitations in the App first, and how many of
+  /// them the App reaches now. Null until the backend records choices.
+  final int? appFirstChosen, appFirstReachable;
 
   int count(PushReachability status) =>
       players.where((player) => player.status == status).length;
@@ -128,6 +133,7 @@ class PushPermissionOverview {
     if (players is! List) {
       throw const ContractException('invalid push permission overview');
     }
+    final appFirst = body['app_first'];
     return PushPermissionOverview([
       for (final raw in players)
         if (raw is Map<String, dynamic>)
@@ -148,7 +154,12 @@ class PushPermissionOverview {
           )
         else
           throw const ContractException('invalid push permission player'),
-    ]);
+    ],
+        appFirstChosen:
+            appFirst is Map<String, dynamic> ? appFirst['chosen'] as int : null,
+        appFirstReachable: appFirst is Map<String, dynamic>
+            ? appFirst['reachable'] as int
+            : null);
   }
 }
 
@@ -450,6 +461,14 @@ class _PushPermissionOverviewPageState
                       tone: _describe(status).$2,
                     ),
                 ]),
+                if (overview.appFirstChosen case final chosen?) ...[
+                  const SizedBox(height: AppSpacing.compact),
+                  Text(
+                    '比賽邀請以 App 為主：$chosen 人'
+                    '（目前收得到推播 ${overview.appFirstReachable ?? 0} 人）',
+                    key: const ValueKey('app-first-count'),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.regular),
                 AppSurfaceCard(
                   padding: EdgeInsets.zero,

@@ -2987,6 +2987,10 @@ class BasicApi {
   final DurableStore store;
   final String installationId;
   final SecureIds ids;
+
+  /// Counts game replies the server has stored, wherever they were made.
+  final ValueNotifier<int> storedReplies = ValueNotifier(0);
+
   Future<int> observePendingAttendanceIntentCount() =>
       store.countKeysWithPrefix('mutation:$installationId:', maximum: 1);
 
@@ -3347,6 +3351,7 @@ class BasicApi {
     if (r.status != 200 || r.body == null) _failure(r, 'mutation');
     final result = MutationResult.fromJson(r.body!);
     await store.delete(keyName);
+    storedReplies.value++;
     return result;
   }
 
@@ -3359,6 +3364,7 @@ class BasicApi {
       final snapshot = await attendance(gameId);
       if (snapshot.ownReply == reply) {
         await store.delete(keyName);
+        storedReplies.value++;
         return MutationResult(
           gameId,
           reply,

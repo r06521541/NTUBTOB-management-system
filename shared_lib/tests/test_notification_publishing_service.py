@@ -298,6 +298,20 @@ class PushPermissionTrackingTest(unittest.TestCase):
             },
         )
         self.assertEqual(overview["players"][2]["last_reported_at"], None)
+        self.assertIsNone(overview["app_first"])
+
+    def test_overview_counts_who_chose_the_app(self):
+        asked = []
+
+        class Preferences:
+            def app_first_summary(self, person_ids, now):
+                asked.extend(person_ids)
+                return {"chosen": 2, "reachable": 1}
+
+        self.service.preferences = Preferences()
+        overview = self.service.push_permission_overview(OFFICER)
+        self.assertEqual(overview["app_first"], {"chosen": 2, "reachable": 1})
+        self.assertEqual(len(asked), len(overview["players"]))
         self.assertEqual(
             overview["players"][4]["last_reported_at"], "2026-08-23T00:00:00+00:00"
         )
