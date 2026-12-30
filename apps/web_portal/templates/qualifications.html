@@ -1,50 +1,44 @@
-{% extends '_portal_base.html' %} {% block title %}參與資格｜臺大棒球校友隊{%
-    endblock %} {% block content %}
+{% extends '_portal_base.html' %} {% block title %}參與資格｜臺大棒球校友隊{% endblock %}
+{% block content %}
     <a class="portal-back-link"
-       href="{{ url_for('admin_person_detail', person_id=person.person_id) }}">← 回人員資料</a>
+       href="{{ url_for('admin_person_detail', person_id=person.person_id, tab='qualifications') }}">← 回人員資料</a>
     <section class="portal-title">
-        <h1>{{ person.formal_name or person.display_name }}</h1>
-        <p>校友會成員 #{{ person.member_id or '—' }} · 校友會成員都是正式球員。</p>
+        <h1>參與資格</h1>
+        <p>{{ person.formal_name or person.display_name }} · {% if person.member_id %}校友會成員 #{{ person.member_id }}，校友會成員都是正式球員。{% else %}非校友會成員{% endif %}</p>
     </section>
     <section class="portal-card portal-roster-card">
         <h2>目前資格</h2>
-        {% if qualifications %}
-            <div class="portal-name-list">
-                {% for item in qualifications %}<span>{{ item.name|portal_label('qualification') }}（{{ item.status|portal_label('qualification_status') }}）{% if item.valid_from %} · {{
-                    item.valid_from }}{% endif %}{% if item.valid_until %}–{{ item.valid_until
-                    }}{% endif %}</span>{% endfor %}
+        <div class="portal-insight-list">
+            {% for item in qualifications %}
+                <div><strong>{{ item.name|portal_label('qualification') }}（{{ item.status|portal_label('qualification_status') }}）</strong><span>{% if item.valid_from or item.valid_until %}{{ item.valid_from|local_time if item.valid_from else '不限' }}～{{ item.valid_until|local_time if item.valid_until else '不限' }}{% else %}沒有期限{% endif %}</span></div>
+            {% else %}
+                <p class="portal-muted" role="status">沒有其他資格。</p>
+            {% endfor %}
         </div>
-{% else %}
-    <p class="portal-muted" role="status">沒有其他資格。</p>
-{% endif %}
-</section>
-{% set has_team_player = qualifications|selectattr("name", "equalto", "team_player")|list %}
-{% if not has_team_player %}
-<section class="portal-card portal-roster-card">
-    <h2>調整資格</h2>
-    <form class="portal-form" method="post">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden"
-       name="request_id"
-       value="qualification-{{ person.person_id }}-{{ request_nonce }}" /><label>資格<select name="qualification">
-            <option value="affiliate">親友團</option>
-            <option value="staff">工作人員</option>
-        </select></label><label>有效開始<input type="datetime-local" name="valid_from" /></label><label>有效結束<input type="datetime-local" name="valid_until" /></label><label>原因<input name="reason" minlength="3" maxlength="300" required />
-        </label>
-        <div class="portal-actions">
-            <button class="portal-button portal-button-primary"
-                    name="action"
-                    value="grant"
-                    type="submit"
-                    {% if not identity_maintenance_enabled|default(false) %} disabled{% endif %}>授予</button><button class="portal-button portal-button-secondary"
-        name="action"
-        value="revoke"
-        type="submit"
-        {% if not identity_maintenance_enabled|default(false) %} disabled{% endif %}>撤銷</button>
-            </div>
-        </form>
-        {% if not identity_maintenance_enabled|default(false) %}
-            <p class="portal-muted" role="status">目前只能查看，資料維護功能還沒開啟。</p>
-        {% endif %}
     </section>
-{% endif %}
+    {% set has_team_player = qualifications|selectattr("name", "equalto", "team_player")|list %}
+    {% if not has_team_player %}
+        <section class="portal-card portal-roster-card">
+            <h2>調整資格</h2>
+            {% if not identity_maintenance_enabled|default(false) %}
+                <p class="portal-hint" role="status">目前只能查看，資料維護功能還沒開啟。</p>
+            {% endif %}
+            <form class="portal-form" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <input type="hidden" name="request_id" value="qualification-{{ person.person_id }}-{{ request_nonce }}" />
+                <label>資格
+                    <select name="qualification">
+                        {% for value in ['affiliate', 'staff'] %}<option value="{{ value }}">{{ value|portal_label('qualification') }}</option>{% endfor %}
+                    </select>
+                </label>
+                <label>開始（選填）<input type="datetime-local" name="valid_from" /></label>
+                <label>結束（選填）<input type="datetime-local" name="valid_until" /></label>
+                <label>原因<input name="reason" minlength="3" maxlength="300" placeholder="至少 3 個字，會留在紀錄中" required /></label>
+                <div class="portal-button-row">
+                    <button class="portal-button portal-button-primary" name="action" value="grant" type="submit"{% if not identity_maintenance_enabled|default(false) %} disabled{% endif %}>給予資格</button>
+                    <button class="portal-button portal-button-danger" name="action" value="revoke" type="submit"{% if not identity_maintenance_enabled|default(false) %} disabled{% endif %}>撤銷</button>
+                </div>
+            </form>
+        </section>
+    {% endif %}
 {% endblock %}

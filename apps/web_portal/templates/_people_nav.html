@@ -1,0 +1,4 @@
+<nav class="portal-filter-row" aria-label="人員管理導覽">
+    <a href="{{ url_for('admin_people') }}"{% if people_section == 'people' %} aria-current="page"{% endif %}>所有人員</a>
+    <a href="{{ url_for('admin_pending_identities') }}"{% if people_section == 'pending' %} aria-current="page"{% endif %}>{{ portal_copy.pending_identity }}</a>
+</nav>

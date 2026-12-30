@@ -1,0 +1,12 @@
+{% macro conversation(messages, viewer, label) -%}
+    {# viewer: 'admin' or 'applicant'; that side's own messages sit on the right. #}
+    <ol class="conversation" aria-label="{{ label }}">
+        {% for message in messages %}
+            {% set mine = message.sender_role == viewer %}
+            <li class="conversation-item{% if mine %} conversation-item-mine{% endif %}">
+                <span class="conversation-meta">{% if message.sender_role == 'admin' %}幹部{% else %}{{ '你' if mine else '申請者' }}{% endif %}{% if message.created_at %} · <time>{{ message.created_at|local_time('%m/%d %H:%M') }}</time>{% endif %}</span>
+                <p class="conversation-bubble{% if message.redacted or not message.body %} conversation-bubble-expired{% endif %}">{{ '這則訊息已經過了保存期限' if message.redacted or not message.body else message.body }}</p>
+            </li>
+        {% endfor %}
+    </ol>
+{%- endmacro %}

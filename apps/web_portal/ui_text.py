@@ -3,9 +3,9 @@
 PORTAL_COPY = {
     "portal": "平台",
     "display_name": "暱稱",
-    "person": "Person",
-    "member": "Member",
-    "pending_identity": "待配對／待核可身分",
+    "person": "人員",
+    "member": "校友會成員",
+    "pending_identity": "待審核",
 }
 
 # Stored codes shown to officers and admins. Unknown codes fall back to the code
@@ -19,7 +19,7 @@ PERSON_STATUS_LABELS = {
 }
 IDENTITY_STATUS_LABELS = {
     "pending": "待處理",
-    "linked": "已配對",
+    "linked": "已連結",
     "disabled": "已停用",
     "blocked": "已拒絕",
 }
@@ -29,14 +29,19 @@ QUALIFICATION_LABELS = {
     "affiliate": "校友／親友",
     "staff": "隊務人員",
 }
+EVENT_STATUS_LABELS = {
+    "draft": "草稿",
+    "published": "已發布",
+    "cancelled": "已取消",
+}
 QUALIFICATION_STATUS_LABELS = {"active": "有效", "revoked": "已撤銷"}
 AUDIT_ACTION_LABELS = {
     "identity_pending": "收到登入申請",
-    "identity_linked": "配對身分",
+    "identity_linked": "連結隊員",
     "identity_ignored": "略過申請",
     "identity_unignored": "取消略過",
-    "identity_unlinked": "解除配對",
-    "identity_remapped": "改配對對象",
+    "identity_unlinked": "解除連結",
+    "identity_remapped": "改連到其他隊員",
     "identity_disabled": "停用登入方式",
     "identity_enabled": "恢復登入方式",
     "identity_rejected": "拒絕申請",
@@ -50,7 +55,7 @@ AUDIT_ACTION_LABELS = {
     "qualification_revoked": "撤銷資格",
     "qualification_restored": "恢復資格",
     "review_message_sent": "回覆申請者",
-    "review_closed": "結束核可對話",
+    "review_closed": "結束審核對話",
     "review_redacted": "遮蔽對話內容",
     "member_backfilled": "補建成員資料",
 }
@@ -59,6 +64,7 @@ LABEL_MAPS = {
     "identity_status": IDENTITY_STATUS_LABELS,
     "qualification": QUALIFICATION_LABELS,
     "qualification_status": QUALIFICATION_STATUS_LABELS,
+    "event_status": EVENT_STATUS_LABELS,
     "audit_action": AUDIT_ACTION_LABELS,
 }
 

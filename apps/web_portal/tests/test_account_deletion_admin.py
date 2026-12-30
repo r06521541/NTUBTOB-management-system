@@ -84,7 +84,7 @@ class AccountDeletionAdminRoutesTests(unittest.TestCase):
         body = response.get_data(as_text=True)
         self.assertIn("Fictional Applicant", body)
         # 03:04 UTC is shown in Taipei time.
-        self.assertIn("2035-01-02 11:04", body)
+        self.assertIn("2035/01/02 11:04", body)
         self.assertNotIn("UTC", body)
         self.assertIn("apple、line", body)
         self.assertIn(f'value="{REQUEST_ID}"', body)

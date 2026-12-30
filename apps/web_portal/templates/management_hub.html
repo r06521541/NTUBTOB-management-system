@@ -14,14 +14,14 @@
         <a class="portal-card portal-card-link portal-game-card"
            href="{{ url_for('manage_events') }}">
             <h2>活動管理</h2>
-            <p>建立活動、排行程，發布後邀請名單就固定下來。</p>
+            <p>建立活動、排行程、發通知。</p>
         </a>
         {% endif %}
         {% if can_manage_people %}
         <a class="portal-card portal-card-link portal-game-card"
            href="{{ url_for('admin_people') }}">
             <h2>人員管理</h2>
-            <p>管理隊員身分、參加資格和幹部。</p>
+            <p>審核新申請、管理隊員資格和幹部。</p>
         </a>
         <a class="portal-card portal-card-link portal-game-card"
            href="{{ url_for('admin_account_deletions') }}">

@@ -1,25 +1,27 @@
 {% extends '_portal_base.html' %} {% block title %}帳號刪除申請｜臺大棒球校友隊{% endblock %}
 {% block content %}
+    <a class="portal-back-link" href="{{ url_for('management_hub') }}">← 回幹部隊務</a>
     <section class="portal-title">
         <h1>帳號刪除申請</h1>
-        <p>請在申請後 30 天內完成。刪除後會移除登入方式、App 登入狀態、推播裝置和 Apple 授權；隊員名冊和出席紀錄會留給球隊。</p>
+        <p>請在申請後 30 天內完成。會移除登入方式、App 登入狀態、推播裝置和 Apple 授權；隊員名冊和出席紀錄會留給球隊。</p>
     </section>
     {% if completed %}
-        <p role="status">已完成刪除。</p>
+        <p class="portal-notice portal-notice-success" role="status">已完成刪除。</p>
     {% endif %}
     {% if error_message %}
-        <p role="alert">{{ error_message }}</p>
+        <p class="portal-notice portal-notice-danger" role="alert">{{ error_message }}</p>
     {% endif %}
     {% if not maintenance_enabled %}
-        <p role="status">目前只能查看，刪除功能還沒開啟。</p>
+        <p class="portal-notice" role="status">目前只能查看，刪除功能還沒開啟。</p>
     {% endif %}
-    {% if pending %}
+    <div class="portal-stack">
         {% for item in pending %}
-            <article class="account-card">
-                <h2>{{ item.display_name }}</h2>
-                <p>申請時間：{{ item.requested_at.astimezone(local_timezone).strftime('%Y-%m-%d %H:%M') }}</p>
-                <p>登入方式：{{ item.providers|join('、') if item.providers else '無' }}</p>
-                <form method="post" action="{{ url_for('admin_execute_account_deletion') }}">
+            <article class="portal-card portal-review-card">
+                <header>
+                    <h2>{{ item.display_name }}</h2>
+                    <p class="portal-muted">{{ item.requested_at.astimezone(local_timezone).strftime('%Y/%m/%d %H:%M') }} 申請 · 登入方式：{{ item.providers|join('、') if item.providers else '無' }}</p>
+                </header>
+                <form class="portal-form" method="post" action="{{ url_for('admin_execute_account_deletion') }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                     <input type="hidden" name="request_id" value="{{ item.request_id }}" />
                     <label>
@@ -27,12 +29,12 @@
                                {% if not maintenance_enabled %}disabled{% endif %} />
                         我確認這是本人申請，刪除後無法復原
                     </label>
-                    <button type="submit" class="portal-button"
+                    <button type="submit" class="portal-button portal-button-danger"
                             {% if not maintenance_enabled %}disabled{% endif %}>刪除帳號</button>
                 </form>
             </article>
+        {% else %}
+            <section class="portal-card portal-empty"><h2>目前沒有刪除申請</h2><p>有人從 App 申請時會出現在這裡。</p></section>
         {% endfor %}
-    {% else %}
-        <p>目前沒有刪除申請。</p>
-    {% endif %}
+    </div>
 {% endblock %}

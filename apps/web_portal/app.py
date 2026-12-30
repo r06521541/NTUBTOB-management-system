@@ -2913,6 +2913,13 @@ def identity_admin_action():
         notify_management_message("【身分核可】已處理一筆身分操作")
     except Exception:
         pass
+    # Officers go back to the page they acted from; anything else keeps the
+    # original destination.
+    return_to = request.form.get("return_to", "")
+    if return_to == "pending":
+        return redirect(url_for("admin_pending_identities"))
+    if return_to == "person" and person_id is not None:
+        return redirect(url_for("admin_person_detail", person_id=person_id))
     return redirect(url_for("index"))
 
 

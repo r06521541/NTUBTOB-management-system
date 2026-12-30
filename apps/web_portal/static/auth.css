@@ -18,7 +18,7 @@ body.auth-page {
   min-width: 0;
   color: var(--auth-ink);
   background: var(--auth-canvas);
-  font-family: "PingFang TC", "Microsoft JhengHei", sans-serif;
+  font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
   line-height: 1.6;
 }
 
@@ -98,3 +98,18 @@ body.auth-page {
   .auth-panel { padding: 28px 20px; border-radius: 18px; }
   .auth-logo { width: 56px; height: 56px; }
 }
+
+/* Waiting-for-review page: conversation and reply form. */
+.conversation { display: grid; gap: 12px; margin: 22px 0 0; padding: 16px; border-radius: 14px; background: var(--auth-canvas); list-style: none; }
+.conversation-item { display: grid; gap: 4px; justify-items: start; }
+.conversation-item-mine { justify-items: end; }
+.conversation-meta { color: var(--auth-muted); font-size: 13px; }
+.conversation .conversation-bubble { max-width: 88%; margin: 0; padding: 10px 14px; border-radius: 4px 14px 14px; color: var(--auth-ink); background: var(--auth-white); white-space: pre-line; }
+.conversation-item-mine .conversation-bubble { border-radius: 14px 4px 14px 14px; color: var(--auth-white); background: var(--auth-primary); }
+.conversation .conversation-bubble-expired { border: 1px dashed var(--auth-line); color: var(--auth-muted); background: transparent; }
+.auth-form { display: grid; gap: 8px; margin-top: 24px; }
+.auth-form label { font-weight: 700; }
+.auth-form textarea { width: 100%; min-height: 120px; padding: 12px 14px; border: 1px solid var(--auth-line); border-radius: 12px; font: inherit; resize: vertical; }
+.auth-form textarea:focus { outline: 2px solid var(--auth-primary); outline-offset: -1px; }
+.auth-panel .auth-hint { margin: 0; font-size: 14px; }
+.auth-form .auth-button { margin-top: 10px; border: 0; font: inherit; font-weight: 800; cursor: pointer; }
