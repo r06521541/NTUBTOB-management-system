@@ -1,6 +1,6 @@
 # iOS App Store 上架計畫
 
-狀態：2026-12-29 盤點（build 1.0.0(12)）。整理從 TestFlight（DEC-117）走到 App Store 還缺什麼、誰做、順序。
+狀態：2026-12-29 盤點（build 1.0.0(12)），2026-12-30 更新 Apple 登入。整理從 TestFlight（DEC-117）走到 App Store 還缺什麼、誰做、順序。
 平台規則以提交當下 App Store Connect 與 [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) 為準。
 
 ## 發布方式
@@ -14,18 +14,18 @@ TestFlight 可以繼續並行：每個 build 90 天到期，正式上架前隊�
 
 ## 缺口與順序
 
-| # | 項目 | 誰 | 狀態（2026-12-29） |
+| # | 項目 | 誰 | 狀態（2026-12-30） |
 | --- | --- | --- | --- |
 | 1 | 公開隱私權政策與支援頁 | Claude／Owner | 已上線、匿名可開；支援信箱與維運者名稱未設定，見「待 Owner 決定」 |
 | 2 | App 內隱私權政策與支援連結（5.1.1） | Claude | 完成（#345） |
-| 3 | 「用 Apple 登入」正式環境（4.8） | Owner＋Claude | **擋送審**：App 有按鈕，但正式 mobile-api 與 Web Portal 都沒有 Apple 設定，按了無法登入 |
+| 3 | 「用 Apple 登入」正式環境（4.8） | Owner＋Claude | 已設定，首次登入 → 核可 → 重新登入已在真機驗收；刪除時撤銷授權待用 build 13 驗收 |
 | 4 | 審核員帳號（2.1） | Claude＋Owner | 完成：審核碼已上線、「App 審核」已核可，Owner 登入過 |
 | 5 | Google 登入 | Claude | build 13 起正式版隱藏 Google 登入與連結（Owner 2026-12-29）；OAuth 同意畫面發布後再打開 |
-| 6 | 刪除完成的確認 | Claude | Apple 接受人工刪除，但要告知時間並在完成時確認；build 13 起在登入頁顯示「帳號已刪除完成」，需先部署 mobile-api |
+| 6 | 刪除完成的確認 | Claude | Apple 接受人工刪除，但要告知時間並在完成時確認；build 13 起在登入頁顯示「帳號已刪除完成」；mobile-api 已部署，待真機驗收 |
 | 7 | iPad | Claude | build 13 起只支援 iPhone（Owner 2026-12-29）；依 Apple QA1623，上架後不能移除已支援的裝置，所以在第一次上架前定案 |
 | 8 | Repository 送審 gate | Claude | 3 驗收後更新 |
 | 9 | App Store Connect 資料 | Owner 填 | 草稿見「商店資料」；截圖未拍 |
-| 10 | 從未登入帳號的完整流程 | Owner | 待用 build 12 以後驗收 |
+| 10 | 從未登入帳號的完整流程 | Owner | 完成：2026-12-30 以 Apple 帳號驗收（build 12） |
 | 11 | 送審、Unlisted 申請、上架、通知隊員 | Owner | 最後 |
 
 已確認沒問題：build 12 上傳成功（iOS 26 SDK、最低 iOS 15）、1024 圖示沒有透明層、出口合規已宣告、App 內可申請刪除帳號。
@@ -40,8 +40,9 @@ TestFlight 可以繼續並行：每個 build 90 天到期，正式上架前隊�
 ## 「用 Apple 登入」正式環境
 
 App 提供 LINE（以及之後的 Google）登入，依 Guideline 4.8 要同時提供 Apple 登入。
-程式已完成（mobile_api `/api/v1/auth/apple/*`、App 原生按鈕、DEC-112 首次登入待核准、DEC-116 刪除時撤銷），
-缺的是正式環境設定；目前任何環境都還沒有 Apple 登入的真機驗收。
+程式與正式環境設定都已完成（2026-12-30）；步驟 1–4 已做，留作更新 client secret 或重建時參考，步驟 5 剩刪除。
+第 1 步的 Notification Endpoint 由 Owner 在 Apple 後台填寫，尚未確認收過 Apple 的真實通知。
+client secret 要在 2027-06 中以前更新。
 
 1. **Owner，Apple Developer**
    - Identifiers → `tw.org.ntubtob.portal` 確認已勾 Sign in with Apple（TestFlight build 已帶這個 entitlement）。

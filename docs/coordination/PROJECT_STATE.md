@@ -1,6 +1,6 @@
 # 專案狀態
 
-更新：2026-12-24。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
+更新：2026-12-30。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
 [`archive/`](archive/)。外部狀態是最近一次紀錄，不是即時盤點，動手前要重新唯讀確認。
 
 ## 正式環境（最近紀錄）
@@ -27,6 +27,9 @@
     身分操作失敗記錄錯誤類型 #365；回復：traffic 切回 `web-portal-00003-dr7`）。
   - 2026-12-24 部署 main `2a53863` → `web-portal-00005-v47`（接受 0016、帳號開通通知 E4 #367；
     回復：traffic 切回 `web-portal-00004-nhg`）。
+  - 2026-12-30 加上 Apple 設定（audience 與兩個 Apple Secret，刪除帳號時撤銷授權用）→ `web-portal-00006-vxs`
+    （程式不變），同日部署 main `1afbccc` → `web-portal-00007-8sh`（待審核頁顯示對話與「回覆申請者」#377；
+    回復：traffic 切回 `web-portal-00006-vxs`）。部署工具從 #377 起會保留並檢查 Apple 設定。
   - 網址 `https://web-portal-556891917512.asia-southeast1.run.app`；
     env、Secret 版本、規格與服務帳號都和台灣原服務相同，identity maintenance 開啟。LINE Login callback 已加新網址
     （舊的保留）。Owner 登入驗收：登入回呼 2.7 → 0.7 秒、儀表板 1.4 → 0.1–0.3 秒。
@@ -84,10 +87,17 @@
     #371／#372），並加上 `PORTAL_DATA_PHASE_C_ENABLED`、`WEB_PORTAL_IDENTITY_MAINTENANCE_ENABLED`（App 內回覆與審核）；
     回復：traffic 切回 `mobile-api-00005-fmp`。`mobile-push-drain` 換成同一 image `sha256:7277e403…`
     （回復：換回 `sha256:524745eb…`）。
+  - 2026-12-30 啟用 Apple 登入：
+    - `mobile-api-00007-nbd` 加上 `MOBILE_API_APPLE_AUDIENCE`、`MOBILE_API_APPLE_NOTIFICATION_AUDIENCE` 與兩個 Secret；
+      `mobile-api-00008-7fw`（main `be385d8`）開放首次登入進入待核准（#376）。
+    - 現行 `mobile-api-00009-4s2`（main `1afbccc`，刪除完成查詢 #375、Apple 申請者名稱帶編號 #377；
+      回復：traffic 切回 `mobile-api-00008-7fw`）。`mobile-push-drain` 沒有換。
+    - Secret `mobile-api-apple-client-secret` v1 效期約 170 天，**2027-06 中以前要更新**並重新部署；
+      `mobile-api-apple-provider-credential-key` v1 不可更換或刪除，否則無法撤銷既有的 Apple 授權。
   - DB 沿用 Web Portal 的 `DSN_*` 與 `supabase-database-password`；金鑰 Secret `mobile-api-access-signing-key`、
-    `mobile-api-refresh-replay-key`、`mobile-api-push-token-key`（各 v1）；服務帳號只能讀這四個 Secret 與審核碼 Secret。
+    `mobile-api-refresh-replay-key`、`mobile-api-push-token-key`（各 v1）；服務帳號只能讀這四個 Secret、審核碼 Secret 與兩個 Apple Secret。
   - `MOBILE_API_AUDIENCE` 是 Web Portal 的 LINE Login channel（App 設定已由 Owner 補上）；
-    `MOBILE_API_GOOGLE_AUDIENCES` 與 staging 同一個 client，Google 登入只有 OAuth 測試名單可用；Apple 未設定。
+    `MOBILE_API_GOOGLE_AUDIENCES` 與 staging 同一個 client，Google 登入只有 OAuth 測試名單可用。
   - 推播：Firebase 在本專案（iOS／Android App 與 APNs 金鑰已由 Owner 設定）；Cloud Run job `mobile-push-drain`
     由 Scheduler `mobile-push-drain-every-5-minutes` 觸發；2026-12-17 Owner iPhone 已收到正式推播
     （App 在前景時不顯示橫幅，#331 修正，隨下一個 build）。
@@ -107,16 +117,14 @@
 
 - 下一個 migration（`0017` 以後）上線前，同樣要先部署接受新 revision 的 web-portal、mobile-api 與 drain job，
   否則 Portal 的權限檢查會讓所有人無法登入。
-- 帳號刪除（DEC-116）：App 內申請、Portal「帳號刪除申請」頁由管理員執行、App 告知 30 天內完成。
-- Apple 首次登入與 Portal 人工核可（DEC-112），預設關閉。
+- Portal 核可非會員時暱稱必填的提示（#378）：待下次 web-portal 部署。
 - Event 通知與 guest-player 生命週期、持久管理員權限（尚未 cutover）。
 - Web Portal 比賽頁的「手動取消／恢復比賽」（未來場次、幹部限定），不需 migration；只寫既有的
   `cancellation_time`，取消者記在 Discord 管理訊息。
-- App 通知擴充（2026-12-24，Owner 已核准文字）：比賽邀請、賽前提醒、取消、延賽、異動、改期同步發 App 通知
-  與推播（#360，需部署 game-broadcast-service 與 update-game-schedule）；活動通知改成具體文字（#361）；
-  待審核者留言時通知管理員：App 通知＋推播＋Discord（#362）；後兩項與審核碼核可（#359）需部署 web-portal、
-  mobile-api。LINE 邀請卡主場改寫「先守（三壘側）」（#357，game-broadcast-service）。都不需 migration。
-  部署後照 [`APP_NOTIFICATION_ACCEPTANCE`](../releases/APP_NOTIFICATION_ACCEPTANCE.md) 驗收。
+- App 通知擴充（Owner 已核准文字，服務已於 2026-12-24 全部部署，待完整驗收）：比賽邀請、賽前提醒、取消、延賽、異動、改期同步發 App 通知
+  與推播（#360）；活動通知改成具體文字（#361）；
+  待審核者留言時通知管理員：App 通知＋推播＋Discord（#362）。
+  照 [`APP_NOTIFICATION_ACCEPTANCE`](../releases/APP_NOTIFICATION_ACCEPTANCE.md) 驗收。
 - App 自動通知：notify cron `POST /run-attendance-nudges`（開賽前 3 天內提醒未回覆者、前 5、3、1 天能到少於
   10 人時各警示幹部一次）、game broadcast `POST /rain-advisory/trigger`（比賽日早上降雨機率 ≥50% 發 App＋LINE）。
   程式已隨 2026-12-14 部署上線、文字已定稿。雨天提醒的 Scheduler 已建；未回覆提醒只發 App 通知，正式 App
@@ -142,19 +150,23 @@
   run 52238663270 上傳（workflow 成功、上傳 exit 0；TestFlight 處理狀態待 Owner 確認）。
 - 1.0.0(12)：main `3f30398`（#371 幹部回覆推播、#372 等待頁文字），2026-12-28 簽署 workflow run 52254353772 上傳
   （上傳 exit 0）。第一次 run 52249258543 因 GitHub macOS runner 容量不足未啟動就取消，沒有簽署或上傳。
+- 1.0.0(13)：main `ac8ea7d`（只支援 iPhone、隱藏 Google、刪除完成畫面 #375；審核表「先不決定」#380；待核准畫面
+  自動更新 #381），2026-12-30 簽署 workflow run 52732781499 上傳（上傳 exit 0；
+  run 因上傳後檢查到清單外的 log 檔被標為失敗，和 1.0.0(9) 同樣，沒有重送；TestFlight 處理狀態待 Owner 確認）。之前兩次 run（52644617669、52662461742）
+  因 macOS runner 容量不足未啟動就取消，沒有簽署或上傳。
 - Android：Closed Testing 的 Gradle、release contract 與 App 設定載入仍限定 staging，也還沒接推播；待另開 PR。
 - 匿名 crash reporting 預設關閉、只存本機；尚無上傳端。
 
 ## 下一步／待決定
 
-1. 帳號刪除上線：部署 Portal 與 mobile_api、Portal 設定 Apple 撤銷所需的三個
-   runtime 值（Secret），各自需要 Owner 核准；先在 staging 用 DEC-115 測試身分驗收。
+1. 帳號刪除（DEC-116）：Portal 與 mobile-api 都已上線並設好 Apple 撤銷。待 Owner 用 build 13 與「Apple 測試」帳號驗收：
+   App 申請 → Portal 執行（含撤銷 Apple 授權）→ App 顯示「帳號已刪除完成」。
 2. 隱私說明草稿 [`MOBILE_PRIVACY_DRAFT`](../releases/MOBILE_PRIVACY_DRAFT.md) 同步「30 天內完成」與保留範圍；
    正式隱私政策、保存期限與商店隱私問卷尚未決定。
-3. 正式 App 上線（DEC-117）：確認 1.0.0(9) 上傳 TestFlight 並驗收 → 開放隊友並建 20:00 未回覆提醒 Scheduler
-   （Owner 核准）→ 大家更新後刪除 `asia-east1` 的 mobile-api（Owner 核准）。
+3. 正式 App 上線（DEC-117）：驗收 1.0.0(13) → 開放隊友並建 20:00 未回覆提醒 Scheduler（Owner 核准）。
 3a. App Store 上架（Unlisted 發布）：缺口、分工與順序見 [`APP_STORE_LAUNCH_PLAN`](../releases/APP_STORE_LAUNCH_PLAN.md)。
-   2026-12-29 盤點：擋送審的是 Apple 登入正式環境未設定、Google OAuth 仍是 Testing；另待 Owner 決定 iPad 與聯絡資料。
+   Apple 登入已於 2026-12-30 在正式環境驗收；Google 登入改為隱藏、只支援 iPhone（build 13）。
+   剩刪除帳號驗收、聯絡資料與商店資料。
 4. 費用：staging drain 已改每 5 分鐘（2026-12-16）；可再考慮清舊映像檔（正式專案約 10 GB）與刪暫停的 `Test` Scheduler。
 5. 持久管理員權限 cutover、Event 功能上線，依需要另排。
 6. iOS 上傳前改用 Xcode 27（Apple 2027-04 起要求）。
@@ -167,8 +179,8 @@
      友誼賽等非聯盟比賽永不自動併入。
 8. 帳號開通通知（E4，Owner 2026-12-13 核定、2026-12-24 選「推播＋一鍵重新登入」）：已上線（服務 2026-12-24、
    0016 於 2026-12-28、App build 11）。2026-12-28 Owner 以審核碼帳號驗過開通推播。之後加上幹部回覆推播
-   （待審核且開了通知的人，每批幹部回覆送一則；build 12），待用從未登入的帳號走一次：留言 → App 回覆與審核 →
-   回覆推播 → 核可 → 開通推播。
+   （待審核且開了通知的人，每批幹部回覆送一則；build 12）。2026-12-30 Owner 用從未登入的 Apple 帳號在真機走完：
+   留言 → Portal 回覆 → 回覆推播 → 核可為非會員 → 開通推播 → 重新登入。
    - 待審核頁的「開通時通知我」把推播 token 存在 `mobile_activation_push_tokens`，綁待審核的登入身分（不建 Person、
      不給工作階段）。推播 drain 看到身分已核准就送一則「帳號開通了 🎉」再刪；被拒、封鎖或等超過 60 天的直接刪。
    - 點推播打開 App 會顯示「你已經通過了！」，再用同樣方式登入一次。不做免登入直接進入（需要新的長效憑證）。
@@ -181,3 +193,5 @@
    - App 出席報表的預設門檻目前仍是 60%，在那串的畫面裡一起改成 0%。
 11. 台灣↔新加坡 DB 延遲：Portal、mobile-api、LINE webhook 已搬新加坡；private 的排程服務（notify cron、game
     broadcast、update-game-schedule、drain job）仍在 `asia-east1`，背景執行不急。舊的台灣 webhook function 待刪。
+12. 審核對話結束滿一年後清除內容（`redact_closed_reviews`）已寫好，但沒有任何服務或排程呼叫，目前會一直保留；
+    公開隱私權政策沒有承諾清除期限。要不要排程執行待 Owner 決定。
