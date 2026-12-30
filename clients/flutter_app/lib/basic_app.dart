@@ -128,6 +128,13 @@ Future<void> runBasicLogoutIfAllowed({
       _ => null,
     };
 
+/// Shown when the pending page finds its review already over.
+const pendingReviewEndedNotice = (
+  key: 'review-ended',
+  title: '審核有結果了 👀',
+  body: '用同樣的方式再登入一次，就能看到最新狀態囉！',
+);
+
 String? pendingReviewCredential(
   LoginCoordinator? line,
   GoogleLoginCoordinator? google, [
@@ -788,9 +795,11 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
   /// The pending applicant's pushes: say what happened and lead to sign-in.
   void _onPushOpened(Map<String, String> data) {
     final notice = pendingPushNotice(data['type']);
-    if (notice == null || !mounted || state == AuthViewState.authenticated) {
-      return;
-    }
+    if (notice != null) _showPendingNotice(notice);
+  }
+
+  void _showPendingNotice(({String key, String title, String body}) notice) {
+    if (!mounted || state == AuthViewState.authenticated) return;
     if (state == AuthViewState.identityPending) _retirePendingReview();
     final overlayContext = _navigatorKey.currentState?.overlay?.context;
     if (overlayContext == null || !overlayContext.mounted) return;
@@ -830,6 +839,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
     _navigatorKey.currentState?.push(MaterialPageRoute<void>(
       builder: (_) => PendingReviewPage(
         client: client,
+        onEnded: () => _showPendingNotice(pendingReviewEndedNotice),
         onNotifyMe: push == null || platform.isEmpty
             ? null
             : () async {

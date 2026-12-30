@@ -212,6 +212,58 @@ void main() {
     expect(pendingPushNotice('notification'), isNull);
   });
 
+  testWidgets('coming back to the App refreshes the pending page',
+      (tester) async {
+    final transport = _Transport();
+    var ended = 0;
+    await tester.pumpWidget(MaterialApp(
+      theme: appTheme(Brightness.light),
+      home: PendingReviewPage(
+        client: PendingReviewClient(transport, 'fixture-review', SecureIds()),
+        onEnded: () => ended++,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    Future<void> comeBack() async {
+      for (final lifecycle in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(lifecycle);
+      }
+      await tester.pumpAndSettle();
+    }
+
+    await comeBack();
+    expect(transport.calls, hasLength(2));
+    expect(ended, 0);
+
+    transport.response = const ApiResponse(503, null);
+    await comeBack();
+    expect(ended, 0);
+
+    transport.response = const ApiResponse(401, null);
+    await comeBack();
+    expect(ended, 1);
+    expect(find.textContaining('暫時讀不到對話'), findsNothing);
+  });
+
+  test('a finished review is told apart from an outage', () async {
+    final transport = _Transport()..response = const ApiResponse(401, null);
+    final client =
+        PendingReviewClient(transport, 'fixture-review', SecureIds());
+    await expectLater(client.read(), throwsA(isA<PendingReviewEnded>()));
+    await expectLater(client.append('嗨'), throwsA(isA<PendingReviewEnded>()));
+    transport.response = const ApiResponse(503, null);
+    await expectLater(client.read(), throwsA(isA<ContractException>()));
+    // The server cannot say who was approved, so the notice must not either.
+    expect(pendingReviewEndedNotice.title, isNot(contains('通過')));
+  });
+
   testWidgets('without push the pending page has no notify button',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
