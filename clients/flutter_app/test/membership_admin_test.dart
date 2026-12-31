@@ -31,6 +31,7 @@ class FakeMembershipAdmin implements MembershipAdminClient {
           status: 'active',
           accessLevel: 'basic',
           member: true,
+          attendancePaused: true,
           qualifications: [
             MembershipQualification(
                 qualification: 'team_player', state: 'active'),
@@ -81,6 +82,12 @@ class FakeMembershipAdmin implements MembershipAdminClient {
       failNext = null;
       throw MembershipActionException(message);
     }
+  }
+
+  @override
+  Future<void> changeAttendancePause(String personId, bool paused) async {
+    _maybeFail();
+    calls.add(('pause', personId, {'paused': paused}));
   }
 
   @override
@@ -238,6 +245,63 @@ void main() {
     expect(client.loads, 2);
   });
 
+  testWidgets('admin sees who is paused and resumes them', (tester) async {
+    final client = FakeMembershipAdmin();
+    await _pumpAccount(tester, client);
+    await tester.tap(find.byKey(const ValueKey('membership-admin-entry')));
+    await tester.pumpAndSettle();
+    expect(find.text('暫停提醒'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('membership-person-person_1')));
+    await tester.pumpAndSettle();
+    expect(find.text('已暫停'), findsOneWidget);
+    await tester
+        .tap(find.byKey(const ValueKey('membership-attendance-pause-toggle')));
+    await tester.pumpAndSettle();
+    final call = client.calls.single;
+    expect((call.$1, call.$2), ('pause', 'person_1'));
+    expect(call.$3, {'paused': false});
+    expect(find.byKey(const ValueKey('membership-search')), findsOneWidget);
+    expect(client.loads, 2);
+
+    // An older backend does not report it, so there is nothing to switch.
+    await tester.tap(find.byKey(const ValueKey('membership-person-person_2')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('membership-attendance-pause')),
+        findsNothing);
+  });
+
+  test('the pause is sent to the person route and read from the directory',
+      () async {
+    final transport = QueueTransport()
+      ..responses.addAll(const [
+        ApiResponse(200, {'person_id': 'person_1', 'paused': true}),
+        ApiResponse(403, null),
+      ]);
+    final api = await apiFor(transport, MemoryStore());
+    final client = SessionMembershipAdminClient(api.session, random: Random(1));
+    await client.changeAttendancePause('person_1', true);
+    final call = transport.calls.last;
+    expect(
+        (call.$1, call.$2), ('PUT', '/admin/people/person_1/attendance-pause'));
+    expect(call.$4, {'paused': true});
+    await expectLater(client.changeAttendancePause('person_1', true),
+        throwsA(isA<MembershipActionException>()));
+    final json = {
+      'person_id': 'person_1',
+      'name': '王正式',
+      'display_name': '小王',
+      'status': 'active',
+      'access_level': 'basic',
+      'member': true,
+      'qualifications': <Object>[],
+    };
+    expect(MembershipPerson.fromJson(json).attendancePaused, isNull);
+    expect(
+        MembershipPerson.fromJson({...json, 'attendance_paused': true})
+            .attendancePaused,
+        isTrue);
+  });
+
   testWidgets('a refused change stays on the person page with the reason',
       (tester) async {
     final client = FakeMembershipAdmin(failNext: '資料已被更新或狀態不允許，請重新整理後再試');
@@ -247,6 +311,8 @@ void main() {
         person: (await client.load()).people.first,
       ),
     ));
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('membership-staff-grant')), 200);
     await tester.tap(find.byKey(const ValueKey('membership-staff-grant')));
     await tester.pumpAndSettle();
     await _giveReason(tester, '協助記錄');

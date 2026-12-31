@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
 
 import 'app_theme.dart';
+import 'attendance_pause.dart';
 import 'attendance_reply_emoji.dart';
 import 'game_day_tools.dart';
 import 'account_deletion.dart';
@@ -1249,6 +1250,8 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
                         onEnablePush: _push == null ? null : _enablePush,
                         notificationPreference:
                             SessionNotificationPreferenceClient(_api!.session),
+                        attendancePause:
+                            SessionAttendancePauseClient(_api!.session),
                         membershipAdmin:
                             SessionMembershipAdminClient(_api!.session),
                         eventManagement:
@@ -1833,6 +1836,7 @@ class BasicGamesView extends StatefulWidget {
     this.membershipAdmin,
     this.eventManagement,
     this.notificationPreference,
+    this.attendancePause,
   });
   final BasicApi api;
   final Person person;
@@ -1865,6 +1869,9 @@ class BasicGamesView extends StatefulWidget {
 
   /// Where game invitations should reach this person. Null hides it.
   final NotificationPreferenceClient? notificationPreference;
+
+  /// This person's own attendance reminder pause. Null hides it.
+  final AttendancePauseClient? attendancePause;
 
   /// Test injection can disable the diagnostic, but cannot enable it in a
   /// release build because rendering is always additionally gated by
@@ -1933,6 +1940,38 @@ class _BasicGamesViewState extends State<BasicGamesView> {
   void initState() {
     super.initState();
     widget.api.storedReplies.addListener(_askAppFirst);
+  }
+
+  bool? _attendancePaused;
+  bool _attendancePauseBusy = false;
+
+  Future<void> _loadAttendancePause() async {
+    final client = widget.attendancePause;
+    if (client == null || !widget.online) return;
+    final personId = widget.person.id;
+    try {
+      final paused = await client.load();
+      if (mounted && !_attendancePauseBusy && widget.person.id == personId) {
+        setState(() => _attendancePaused = paused);
+      }
+    } on Object {
+      // An older backend or a lost connection simply shows no switch.
+    }
+  }
+
+  Future<void> _switchAttendancePause(bool value) async {
+    final personId = widget.person.id;
+    setState(() => _attendancePauseBusy = true);
+    try {
+      final paused = await widget.attendancePause!.choose(value);
+      if (mounted && widget.person.id == personId) {
+        setState(() => _attendancePaused = paused);
+      }
+    } on Object {
+      _showPreferenceMessage('暫時沒辦法儲存，請稍後再試。');
+    } finally {
+      if (mounted) setState(() => _attendancePauseBusy = false);
+    }
   }
 
   Future<void> _loadPreference() async {
@@ -2074,6 +2113,7 @@ class _BasicGamesViewState extends State<BasicGamesView> {
     if (tab == _HomeTab.account) {
       _checkAdmin();
       unawaited(_loadPreference());
+      unawaited(_loadAttendancePause());
     }
     final firstVisit = !_visitedTabs.contains(tab);
     setState(() {
@@ -2183,6 +2223,7 @@ class _BasicGamesViewState extends State<BasicGamesView> {
     }
     if (oldWidget.person.id != widget.person.id) {
       _preference = null;
+      _attendancePaused = null;
       _appFirstAsked = false;
     }
     if (oldWidget.online != widget.online ||
@@ -2248,6 +2289,12 @@ class _BasicGamesViewState extends State<BasicGamesView> {
     final appFirstTile = _appFirstTile(context);
     final preferenceTiles = <Widget>[
       if (appFirstTile != null) appFirstTile,
+      if (_attendancePaused case final paused? when widget.online)
+        AttendancePauseTile(
+          key: const ValueKey('attendance-pause-entry'),
+          paused: paused,
+          onChanged: _attendancePauseBusy ? null : _switchAttendancePause,
+        ),
       if (widget.onOpenSettings != null)
         _AccountMenuTile(
           key: const ValueKey('local-preferences-entry'),

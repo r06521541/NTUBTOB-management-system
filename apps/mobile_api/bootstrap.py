@@ -33,6 +33,7 @@ from shared_module.mobile_membership import (
     parse_admin_member_ids,
 )
 from shared_module.mobile_notifications import (
+    AttendancePauseService,
     NotificationPreferenceService,
     NotificationPublishingService,
 )
@@ -40,6 +41,7 @@ from shared_module.mobile_push import PushTokenCipher
 from shared_module.models.db import engine
 from shared_module.portal_data.account_deletion import AccountDeletionRepository
 from shared_module.portal_data.activation_push import ActivationPushRepository
+from shared_module.portal_data.attendance_pause import AttendancePauseRepository
 from shared_module.portal_data.identity_lifecycle import IdentityLifecycleRepository
 from shared_module.portal_data.mobile_repository import MobileRepository
 from shared_module.portal_data.notification_preference import (
@@ -244,5 +246,6 @@ app = create_app(
         events,
         review_code_login,
         NotificationPreferenceService(preferences),
+        AttendancePauseService(AttendancePauseRepository(engine)),
     )
 )

@@ -73,6 +73,7 @@ class MembershipPerson {
     required this.status,
     required this.accessLevel,
     required this.member,
+    this.attendancePaused,
     required this.qualifications,
   });
 
@@ -84,6 +85,7 @@ class MembershipPerson {
         status: _string(json, 'status'),
         accessLevel: _string(json, 'access_level'),
         member: json['member'] == true,
+        attendancePaused: json['attendance_paused'] as bool?,
         qualifications: [
           for (final raw in json['qualifications'] as List? ?? const [])
             MembershipQualification.fromJson(raw as Map<String, dynamic>),
@@ -92,6 +94,9 @@ class MembershipPerson {
 
   final String personId, name, displayName, status, accessLevel;
   final bool member;
+
+  /// Attendance reminders are paused; null from a backend without the switch.
+  final bool? attendancePaused;
   final List<MembershipQualification> qualifications;
 
   bool get active => status == 'active';
@@ -202,6 +207,7 @@ abstract interface class MembershipAdminClient {
     String? displayName,
     List<String> qualifications = const [],
   });
+  Future<void> changeAttendancePause(String personId, bool paused);
   Future<List<PendingReviewMessage>> reviewMessages(String identityId);
   Future<List<PendingReviewMessage>> replyToApplicant(
       String identityId, String body);
@@ -253,6 +259,14 @@ class SessionMembershipAdminClient implements MembershipAdminClient {
       (503, 'maintenance_unavailable') => '目前未開放身分審核，請稍後再試',
       _ => '暫時無法完成，請稍後再試',
     });
+  }
+
+  @override
+  Future<void> changeAttendancePause(String personId, bool paused) async {
+    final response = await session.authorized(
+        'PUT', '/admin/people/$personId/attendance-pause',
+        body: {'paused': paused});
+    if (response.status != 200) throw _failure(response);
   }
 
   @override
@@ -620,6 +634,7 @@ class _PersonRow extends StatelessWidget {
       title: Text(person.name),
       subtitle: Wrap(spacing: 6, runSpacing: 4, children: [
         if (!person.active) _Tag('已停用', tokens.danger),
+        if (person.attendancePaused ?? false) _Tag('暫停提醒', tokens.warning),
         for (final item in current) _Tag(item.label, tokens.text),
         if (scheduledGuest) _Tag('客座（未開始）', tokens.muted),
         if (person.active && current.isEmpty && !scheduledGuest)
@@ -668,9 +683,13 @@ class _MembershipPersonPageState extends State<MembershipPersonPage> {
       {String? detail}) async {
     final reason = await _askReason(context, title: title, detail: detail);
     if (reason == null || !mounted) return;
+    await _apply(title, () => action(reason));
+  }
+
+  Future<void> _apply(String title, Future<void> Function() action) async {
     setState(() => busy = true);
     try {
-      await action(reason);
+      await action();
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('$title：已完成')));
@@ -767,6 +786,47 @@ class _MembershipPersonPageState extends State<MembershipPersonPage> {
               ),
             ),
             const SizedBox(height: AppSpacing.compact),
+            if (person.attendancePaused case final paused? when person.active)
+              AppSurfaceCard(
+                key: const ValueKey('membership-attendance-pause'),
+                padding: const EdgeInsets.all(AppSpacing.regular),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Expanded(
+                        child: Text('出席提醒',
+                            style: Theme.of(context).textTheme.titleMedium),
+                      ),
+                      Text(paused ? '已暫停' : '正常提醒',
+                          style: Theme.of(context)
+                              .textTheme
+                              .labelLarge
+                              ?.copyWith(
+                                  color: paused
+                                      ? tokens.warning
+                                      : tokens.success)),
+                    ]),
+                    const SizedBox(height: 4),
+                    Text(
+                        '給出國或長期不能打的隊友。暫停後不會提醒他回覆出席，也不列入待追蹤；'
+                        '比賽邀請和取消等通知照常。連續 12 場沒回覆會自動解除，之後他一回覆就恢復提醒。',
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodySmall
+                            ?.copyWith(color: tokens.muted)),
+                    const SizedBox(height: AppSpacing.compact),
+                    FilledButton.tonal(
+                      key: const ValueKey('membership-attendance-pause-toggle'),
+                      onPressed: () => _apply(
+                          paused ? '恢復出席提醒' : '暫停出席提醒',
+                          () => widget.client
+                              .changeAttendancePause(person.personId, !paused)),
+                      child: Text(paused ? '恢復提醒' : '暫停提醒'),
+                    ),
+                  ],
+                ),
+              ),
             _qualificationCard(
               context,
               'team_player',

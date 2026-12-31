@@ -2483,6 +2483,29 @@ def change_person_access(person_id):
     return redirect(url_for("admin_person_detail", person_id=person_id))
 
 
+@app.post("/manage/people/<int:person_id>/attendance-pause")
+@admin_required
+def change_person_attendance_pause(person_id):
+    require_valid_csrf()
+    repository, actor_person_id = _admin_repository_or_unavailable()
+    if repository is None:
+        return "Identity service is temporarily unavailable", 503
+    paused = {"pause": True, "resume": False}.get(request.form.get("action", ""))
+    if paused is None:
+        abort(400)
+    try:
+        repository.set_attendance_pause(actor_person_id, person_id, paused)
+    except Exception as error:
+        # Also raised while the database has not reached 0018 yet.
+        if (
+            _is_portal_data_domain_error(error)
+            or error.__class__.__name__ == "AttendancePauseUnavailable"
+        ):
+            return "Attendance reminders could not be changed", 409
+        raise
+    return redirect(url_for("admin_person_detail", person_id=person_id))
+
+
 @app.route("/manage/pending-identities")
 @capability_required(MANAGE_PENDING_IDENTITIES)
 def admin_pending_identities():

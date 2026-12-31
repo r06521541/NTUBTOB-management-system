@@ -63,6 +63,7 @@ def prepare_event_guest_lifecycle_downgrade_for_isolated_test_database(
         ("0015_push_permission_reports",),
         ("0016_activation_push_tokens",),
         ("0017_notification_preferences",),
+        ("0018_attendance_pauses",),
     ):
         remove_retained_admin_authority_from_isolated_test_database(engine)
         current_rows = _revision_rows(engine)

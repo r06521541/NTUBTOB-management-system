@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_theme.dart';
 import 'account_deletion.dart';
+import 'attendance_pause.dart';
 import 'basic_app.dart';
 import 'foundation.dart';
 import 'integration.dart';
@@ -88,6 +89,7 @@ class ProductionDemoShell extends StatefulWidget {
 
 class _ProductionDemoShellState extends State<ProductionDemoShell> {
   final _membership = _DemoMembershipState();
+  final _attendancePause = _DemoAttendancePause();
   bool _controlsExpanded = false;
   static final _lastSyncedAt = DateTime.utc(2026, 10, 27, 0, 30);
   static final _games = <Game>[
@@ -499,6 +501,7 @@ class _ProductionDemoShellState extends State<ProductionDemoShell> {
                     recipientDirectory: const _DemoRecipientDirectory(),
                     membershipAdmin: _DemoMembershipAdmin(
                         _membership, person.accessLevel != AccessLevel.basic),
+                    attendancePause: _attendancePause,
                     onRefresh: () async => true,
                     deletionClient: _deletionClient(person),
                   ),
@@ -615,6 +618,7 @@ class _DemoMembershipState {
       status: 'active',
       accessLevel: 'officer',
       member: true,
+      attendancePaused: false,
       qualifications: [
         MembershipQualification(qualification: 'team_player', state: 'active'),
       ],
@@ -626,6 +630,7 @@ class _DemoMembershipState {
       status: 'active',
       accessLevel: 'basic',
       member: true,
+      attendancePaused: false,
       qualifications: [
         MembershipQualification(qualification: 'team_player', state: 'active'),
         MembershipQualification(qualification: 'staff', state: 'active'),
@@ -638,6 +643,7 @@ class _DemoMembershipState {
       status: 'active',
       accessLevel: 'basic',
       member: false,
+      attendancePaused: false,
       qualifications: [
         MembershipQualification(
           qualification: 'guest_player',
@@ -655,6 +661,7 @@ class _DemoMembershipState {
       status: 'active',
       accessLevel: 'basic',
       member: false,
+      attendancePaused: false,
       qualifications: [],
     ),
     const MembershipPerson(
@@ -664,6 +671,7 @@ class _DemoMembershipState {
       status: 'inactive',
       accessLevel: 'basic',
       member: true,
+      attendancePaused: false,
       qualifications: [
         MembershipQualification(qualification: 'team_player', state: 'revoked'),
       ],
@@ -677,6 +685,16 @@ class _DemoMembershipState {
         nickname: '虛構新申請者',
         stale: false),
   ];
+}
+
+class _DemoAttendancePause implements AttendancePauseClient {
+  bool _paused = false;
+
+  @override
+  Future<bool> load() async => _paused;
+
+  @override
+  Future<bool> choose(bool paused) async => _paused = paused;
 }
 
 class _DemoMembershipAdmin implements MembershipAdminClient {
@@ -702,7 +720,8 @@ class _DemoMembershipAdmin implements MembershipAdminClient {
   void _replace(
       String personId,
       List<MembershipQualification> Function(List<MembershipQualification>)
-          change) {
+          change,
+      {bool? paused}) {
     final index =
         state.people.indexWhere((person) => person.personId == personId);
     final person = state.people[index];
@@ -713,9 +732,14 @@ class _DemoMembershipAdmin implements MembershipAdminClient {
       status: person.status,
       accessLevel: person.accessLevel,
       member: person.member,
+      attendancePaused: paused ?? person.attendancePaused ?? false,
       qualifications: change(List.of(person.qualifications)),
     );
   }
+
+  @override
+  Future<void> changeAttendancePause(String personId, bool paused) async =>
+      _replace(personId, (items) => items, paused: paused);
 
   static DateTime _taipeiMidnight(DateTime day) =>
       DateTime.utc(day.year, day.month, day.day).subtract(

@@ -186,11 +186,16 @@
    - 點推播打開 App 會顯示「你已經通過了！」，再用同樣方式登入一次。不做免登入直接進入（需要新的長效憑證）。
 9. 刪除完成通知（E6）：申請刪除時說明「30 天內完成、完成後自動登出」，並要求填 email，完成後寄信、寄出即刪。
    待 Owner 選寄信服務（Gmail API 或 SendGrid 等，需新 Secret）；需 migration 與隱私說明更新。
-10. 暫停出席通知（Owner 2026-12-14 核定；待 #306 那串合併後做，需 migration）：給出國、長期不能打的人。
-   - 「待追蹤」＝近 12 場（已邀請、未取消）有回過一次、這場還沒回覆的人；未回覆提醒、人數警示、出席報表共用。
-   - 幹部（人員頁）和本人（App 設定）都能開關；暫停的人不收未回覆提醒、不算待追蹤。
-   - 他最後一次回覆已不在近 12 場內時自動解除，之後回來回覆就恢復正常追蹤。
-   - App 出席報表的預設門檻目前仍是 60%，在那串的畫面裡一起改成 0%。
+10. 暫停出席提醒（Owner 2026-12-14 核定）：程式在 main、尚未上線，需 migration `0018_attendance_pauses`
+   （只新增一張表）。給出國、長期不能打的人。
+   - 「待追蹤」＝近 12 場（已邀請、未取消）有回過一次、這場還沒回覆、且沒有暫停的人；未回覆提醒、人數警示、出席報表共用。
+     比賽邀請、取消、異動等通知不受影響。
+   - 本人在 App「我的」開關；系統管理者在 App 成員頁或 Portal 人員頁替別人開關（幹部沒有人員頁權限）。
+   - 最後一次回覆已不在近 12 場內時自動解除，之後一回覆就恢復追蹤。解除在 notify cron `/run-attendance-nudges`
+     每次執行時做，所以要等未回覆提醒的 Scheduler 建好才會生效。
+   - 上線順序（各需 Owner 核准）：部署接受 0018 的 web-portal、mobile-api、`mobile-push-drain` 與新的 notify cron →
+     依 [`portal-data-0017-to-0018`](../operations/sql/portal-data-0017-to-0018.sql) precheck／upgrade／postcheck
+     （DB 必須先在 0017）→ 新 App build。順序反過來會讓 Portal 權限檢查失敗、所有人無法登入。
 11. 台灣↔新加坡 DB 延遲：Portal、mobile-api、LINE webhook 已搬新加坡；private 的排程服務（notify cron、game
     broadcast、update-game-schedule、drain job）仍在 `asia-east1`，背景執行不急。舊的台灣 webhook function 待刪。
 12. 審核對話結束滿一年後清除內容（`redact_closed_reviews`）已寫好，但沒有任何服務或排程呼叫，目前會一直保留；

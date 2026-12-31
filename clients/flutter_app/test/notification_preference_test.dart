@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ntubtob_portal/app_theme.dart';
+import 'package:ntubtob_portal/attendance_pause.dart';
 import 'package:ntubtob_portal/basic_app.dart';
 import 'package:ntubtob_portal/integration.dart';
 import 'package:ntubtob_portal/notification_preference.dart';
@@ -11,6 +12,7 @@ class _Backend implements ApiTransport {
   final calls = <(String, String, Map<String, dynamic>?)>[];
   String? ownReply;
   bool appFirst = false, shouldAsk = true, preferenceDown = false;
+  bool paused = false, pauseDown = false;
 
   Iterable<Object?> get choices => calls
       .where((call) =>
@@ -30,6 +32,11 @@ class _Backend implements ApiTransport {
     Map<String, dynamic>? body,
   }) async {
     calls.add((method, path, body));
+    if (path == '/me/attendance-pause') {
+      if (pauseDown) return const ApiResponse(503, null);
+      if (method == 'PUT') paused = body!['paused'] as bool;
+      return ApiResponse(200, {'paused': paused});
+    }
     if (path == '/me/notification-preference') {
       if (preferenceDown) return const ApiResponse(503, null);
       if (method == 'PUT') {
@@ -99,6 +106,7 @@ Future<void> _pump(
       pushPermission: permission,
       onEnablePush: onEnablePush ?? () async {},
       notificationPreference: SessionNotificationPreferenceClient(session),
+      attendancePause: SessionAttendancePauseClient(session),
     )),
   ));
   await tester.pumpAndSettle();
@@ -220,6 +228,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<Switch>(_switch).value, isFalse);
     expect(find.text('暫時沒辦法儲存，請稍後再試。'), findsOneWidget);
+  });
+
+  testWidgets('attendance reminders are paused and resumed from 我的',
+      (tester) async {
+    final backend = _Backend();
+    // Pausing also matters to people without push, so no permission is needed.
+    await _pump(tester, backend, permission: PushPermissionStatus.denied);
+    await _openAccount(tester);
+    final pause = find.byKey(const ValueKey('attendance-pause-switch'));
+    await tester.ensureVisible(pause);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(pause).value, isFalse);
+    await tester.tap(pause);
+    await tester.pumpAndSettle();
+    expect(backend.paused, isTrue);
+    expect(tester.widget<Switch>(pause).value, isTrue);
+    expect(find.textContaining('已暫停'), findsOneWidget);
+
+    backend.pauseDown = true;
+    await tester.tap(pause);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(pause).value, isTrue);
+    expect(find.text('暫時沒辦法儲存，請稍後再試。'), findsOneWidget);
+
+    backend.pauseDown = false;
+    await tester.tap(pause);
+    await tester.pumpAndSettle();
+    expect(backend.paused, isFalse);
+  });
+
+  testWidgets('a backend without the pause shows no switch', (tester) async {
+    await _pump(tester, _Backend()..pauseDown = true);
+    await _openAccount(tester);
+    expect(find.byKey(const ValueKey('attendance-pause-entry')), findsNothing);
   });
 
   testWidgets('the switch needs notifications on first', (tester) async {

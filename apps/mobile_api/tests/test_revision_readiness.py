@@ -22,8 +22,8 @@ class _ConnectionContext:
 
 
 class RevisionReadinessTest(unittest.TestCase):
-    def test_current_revision_is_exact_0017(self):
-        self.assertEqual(EXPECTED_REVISION, "0017_notification_preferences")
+    def test_current_revision_is_exact_0018(self):
+        self.assertEqual(EXPECTED_REVISION, "0018_attendance_pauses")
 
     def test_apple_provider_credential_key_must_be_distinct_from_refresh_key(self):
         refresh_key = urlsafe_b64encode(b"r" * 32).decode("ascii")
@@ -65,6 +65,7 @@ class RevisionReadinessTest(unittest.TestCase):
                 "0015_push_permission_reports",
                 "0016_activation_push_tokens",
                 "0017_notification_preferences",
+                "0018_attendance_pauses",
             ),
         )
 

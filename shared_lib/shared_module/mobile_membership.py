@@ -147,6 +147,8 @@ class MembershipAdminService:
                 raise InvalidArgument(str(error)) from None
             if name == "ConflictError":
                 raise Conflict(str(error)) from None
+            if name == "AttendancePauseUnavailable":
+                raise MobileApiError("attendance pause is unavailable") from None
             raise
 
     # -- reads -----------------------------------------------------------
@@ -173,6 +175,7 @@ class MembershipAdminService:
                     "status": person["status"],
                     "access_level": person["access_level"],
                     "member": person.get("member_id") is not None,
+                    "attendance_paused": bool(person.get("attendance_paused")),
                     "qualifications": [
                         {
                             "qualification": item["name"],
@@ -268,6 +271,21 @@ class MembershipAdminService:
             if "already applied" not in str(error):
                 raise
         return self.review_messages(principal, identity_key)
+
+    def change_attendance_pause(
+        self, principal: MobilePrincipal, person_key: str, body: dict
+    ) -> dict:
+        self._require_admin(principal)
+        person_id = _key("person_", person_key)
+        paused = body.get("paused")
+        if type(paused) is not bool:
+            raise InvalidArgument("paused must be a boolean")
+        self._call(
+            lambda: self.identity.set_attendance_pause(
+                principal.person_id, person_id, paused
+            )
+        )
+        return {"person_id": f"person_{person_id}", "paused": paused}
 
     def change_qualification(
         self, principal: MobilePrincipal, person_key: str, body: dict

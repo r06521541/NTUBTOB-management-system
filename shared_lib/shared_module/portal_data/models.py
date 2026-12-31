@@ -866,6 +866,26 @@ class MobileNotificationPreferenceRecord(PortalDataBase):
     )
 
 
+class AttendancePauseRecord(PortalDataBase):
+    """A person whose attendance reminders are paused now (0018)."""
+
+    __tablename__ = "attendance_pauses"
+    __table_args__ = ({"schema": SCHEMA},)
+
+    person_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey(f"{SCHEMA}.people.id", ondelete="RESTRICT"),
+        primary_key=True,
+        autoincrement=False,
+    )
+    paused_by_person_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey(f"{SCHEMA}.people.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    paused_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class MobileActivationPushTokenRecord(PortalDataBase):
     """A pending applicant's push token for one "account activated" push (0016)."""
 

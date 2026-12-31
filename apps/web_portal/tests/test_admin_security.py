@@ -2656,6 +2656,70 @@ class MemberMatchingRouteTest(unittest.TestCase):
         self.assertIn("已回覆主隊".encode(), page.data)
         self.assertNotIn("未回覆主隊".encode(), page.data)
 
+    def test_admin_pauses_and_resumes_attendance_reminders(self):
+        token = self.get_csrf_token()
+        repository = MagicMock()
+        repository.resolve_line_principal.return_value = SimpleNamespace(
+            person=SimpleNamespace(id=70, member_id=7),
+            identity=SimpleNamespace(id=71),
+        )
+        person = {
+            "person_id": 80,
+            "display_name": "虛構隊友",
+            "formal_name": None,
+            "admin_note": None,
+            "status": "active",
+            "access_level": "basic",
+            "version": 1,
+            "attendance_paused": False,
+            "member_id": None,
+            "member": None,
+            "qualifications": (),
+        }
+        repository.admin_dashboard.return_value = {"people": (person,)}
+        with self.client.session_transaction() as current_session:
+            current_session.update(
+                person_id=70, auth_identity_id=71, user_id="line-user", member_id=7
+            )
+        path = "/manage/people/80/attendance-pause"
+        role = patch(
+            "admin_security.get_current_principal",
+            return_value=Principal(ROLE_ADMIN, 7),
+        )
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "WEB_PORTAL_ADMIN_MEMBER_IDS": "7",
+                    "PORTAL_DATA_PHASE_C_ENABLED": "true",
+                },
+            ),
+            patch.object(
+                self.app_module, "phase_c_repository", return_value=repository
+            ),
+            role,
+        ):
+            page = self.client.get("/manage/people/80").get_data(as_text=True)
+            self.assertIn('value="pause"', page)
+            person["attendance_paused"] = True
+            page = self.client.get("/manage/people/80").get_data(as_text=True)
+            self.assertIn('value="resume"', page)
+            self.assertEqual(
+                self.client.post(path, data={"action": "pause"}).status_code, 400
+            )
+            repository.set_attendance_pause.assert_not_called()
+            for action in ("pause", "resume"):
+                changed = self.client.post(
+                    path, data={"csrf_token": token, "action": action}
+                )
+                self.assertEqual(changed.status_code, 302)
+            invalid = self.client.post(path, data={"csrf_token": token, "action": "x"})
+            self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(
+            [call.args for call in repository.set_attendance_pause.call_args_list],
+            [(70, 80, True), (70, 80, False)],
+        )
+
     def test_phase_c_admin_ui_and_route_require_confirmed_identity_remap(self):
         token = self.get_csrf_token()
         repository = MagicMock()
