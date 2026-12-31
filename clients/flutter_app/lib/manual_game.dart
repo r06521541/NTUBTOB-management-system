@@ -266,6 +266,7 @@ class _ManualGamePageState extends State<ManualGamePage> {
             endAt: game.endAt,
             eligibility: const ['team_player'],
           ),
+          mustCover: (start: game.startAt, end: game.endAt),
           note: '存成草稿後，這場比賽就是第一個行程，接著再加聚餐等行程。'
               '賽後還有行程的話，請把結束時間改晚。',
         ),
