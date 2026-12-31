@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ntubtob_portal/basic_app.dart';
+import 'package:ntubtob_portal/event_management.dart';
 import 'package:ntubtob_portal/integration.dart';
 import 'package:ntubtob_portal/manual_game.dart';
 
@@ -32,9 +33,10 @@ class FakeGames implements ManualGameClient {
   }
 
   @override
-  Future<void> create(ManualGameDraft draft, String key) async {
+  Future<String> create(ManualGameDraft draft, String key) async {
     sent.add((draft, key));
     if (failures.isNotEmpty) throw failures.removeAt(0);
+    return 'game_9';
   }
 }
 
@@ -107,7 +109,8 @@ void main() {
   testWidgets('a friendly needs two taps and can continue into an event',
       (tester) async {
     final games = FakeGames();
-    final events = FakeEvents(fakeEvent());
+    final events = FakeEvents(fakeEvent())
+      ..gameFailures.add(const EventActionException('加入比賽暫時無法使用，請稍後再試'));
     await _open(tester, games, events: events);
     expect(find.textContaining('建好比賽後可以接著建活動'), findsOneWidget);
     await _fill(tester);
@@ -134,11 +137,20 @@ void main() {
     expect(events.created, isEmpty);
     await _tap(tester, _key('event-save'));
     final event = events.created.single;
-    expect(event.title, '友誼賽 vs 虛構友隊 賽後活動');
-    expect(event.type, 'meal');
-    expect(event.startAt, draft.endAt);
+    expect(event.title, '友誼賽 vs 虛構友隊');
+    expect(event.type, 'game');
+    expect(event.startAt.toUtc(), draft.startAt.toUtc());
+    expect(event.endAt!.toUtc(), draft.endAt.toUtc());
     expect(event.eligibility, ['team_player']);
     expect(_key('managed-event-status'), findsOneWidget);
+
+    // Only the failed step is repeated; the event is not created again.
+    expect(find.textContaining('活動已經建好了，不用重建'), findsOneWidget);
+    await _tap(tester, _key('managed-event-game-retry'));
+    expect(events.addedGames, [('event_4', 'game_9'), ('event_4', 'game_9')]);
+    expect(events.created, hasLength(1));
+    expect(_key('managed-event-game-retry'), findsNothing);
+    expect(find.text('比賽 vs 虛構友隊'), findsOneWidget);
   });
 
   testWidgets('a league extra picks a known team and never asks about events',
@@ -220,8 +232,11 @@ void main() {
       'locations': ['虛構球場'],
     }));
     expect((await client.options()).opponents, ['虛構甲隊']);
-    transport.responses.add(const ApiResponse(201, {}));
-    await client.create(draft, key);
+    transport.responses.add(const ApiResponse(201, {
+      'game': {'id': 'game_9'},
+      'idempotent_replay': false,
+    }));
+    expect(await client.create(draft, key), 'game_9');
     final (method, path, headers, body) = transport.calls.last;
     expect((method, path), ('POST', '/officer/games'));
     expect(headers['Idempotency-Key'], key);

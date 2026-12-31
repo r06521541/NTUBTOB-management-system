@@ -54,6 +54,7 @@ class ManagedActivity {
     required this.type,
     required this.startAt,
     this.endAt,
+    this.linkedGameId,
   });
 
   factory ManagedActivity.fromJson(Map<String, dynamic> json) =>
@@ -65,11 +66,16 @@ class ManagedActivity {
         endAt: json['end_at'] == null
             ? null
             : DateTime.parse(json['end_at'] as String),
+        linkedGameId: json['linked_game_id'] as String?,
       );
 
   final String id, title, type;
   final DateTime startAt;
   final DateTime? endAt;
+
+  /// Set when this entry is a game: its title and time follow the game, so it
+  /// can only be moved or taken out.
+  final String? linkedGameId;
 }
 
 class ManagedEvent {
@@ -109,6 +115,8 @@ class ManagedEvent {
   final List<String> eligibility;
   final List<ManagedActivity> activities;
 
+  bool hasGame(String gameId) =>
+      activities.any((activity) => activity.linkedGameId == gameId);
   bool get isDraft => status == 'draft';
   bool get isPublished => status == 'published';
   bool get isCancelled => status == 'cancelled';
@@ -191,6 +199,13 @@ abstract interface class EventManagementClient {
   Future<ManagedEvent> updateActivity(
       String eventId, String activityId, ActivityDraft draft);
 
+  /// Games an officer can choose from, invited or not.
+  Future<List<Game>> games();
+
+  /// Puts an existing game into the event. Adding it twice changes nothing,
+  /// so a failed attempt can always be repeated.
+  Future<ManagedEvent> addGame(String eventId, String gameId);
+
   /// [action] is `delete`, `up` or `down`.
   Future<ManagedEvent> changeActivity(
       String eventId, String activityId, String action);
@@ -201,9 +216,11 @@ abstract interface class EventManagementClient {
 }
 
 class SessionEventManagementClient implements EventManagementClient {
-  SessionEventManagementClient(this.session, {Random? random})
+  SessionEventManagementClient(this.session,
+      {required this.loadGames, Random? random})
       : _random = random ?? Random.secure();
   final SessionController session;
+  final Future<List<Game>> Function() loadGames;
   final Random _random;
 
   @override
@@ -211,20 +228,22 @@ class SessionEventManagementClient implements EventManagementClient {
       'app-${base64Url.encode(List.generate(18, (_) => _random.nextInt(256))).replaceAll('=', '')}';
 
   Future<Map<String, dynamic>> _send(String method, String path,
-      {Map<String, dynamic>? body}) async {
+      {Map<String, dynamic>? body,
+      String lost = '連線中斷，結果不明。請重新整理確認後再操作。',
+      Map<int, String> messages = const {}}) async {
     final ApiResponse response;
     try {
       response =
           await session.authorized(method, '/officer/events$path', body: body);
     } on NetworkException {
-      throw const EventActionException('連線中斷，結果不明。請重新整理確認後再操作。',
-          unknownOutcome: true);
+      throw EventActionException(lost, unknownOutcome: true);
     }
     final payload = response.body;
     if ((response.status == 200 || response.status == 201) && payload != null) {
       return payload;
     }
-    throw _failure(response);
+    final message = messages[response.status];
+    throw message == null ? _failure(response) : EventActionException(message);
   }
 
   static EventActionException _failure(ApiResponse response) {
@@ -280,6 +299,31 @@ class SessionEventManagementClient implements EventManagementClient {
   Future<ManagedEvent> addActivity(String eventId, ActivityDraft draft) async =>
       _event(await _send('POST', '/$eventId/activities',
           body: {...draft.toJson(), 'request_id': newRequestId()}));
+
+  @override
+  Future<List<Game>> games() async {
+    try {
+      return await loadGames();
+    } on NetworkException {
+      throw const EventActionException('目前連不上，請檢查網路後重試');
+    } on ApiError {
+      throw const EventActionException('暫時讀不到賽程，請稍後再試');
+    }
+  }
+
+  @override
+  Future<ManagedEvent> addGame(String eventId, String gameId) async =>
+      _event(await _send('POST', '/$eventId/games',
+          body: {
+            'game_id': gameId,
+            'request_id': newRequestId(),
+          },
+          lost: '連線中斷，不確定有沒有加入。請直接再試一次，不會重複加入。',
+          messages: const {
+            // 404: the server is older than this App.
+            404: '加入比賽暫時無法使用，請稍後再試',
+            409: '沒辦法加入：比賽可能已開打或取消，或活動已取消',
+          }));
 
   @override
   Future<ManagedEvent> updateActivity(
@@ -599,13 +643,16 @@ class EventTimeField extends StatelessWidget {
 /// Create a draft, or edit an existing event's basic fields.
 class EventEditorPage extends StatefulWidget {
   const EventEditorPage(
-      {super.key, required this.client, this.event, this.initial});
+      {super.key, required this.client, this.event, this.initial, this.note});
 
   final EventManagementClient client;
   final ManagedEvent? event;
 
   /// Starting values for a new event; nothing is saved until the officer does.
   final EventDraft? initial;
+
+  /// Shown above the fields, such as what happens after saving.
+  final String? note;
 
   @override
   State<EventEditorPage> createState() => _EventEditorPageState();
@@ -677,6 +724,13 @@ class _EventEditorPageState extends State<EventEditorPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (widget.note case final note?) ...[
+            AppNoticePanel(
+                key: const ValueKey('event-note'),
+                title: '比賽會自動排進去',
+                message: note),
+            const SizedBox(height: 16),
+          ],
           TextField(
             key: const ValueKey('event-title'),
             controller: _title,
@@ -815,17 +869,44 @@ class _ActivityEditorPageState extends State<ActivityEditorPage> {
     }
   }
 
+  Future<void> _pickGame() async {
+    final saved = await Navigator.of(context).push<ManagedEvent>(
+      MaterialPageRoute(
+        builder: (_) =>
+            EventGamePickerPage(client: widget.client, event: widget.event),
+      ),
+    );
+    if (saved != null && mounted) Navigator.of(context).pop(saved);
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.appTokens;
+    final creating = widget.activity == null;
+    final textTheme = Theme.of(context).textTheme;
     return Scaffold(
       backgroundColor: tokens.canvas,
       appBar: AppBar(
-          title: Text(widget.activity == null ? '新增行程' : '編輯行程'),
+          title: Text(creating ? '新增行程' : '編輯行程'),
           backgroundColor: tokens.canvas),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (creating) ...[
+            AppSurfaceCard(
+              child: ListTile(
+                key: const ValueKey('activity-add-game'),
+                leading: const Icon(Icons.sports_baseball_outlined),
+                title: const Text('加入比賽'),
+                subtitle: const Text('從賽程挑友誼賽或聯盟比賽，時間會跟著比賽'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _busy ? null : _pickGame,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text('或新增其他行程', style: textTheme.labelLarge),
+            const SizedBox(height: 8),
+          ],
           TextField(
             key: const ValueKey('activity-title'),
             controller: _title,
@@ -835,12 +916,15 @@ class _ActivityEditorPageState extends State<ActivityEditorPage> {
           ),
           Wrap(spacing: 8, runSpacing: 6, children: [
             for (final entry in activityTypeLabels.entries)
-              ChoiceChip(
-                key: ValueKey('activity-type-${entry.key}'),
-                label: Text(entry.value),
-                selected: _type == entry.key,
-                onSelected: (_) => setState(() => _type = entry.key),
-              ),
+              // A new game comes from the schedule, so replies stay in one
+              // place.
+              if (!creating || entry.key != 'game')
+                ChoiceChip(
+                  key: ValueKey('activity-type-${entry.key}'),
+                  label: Text(entry.value),
+                  selected: _type == entry.key,
+                  onSelected: (_) => setState(() => _type = entry.key),
+                ),
           ]),
           const SizedBox(height: 12),
           EventTimeField(
@@ -882,13 +966,121 @@ class _ActivityEditorPageState extends State<ActivityEditorPage> {
   }
 }
 
+/// Chooses a game from the schedule and puts it into [event].
+class EventGamePickerPage extends StatefulWidget {
+  const EventGamePickerPage(
+      {super.key, required this.client, required this.event});
+
+  final EventManagementClient client;
+  final ManagedEvent event;
+
+  @override
+  State<EventGamePickerPage> createState() => _EventGamePickerPageState();
+}
+
+class _EventGamePickerPageState extends State<EventGamePickerPage> {
+  late Future<List<Game>> _games = widget.client.games();
+  String? _adding;
+
+  Future<void> _add(Game game) async {
+    setState(() => _adding = game.id);
+    try {
+      final saved = await widget.client.addGame(widget.event.id, game.id);
+      if (!mounted) return;
+      _toast(context, '已加入比賽');
+      Navigator.of(context).pop(saved);
+    } on EventActionException catch (error) {
+      if (mounted) _toast(context, error.message);
+    } finally {
+      if (mounted) setState(() => _adding = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTokens;
+    return Scaffold(
+      backgroundColor: tokens.canvas,
+      appBar: AppBar(title: const Text('加入比賽'), backgroundColor: tokens.canvas),
+      body: FutureBuilder<List<Game>>(
+        future: _games,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(snapshot.error is EventActionException
+                    ? '${snapshot.error}'
+                    : '暫時無法完成，請稍後再試'),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                    onPressed: () => setState(() {
+                          _games = widget.client.games();
+                        }),
+                    child: const Text('重試')),
+              ]),
+            );
+          }
+          final now = DateTime.now();
+          final games = [
+            for (final game in snapshot.data!)
+              if (game.startAt.isAfter(now) && !widget.event.hasGame(game.id))
+                game
+          ]..sort((a, b) => a.startAt.compareTo(b.startAt));
+          final muted = Theme.of(context)
+              .textTheme
+              .bodySmall
+              ?.copyWith(color: tokens.muted);
+          return ListView(padding: const EdgeInsets.all(16), children: [
+            Text('隊友在活動裡回覆，就是回覆比賽本身，不用回兩次。', style: muted),
+            const SizedBox(height: 12),
+            if (games.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Text('沒有可以加入的比賽。', textAlign: TextAlign.center),
+              ),
+            for (final game in games) ...[
+              AppSurfaceCard(
+                child: ListTile(
+                  key: ValueKey('event-game-${game.id}'),
+                  title: Text(
+                      '${game.awayTeam ?? '客隊'} vs ${game.homeTeam ?? '主隊'}'),
+                  subtitle: Text([
+                    [formatEventTime(game.startAt), game.location?.trim() ?? '']
+                        .where((part) => part.isNotEmpty)
+                        .join('・'),
+                    if (!game.invited) '還沒邀請，邀請發出後隊友才能回覆',
+                  ].join('\n')),
+                  trailing: _adding == game.id
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2.4))
+                      : const Icon(Icons.add),
+                  onTap: _adding == null ? () => _add(game) : null,
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ]);
+        },
+      ),
+    );
+  }
+}
+
 /// One event: its details, activities, publish/cancel and notification.
 class ManagedEventPage extends StatefulWidget {
   const ManagedEventPage(
-      {super.key, required this.client, required this.eventId});
+      {super.key, required this.client, required this.eventId, this.addGameId});
 
   final EventManagementClient client;
   final String eventId;
+
+  /// A game to put into this just-created event as soon as it opens. When that
+  /// fails only this step is repeated, never the event's creation.
+  final String? addGameId;
 
   @override
   State<ManagedEventPage> createState() => _ManagedEventPageState();
@@ -901,11 +1093,37 @@ class _ManagedEventPageState extends State<ManagedEventPage> {
   EventNotificationPreview? _preview;
   String? _notifyRequestId;
   String? _notified;
+  late String? _pendingGameId = widget.addGameId;
+  String? _pendingGameError;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _pendingGameId == null ? _load() : _addPendingGame();
+  }
+
+  Future<void> _addPendingGame() async {
+    setState(() {
+      _working = true;
+      _pendingGameError = null;
+    });
+    if (_event == null) await _load();
+    if (_event != null) {
+      try {
+        final event =
+            await widget.client.addGame(widget.eventId, _pendingGameId!);
+        if (!mounted) return;
+        setState(() {
+          _event = event;
+          _pendingGameId = null;
+        });
+      } on Object catch (error) {
+        if (!mounted) return;
+        setState(() => _pendingGameError =
+            error is EventActionException ? error.message : '暫時無法完成，請稍後再試');
+      }
+    }
+    if (mounted) setState(() => _working = false);
   }
 
   Future<void> _load() async {
@@ -1049,9 +1267,28 @@ class _ManagedEventPageState extends State<ManagedEventPage> {
       );
     } else {
       final editable = !event.isCancelled && !_working;
+      final gameMissing =
+          _pendingGameId != null && !event.hasGame(_pendingGameId!);
+      final hasGames =
+          event.activities.any((activity) => activity.linkedGameId != null);
       body = ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (gameMissing && _pendingGameError != null) ...[
+            _section('比賽還沒加進活動', [
+              Text('活動已經建好了，不用重建。$_pendingGameError',
+                  key: const ValueKey('managed-event-game-error')),
+              const SizedBox(height: 10),
+              FilledButton(
+                key: const ValueKey('managed-event-game-retry'),
+                style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48)),
+                onPressed: _working ? null : _addPendingGame,
+                child: const Text('再加一次'),
+              ),
+            ]),
+            const SizedBox(height: 12),
+          ],
           _section(event.title, [
             Row(children: [
               AppStatusBadge(
@@ -1079,30 +1316,43 @@ class _ManagedEventPageState extends State<ManagedEventPage> {
           ]),
           const SizedBox(height: 12),
           _section('行程', [
-            if (event.activities.isEmpty) Text('這個活動沒有分行程。', style: muted),
+            if (gameMissing && _pendingGameError == null)
+              Text('正在加入比賽…', style: muted)
+            else if (event.activities.isEmpty)
+              Text('這個活動沒有分行程。', style: muted),
             for (final (index, activity) in event.activities.indexed)
               ListTile(
                 key: ValueKey('managed-${activity.id}'),
                 contentPadding: EdgeInsets.zero,
                 title: Text(activity.title),
                 subtitle: Text(
-                    '${activityTypeLabels[activity.type] ?? activity.type}・${_range(activity.startAt, activity.endAt)}'),
-                onTap: editable ? () => _editActivity(activity) : null,
+                    '${activityTypeLabels[activity.type] ?? activity.type}・${_range(activity.startAt, activity.endAt)}'
+                    '${activity.linkedGameId == null ? '' : '\n時間和回覆跟著比賽'}'),
+                onTap: editable && activity.linkedGameId == null
+                    ? () => _editActivity(activity)
+                    : null,
                 trailing: editable
                     ? PopupMenuButton<String>(
                         key: ValueKey('managed-${activity.id}-menu'),
                         onSelected: (action) => _run(
                             () => widget.client
                                 .changeActivity(event.id, activity.id, action),
-                            done: action == 'delete' ? '已刪除行程' : null),
+                            done: action != 'delete'
+                                ? null
+                                : activity.linkedGameId == null
+                                    ? '已刪除行程'
+                                    : '已移出活動，比賽照常進行'),
                         itemBuilder: (_) => [
                           if (index > 0)
                             const PopupMenuItem(value: 'up', child: Text('上移')),
                           if (index < event.activities.length - 1)
                             const PopupMenuItem(
                                 value: 'down', child: Text('下移')),
-                          const PopupMenuItem(
-                              value: 'delete', child: Text('刪除')),
+                          PopupMenuItem(
+                              value: 'delete',
+                              child: Text(activity.linkedGameId == null
+                                  ? '刪除'
+                                  : '移出活動')),
                         ],
                       )
                     : null,
@@ -1170,7 +1420,10 @@ class _ManagedEventPageState extends State<ManagedEventPage> {
           if (event.isPublished) ...[
             const SizedBox(height: 12),
             _section('取消活動', [
-              Text('取消後無法復原，活動與行程只剩查看。', style: muted),
+              Text(
+                  '取消後無法復原，活動與行程只剩查看。'
+                  '${hasGames ? '活動裡的比賽不會取消。' : ''}',
+                  style: muted),
               const SizedBox(height: 10),
               TwoStepButton(
                 key: const ValueKey('managed-event-cancel'),
