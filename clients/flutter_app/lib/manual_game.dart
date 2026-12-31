@@ -70,8 +70,9 @@ class ManualGameException implements Exception {
 abstract interface class ManualGameClient {
   Future<ManualGameOptions> options();
 
-  /// Retrying with the same [key] never adds a second game.
-  Future<void> create(ManualGameDraft draft, String key);
+  /// Returns the game's id. Retrying with the same [key] never adds a second
+  /// game.
+  Future<String> create(ManualGameDraft draft, String key);
   String newKey();
 }
 
@@ -120,7 +121,7 @@ class SessionManualGameClient implements ManualGameClient {
   }
 
   @override
-  Future<void> create(ManualGameDraft draft, String key) async {
+  Future<String> create(ManualGameDraft draft, String key) async {
     final ApiResponse response;
     try {
       response = await session.authorized('POST', '/officer/games',
@@ -131,6 +132,7 @@ class SessionManualGameClient implements ManualGameClient {
     if (response.status != 200 && response.status != 201) {
       throw _failure(response);
     }
+    return (response.body!['game'] as Map)['id'] as String;
   }
 }
 
@@ -156,7 +158,7 @@ class ManualGamePage extends StatefulWidget {
 
   final ManualGameClient client;
 
-  /// Lets a friendly continue into an event for the meal afterwards.
+  /// Lets a friendly continue into an event that holds it and the meal.
   final EventManagementClient? eventManagement;
 
   /// The game now exists; the calendar should be read again.
@@ -182,6 +184,7 @@ class _ManualGamePageState extends State<ManualGamePage> {
   // While the outcome is unknown only the same content may be sent again.
   var _locked = false;
   ManualGameDraft? _created;
+  String? _createdId;
 
   @override
   void dispose() {
@@ -232,9 +235,12 @@ class _ManualGamePageState extends State<ManualGamePage> {
     }
     FocusScope.of(context).unfocus();
     try {
-      await widget.client.create(draft, _key!);
+      final id = await widget.client.create(draft, _key!);
       if (!mounted) return;
-      setState(() => _created = draft);
+      setState(() {
+        _created = draft;
+        _createdId = id;
+      });
       widget.onCreated?.call();
     } on Object catch (error) {
       if (!mounted) return;
@@ -254,17 +260,21 @@ class _ManualGamePageState extends State<ManualGamePage> {
         builder: (_) => EventEditorPage(
           client: events,
           initial: EventDraft(
-            title: '友誼賽 vs ${game.opponent} 賽後活動',
-            type: 'meal',
-            startAt: game.endAt,
+            title: '友誼賽 vs ${game.opponent}',
+            type: 'game',
+            startAt: game.startAt,
+            endAt: game.endAt,
             eligibility: const ['team_player'],
           ),
+          note: '存成草稿後，這場比賽就是第一個行程，接著再加聚餐等行程。'
+              '賽後還有行程的話，請把結束時間改晚。',
         ),
       ),
     );
     if (saved == null || !mounted) return;
     await Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
-      builder: (_) => ManagedEventPage(client: events, eventId: saved.id),
+      builder: (_) => ManagedEventPage(
+          client: events, eventId: saved.id, addGameId: _createdId),
     ));
   }
 
@@ -466,7 +476,10 @@ class _ManualGamePageState extends State<ManualGamePage> {
           Text('這場會先以灰色出現在行事曆，發出邀請後大家才能回覆。', style: muted),
           if (askEvent) ...[
             const SizedBox(height: 8),
-            Text('比賽的出席會另外詢問，活動只要排聚餐和其他行程就好。', style: muted),
+            Text(
+                '可以接著建活動，這場比賽會自動排進去，你再加上聚餐等行程。'
+                '隊友在活動裡就能回覆這場比賽。',
+                style: muted),
           ],
           const SizedBox(height: 16),
           if (askEvent) ...[

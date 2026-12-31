@@ -1262,8 +1262,9 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
                             SessionAttendancePauseClient(_api!.session),
                         membershipAdmin:
                             SessionMembershipAdminClient(_api!.session),
-                        eventManagement:
-                            SessionEventManagementClient(_api!.session),
+                        eventManagement: SessionEventManagementClient(
+                            _api!.session,
+                            loadGames: _api!.games),
                         manualGames: SessionManualGameClient(_api!.session),
                       ),
                     ),
@@ -3560,6 +3561,15 @@ class _EventDetailPageState extends State<EventDetailPage> {
     final textTheme = Theme.of(context).textTheme;
     final game = visibleLinkedGame(activity.linkedGameId, widget.visibleGames);
     final start = activity.startAt.toLocal();
+    // The server leaves the link out until this game's invitation is sent.
+    final notInvitedYet = activity.type == 'game' &&
+        activity.linkedGameId == null &&
+        activity.attendance == null &&
+        _event?.cancelled == false &&
+        _event?.participationCategory ==
+            EventParticipationCategory.teamPlayer &&
+        activity.startAt.isAfter(DateTime.now()) &&
+        !activity.title.endsWith('（已取消）');
     void openGame() => Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => GameDetailPage(
@@ -3614,6 +3624,10 @@ class _EventDetailPageState extends State<EventDetailPage> {
                               eventDate: _event?.startAt),
                           style: textTheme.bodySmall
                               ?.copyWith(color: tokens.muted)),
+                      if (notInvitedYet)
+                        Text('還沒開放回覆，發邀請時會通知你',
+                            style: textTheme.bodySmall
+                                ?.copyWith(color: tokens.muted)),
                     ]),
               ),
               if (activity.attendance != null)

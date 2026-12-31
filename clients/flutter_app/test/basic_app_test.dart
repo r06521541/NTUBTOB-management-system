@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -1070,6 +1071,35 @@ void main() {
       'reply': 'attending',
       'apply_to_activities': false,
     });
+  });
+
+  testWidgets('a game not invited yet is explained and takes no reply',
+      (tester) async {
+    final json = jsonDecode(jsonEncode(eventJson(withAttendance: true)))
+        as Map<String, dynamic>;
+    json['participation_category'] = 'team_player';
+    final waiting = (json['activities'] as List).first as Map<String, dynamic>;
+    waiting
+      ..['linked_game_id'] = null
+      ..['attendance'] = null
+      ..['start_at'] = '2090-09-01T02:00:00Z'
+      ..['end_at'] = null;
+    final api = await apiFor(
+        QueueTransport()..responses.add(ApiResponse(200, json)), MemoryStore());
+    await tester.pumpWidget(MaterialApp(
+      home: EventDetailPage(
+        api: api,
+        eventId: 'event_1',
+        principalScope: 'person_1',
+        visibleGames: const [],
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('還沒開放回覆，發邀請時會通知你'), 200);
+    for (final kind in ['reply', 'game-reply']) {
+      expect(find.byKey(ValueKey('activity-activity_2-$kind-attending')),
+          findsNothing);
+    }
   });
 
   test('uncertain Event reply retains and reuses its durable key', () async {

@@ -206,7 +206,7 @@
    - 當天縮減的通知與每週賽程要包含手動比賽；讀不到 `manual_games` 時中止同步並告警。
    - `POST /api/v1/officer/games` 與選項 API，權限同活動管理。改時間不做，要取消後重建。
    - App 入口在「我的 → 管理 → 新增比賽」。友誼賽建好後可接著建活動（聚餐等）。
-   - 活動可以放入比賽（Owner 2026-12-31 核定；後端程式在 main、尚未部署，App 待接）：`POST /officer/events/{id}/games`，
+   - 活動可以放入比賽（Owner 2026-12-31 核定；後端與 App 程式都在 main、尚未上線）：`POST /officer/events/{id}/games`，
      沿用既有 `activities.game_id`，不需 migration。一個活動可放多場；標題與時間跟著比賽；回覆就是比賽的回覆；移出或
      取消活動不取消比賽；未邀請的比賽可先放，邀請發出後才能回覆。
 7a. App 行事曆先顯示尚未邀請的比賽：`GET /games?include_uninvited=true` 已上線，App 端等 build 15。只在行事曆以灰色

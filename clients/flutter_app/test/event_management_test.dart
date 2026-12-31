@@ -35,6 +35,9 @@ class FakeEvents implements EventManagementClient {
   final sentRequestIds = <String>[];
   final sentConfirmations = <String>[];
   var failNextSend = false;
+  var schedule = <Game>[];
+  final addedGames = <(String, String)>[];
+  final gameFailures = <EventActionException>[];
   var _ids = 0;
 
   @override
@@ -81,6 +84,24 @@ class FakeEvents implements EventManagementClient {
   Future<ManagedEvent> addActivity(String eventId, ActivityDraft draft) async {
     calls.add('addActivity');
     return event;
+  }
+
+  @override
+  Future<List<Game>> games() async => schedule;
+
+  @override
+  Future<ManagedEvent> addGame(String eventId, String gameId) async {
+    addedGames.add((eventId, gameId));
+    if (gameFailures.isNotEmpty) throw gameFailures.removeAt(0);
+    return event = fakeEvent(status: event.status, activities: [
+      ...event.activities,
+      ManagedActivity(
+          id: 'activity_9',
+          title: '比賽 vs 虛構友隊',
+          type: 'game',
+          startAt: _start,
+          linkedGameId: gameId),
+    ]);
   }
 
   @override
@@ -271,10 +292,111 @@ void main() {
     expect(find.text('這個活動沒有分行程。'), findsOneWidget);
   });
 
+  testWidgets('a game is picked from the schedule and follows the game',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(500, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Game game(String id, int year, {bool invited = true}) =>
+        Game(id, DateTime.utc(year), 150, '虛構球場', '臺大', '虛構友隊',
+            invited: invited);
+    final client = FakeEvents(fakeEvent(status: 'published', activities: [
+      ManagedActivity(
+          id: 'activity_1',
+          title: '比賽 vs 虛構甲隊',
+          type: 'game',
+          startAt: _start,
+          linkedGameId: 'game_1'),
+    ]))
+      ..schedule = [
+        game('game_1', 2090),
+        game('game_2', 2000),
+        game('game_3', 2091, invited: false),
+      ]
+      ..gameFailures
+          .add(const EventActionException('不確定有沒有加入', unknownOutcome: true));
+    await tester.pumpWidget(MaterialApp(
+        home: ManagedEventPage(client: client, eventId: 'event_4')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('活動裡的比賽不會取消'), findsOneWidget);
+    // It cannot be edited here, only moved or taken out.
+    await _tapVisible(tester, find.text('比賽 vs 虛構甲隊'));
+    expect(find.text('編輯行程'), findsNothing);
+    await _tapVisible(
+        tester, find.byKey(const ValueKey('managed-activity_1-menu')));
+    expect(find.text('移出活動'), findsOneWidget);
+    expect(find.text('刪除'), findsNothing);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+
+    await _tapVisible(
+        tester, find.byKey(const ValueKey('managed-activity-add')));
+    expect(find.byKey(const ValueKey('activity-type-game')), findsNothing);
+    await _tapVisible(tester, find.byKey(const ValueKey('activity-add-game')));
+    // Neither the game already inside nor one that started.
+    expect(find.byKey(const ValueKey('event-game-game_1')), findsNothing);
+    expect(find.byKey(const ValueKey('event-game-game_2')), findsNothing);
+    expect(find.textContaining('邀請發出後隊友才能回覆'), findsOneWidget);
+    final pick = find.byKey(const ValueKey('event-game-game_3'));
+    await _tapVisible(tester, pick);
+    expect(pick, findsOneWidget, reason: 'a failure can be repeated');
+    await _tapVisible(tester, pick);
+    expect(client.addedGames, [('event_4', 'game_3'), ('event_4', 'game_3')]);
+    expect(find.text('比賽 vs 虛構友隊'), findsOneWidget);
+  });
+
+  test('session client adds games and explains failures', () async {
+    final transport = QueueTransport();
+    final api = await apiFor(transport, MemoryStore());
+    final client =
+        SessionEventManagementClient(api.session, loadGames: api.games);
+    transport.responses.add(const ApiResponse(201, {
+      'event': {
+        'event_id': 'event_4',
+        'title': '虛構友誼賽',
+        'event_type': 'game',
+        'status': 'draft',
+        'start_at': '2026-12-25T03:00:00Z',
+        'end_at': null,
+        'published_at': null,
+        'version': 2,
+        'eligibility': ['team_player'],
+        'activities': [
+          {
+            'activity_id': 'activity_1',
+            'title': '比賽 vs 虛構友隊',
+            'activity_type': 'game',
+            'start_at': '2026-12-25T03:00:00Z',
+            'end_at': null,
+            'linked_game_id': 'game_9',
+          }
+        ],
+      }
+    }));
+    final event = await client.addGame('event_4', 'game_9');
+    expect(event.hasGame('game_9'), isTrue);
+    final (method, path, _, sent) = transport.calls.last;
+    expect((method, path), ('POST', '/officer/events/event_4/games'));
+    expect(sent!.keys, unorderedEquals(['game_id', 'request_id']));
+    for (final (status, message) in [
+      (404, '加入比賽暫時無法使用'),
+      (409, '可能已開打或取消'),
+      (403, '只有幹部'),
+    ]) {
+      transport.responses.add(ApiResponse(status, const {
+        'error': {'code': 'any'}
+      }));
+      await expectLater(
+          client.addGame('event_4', 'game_9'),
+          throwsA(isA<EventActionException>()
+              .having((e) => e.message, 'message', contains(message))));
+    }
+  });
+
   test('session client sends officer event bodies with request ids', () async {
     final transport = QueueTransport();
     final api = await apiFor(transport, MemoryStore());
-    final client = SessionEventManagementClient(api.session, random: Random(1));
+    final client = SessionEventManagementClient(api.session,
+        loadGames: api.games, random: Random(1));
     final body = {
       'event': {
         'event_id': 'event_4',
