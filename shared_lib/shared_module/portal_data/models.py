@@ -886,6 +886,43 @@ class AttendancePauseRecord(PortalDataBase):
     paused_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class ManualGameRecord(PortalDataBase):
+    """A game an officer added by hand instead of the league sync (0019)."""
+
+    __tablename__ = "manual_games"
+    __table_args__ = (
+        UniqueConstraint("request_key", name="uq_manual_games_request_key"),
+        CheckConstraint(
+            "kind IN ('friendly', 'league_extra')", name="ck_manual_games_kind"
+        ),
+        CheckConstraint(
+            "adopted_at IS NULL OR kind = 'league_extra'",
+            name="ck_manual_games_adopted",
+        ),
+        {"schema": SCHEMA},
+    )
+
+    game_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey(f"{SCHEMA}.games.id", ondelete="RESTRICT"),
+        primary_key=True,
+        autoincrement=False,
+    )
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    request_key: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    request_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    created_by_person_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey(f"{SCHEMA}.people.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    # Set once the league site lists the game; from then on it is a league game.
+    adopted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
 class MobileActivationPushTokenRecord(PortalDataBase):
     """A pending applicant's push token for one "account activated" push (0016)."""
 

@@ -47,7 +47,17 @@ Cron job triggers a POST request:
    and mark the cancellation as announced so the generic "no longer on the
    league site" notice is not sent too. Games with an `unknown` league status
    leave the stored game untouched and raise a Discord alarm.
-8. Notify success or failure.
+8. Games officers added by hand (`ntubtob.manual_games`) are taken out of the comparison first:
+   - `friendly` games never take part.
+   - A `league_extra` is kept while the site does not list it. Once the site lists a game on the
+     same day between the same teams that no ordinary game accounts for, it is *adopted*: replies
+     stay and it is a league game from then on. If the numbers do not match, nothing changes that
+     day and officers are asked. The same opponent on another day is added, and officers are told
+     it may be a duplicate.
+   - If the list cannot be read the run stops with an alarm; without it every added game would be
+     cancelled. An older database (before 0019) simply has none.
+   **Never roll back to a version from before this step while added games exist.**
+9. Notify success or failure.
 
 ## Errors
 This function uses the following error notifications:

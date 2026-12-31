@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 class MigrationReadinessStaticTests(unittest.TestCase):
     def test_revision_chain_is_single_and_exact(self):
         self.assertEqual(revision_chain(), EXPECTED_REVISIONS)
-        self.assertEqual(EXPECTED_REVISIONS[-1], "0018_attendance_pauses")
+        self.assertEqual(EXPECTED_REVISIONS[-1], "0019_manual_games")
 
     def test_historical_suites_pin_owned_revisions_and_current_suite_owns_head(self):
         historical_suites = (
@@ -82,6 +82,7 @@ class MigrationReadinessStaticTests(unittest.TestCase):
             "test_activation_push.py": "0016_activation_push_tokens",
             "test_notification_preference.py": "0017_notification_preferences",
             "test_attendance_pause.py": "0018_attendance_pauses",
+            "test_manual_games.py": "0019_manual_games",
         }
         for name, revision in current_suites.items():
             with self.subTest(name=name):

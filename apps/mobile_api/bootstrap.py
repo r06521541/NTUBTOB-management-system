@@ -28,6 +28,7 @@ from shared_module.mobile_api import (
     review_login_code_is_valid,
 )
 from shared_module.mobile_events import EventManagementService
+from shared_module.mobile_manual_games import ManualGameService
 from shared_module.mobile_membership import (
     MembershipAdminService,
     parse_admin_member_ids,
@@ -43,6 +44,7 @@ from shared_module.portal_data.account_deletion import AccountDeletionRepository
 from shared_module.portal_data.activation_push import ActivationPushRepository
 from shared_module.portal_data.attendance_pause import AttendancePauseRepository
 from shared_module.portal_data.identity_lifecycle import IdentityLifecycleRepository
+from shared_module.portal_data.manual_games import ManualGameRepository
 from shared_module.portal_data.mobile_repository import MobileRepository
 from shared_module.portal_data.notification_preference import (
     NotificationPreferenceRepository,
@@ -200,6 +202,7 @@ preferences = NotificationPreferenceRepository(engine)
 admin_mode = admin_authority_mode()
 membership = None
 events = None
+manual_games = None
 if admin_mode is not None:
     admin_member_ids = (
         parse_admin_member_ids(os.environ.get("WEB_PORTAL_ADMIN_MEMBER_IDS"))
@@ -212,6 +215,9 @@ if admin_mode is not None:
     # Officers manage events through the same repository and allowlist the
     # Web Portal uses.
     events = EventManagementService(team_portal)
+    manual_games = ManualGameService(
+        ManualGameRepository(engine, team_portal._require_event_manager)
+    )
     membership = MembershipAdminService(
         IdentityLifecycleRepository(
             engine, admin_member_ids, authority_mode=admin_mode
@@ -247,5 +253,6 @@ app = create_app(
         review_code_login,
         NotificationPreferenceService(preferences),
         AttendancePauseService(AttendancePauseRepository(engine)),
+        manual_games,
     )
 )

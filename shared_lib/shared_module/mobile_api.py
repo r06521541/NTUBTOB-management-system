@@ -632,8 +632,12 @@ class BasicApiService:
             clock,
         )
 
-    def games(self, principal: MobilePrincipal):
-        return self.data.scoped_games(principal.person_id, self.clock())
+    def games(self, principal: MobilePrincipal, *, include_uninvited: bool = False):
+        if not include_uninvited:
+            return self.data.scoped_games(principal.person_id, self.clock())
+        return self.data.scoped_games(
+            principal.person_id, self.clock(), include_uninvited=True
+        )
 
     def events(self, principal: MobilePrincipal):
         if "events:read" not in mobile_capabilities(principal):
@@ -865,7 +869,12 @@ class BasicApiService:
         return {"changed_count": changed, "unread_count": unread}
 
     def games_page(
-        self, principal: MobilePrincipal, cursor: str | None, limit: int
+        self,
+        principal: MobilePrincipal,
+        cursor: str | None,
+        limit: int,
+        *,
+        include_uninvited: bool = False,
     ) -> dict:
         if not 1 <= limit <= 100:
             raise InvalidArgument("limit must be between 1 and 100")
@@ -881,7 +890,7 @@ class BasicApiService:
                 raise InvalidArgument("cursor is malformed") from None
             if offset < 0:
                 raise InvalidArgument("cursor is malformed")
-        games = self.games(principal)
+        games = self.games(principal, include_uninvited=include_uninvited)
         page = games[offset : offset + limit]
         next_offset = offset + len(page)
         next_cursor = None

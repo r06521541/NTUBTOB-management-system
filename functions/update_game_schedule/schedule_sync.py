@@ -1,7 +1,7 @@
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone, tzinfo
-from typing import Sequence
+from typing import Optional, Sequence
 
 GAME_FIELDS = (
     "year",
@@ -42,6 +42,15 @@ class SyncPlan:
     # becomes a single game). Members get one notice about what is left
     # instead of a plain cancellation.
     reduced_days: list = field(default_factory=list)
+    # Hand-added league games that the league site now lists; from here on
+    # they are ordinary league games (see to_update for any difference).
+    adopted: list = field(default_factory=list)
+    # (day, stored games, league games) against one opponent whose numbers do
+    # not match because of a hand-added game; none of them is changed.
+    unclear_days: list = field(default_factory=list)
+    # (hand-added game, new league game) pairs on different days that may be
+    # the same game; the league game is added and a person decides.
+    possible_duplicates: list = field(default_factory=list)
 
 
 @dataclass
@@ -181,6 +190,61 @@ def _pair_rescheduled(plan: "SyncPlan", local_timezone: tzinfo) -> None:
         plan.rescheduled.append((stored, added[0]))
 
 
+def _split_manual_games(
+    plan: "SyncPlan",
+    stored: list,
+    league: list,
+    kinds: dict,
+    local_timezone: tzinfo,
+) -> tuple[list, list, list]:
+    """Take hand-added games out of the comparison with the league.
+
+    Returns (stored games to compare, hand-added games to leave alone, league
+    games to skip). ``kinds`` maps ids of games the league has not listed to
+    "friendly" or "league_extra". Only a league_extra can be adopted, and only
+    by a league game on the same day between the same teams that no ordinary
+    stored game accounts for.
+    """
+    compare = [game for game in stored if game.id not in kinds]
+    untouched = [game for game in stored if kinds.get(game.id) == "friendly"]
+    skipped = []
+
+    def key(game):
+        return _local_date(game, local_timezone), _teams(game)
+
+    extras = defaultdict(list)
+    for game in stored:
+        if kinds.get(game.id) == "league_extra":
+            extras[key(game)].append(game)
+    for group in sorted(extras, key=lambda k: (k[0], sorted(k[1]))):
+        added = extras[group]
+        ordinary = [game for game in compare if key(game) == group]
+        listed = [game for game in league if key(game) == group]
+        for game in list(ordinary):
+            same = next((c for c in listed if same_fields(game, c)), None)
+            if same is not None:
+                ordinary.remove(game)
+                listed.remove(same)
+        if not listed:
+            # The site does not list it yet.
+            untouched.extend(added)
+        elif len(listed) == len(ordinary) + len(added):
+            plan.adopted.extend(added)
+            compare.extend(added)
+        else:
+            plan.unclear_days.append((group[0], ordinary + added, listed))
+            untouched.extend(ordinary + added)
+            for game in ordinary:
+                compare.remove(game)
+            skipped.extend(listed)
+    return compare, untouched, skipped
+
+
+def _without(games: Sequence, removed: list) -> list:
+    """Drop exactly these objects; equal-looking games may both exist."""
+    return [game for game in games if not any(game is other for other in removed)]
+
+
 def plan_schedule_sync(
     stored_games: Sequence,
     crawled_games: Sequence,
@@ -189,6 +253,7 @@ def plan_schedule_sync(
     cancelled_games: Sequence = (),
     postponed_games: Sequence = (),
     held_games: Sequence = (),
+    manual_kinds: Optional[dict] = None,
 ) -> SyncPlan:
     """Compare active stored games with crawled games, grouped by local date.
 
@@ -203,8 +268,26 @@ def plan_schedule_sync(
     with a postponement notice instead of a plain cancellation.
     ``held_games`` have a league status code we do not know; the stored game
     they match is left alone so a person can decide.
+
+    ``manual_kinds`` maps the ids of hand-added games the league has not
+    listed to their kind. They are never cancelled, changed or matched to
+    another opponent's game; see ``_split_manual_games`` for adoption.
     """
     plan = SyncPlan()
+    manual_kinds = manual_kinds or {}
+    stored_games, untouched, skipped = _split_manual_games(
+        plan,
+        list(stored_games),
+        [*crawled_games, *postponed_games, *held_games],
+        manual_kinds,
+        local_timezone,
+    )
+    crawled_games = _without(crawled_games, skipped)
+    postponed_games = _without(postponed_games, skipped)
+    held_games = _without(held_games, skipped)
+    cancelled_games = [
+        game for game in cancelled_games if manual_kinds.get(game.id) != "friendly"
+    ]
     crawled_by_day = defaultdict(list)
     for game in crawled_games:
         crawled_by_day[_local_date(game, local_timezone)].append(game)
@@ -248,8 +331,9 @@ def plan_schedule_sync(
             plan.to_update.append((stored, crawled))
         plan.to_cancel.extend(g for g in stored_left if g.start_datetime >= now)
         cancelled = cancelled_by_day.get(day, [])
+        cancelled_league = [g for g in cancelled if g.id not in manual_kinds]
         only_game = (
-            len(cancelled) == 1
+            len(cancelled_league) == 1
             and not stored_by_day.get(day)
             and len(crawled_by_day.get(day, [])) == 1
         )
@@ -258,13 +342,29 @@ def plan_schedule_sync(
                 continue
             match = next((c for c in cancelled if _teams(c) == _teams(game)), None)
             if match is None and only_game:
-                match = cancelled[0]
+                match = cancelled_league[0]
             if match is None:
                 plan.to_add.append(game)
             else:
                 plan.blocked.append((match, game))
 
     _pair_rescheduled(plan, local_timezone)
+
+    for game in untouched:
+        if manual_kinds.get(game.id) == "league_extra" and game.start_datetime >= now:
+            day = _local_date(game, local_timezone)
+            plan.possible_duplicates.extend(
+                (game, added)
+                for added in plan.to_add
+                if _teams(added) == _teams(game)
+                and 0
+                < abs((_local_date(added, local_timezone) - day).days)
+                <= RESCHEDULE_WINDOW_DAYS
+            )
+        # Still played, so a notice about what is left that day lists it.
+        pairs_by_day.setdefault(_local_date(game, local_timezone), []).append(
+            (game, game)
+        )
 
     cancels_by_day = defaultdict(list)
     for game in plan.to_cancel:
@@ -440,6 +540,14 @@ def apply_plan(
         stored.id for reduced in announced_days for stored, _ in reduced.remaining
     }
 
+    # Adopted first: after a crash in between, the next run updates the game.
+    for game in plan.adopted:
+        actions.adopt_game(game.id, now)
+        actions.manage(
+            f"【賽程合併】手動新增的 {_officer_game(game, actions, local_timezone)}"
+            " 已出現在聯盟賽程上，之後會跟著聯盟更新。大家的回覆都保留。"
+        )
+
     for stored, crawled in plan.to_update:
         actions.update_game(stored.id, crawled)
         if not members_care_about_change(stored, crawled):
@@ -589,6 +697,22 @@ def apply_plan(
             f"「{getattr(league_game, 'league_status_code', None)}」："
             f"{_officer_game(target, actions, local_timezone)}。"
             "這場先不更動，請確認官網並更新爬蟲的狀態清單。"
+        )
+
+    for day, stored_games, league_games in plan.unclear_days:
+        ours = "、".join(_clock(g.start_datetime, local_timezone) for g in stored_games)
+        site = "、".join(_clock(g.start_datetime, local_timezone) for g in league_games)
+        actions.manage(
+            f"【請確認】{day.month}/{day.day} vs {actions.opponent(stored_games[0])}"
+            f" 的比賽對不起來：系統有 {ours}，聯盟賽程還有 {site}。"
+            "這幾場先不更動，請到 Portal 取消多出來的比賽。"
+        )
+
+    for manual, added in plan.possible_duplicates:
+        actions.manage(
+            f"【請確認】聯盟賽程新增了 {_officer_game(added, actions, local_timezone)}，"
+            f"手動新增的 {_officer_game(manual, actions, local_timezone)} 也還在。"
+            "如果是同一場，請到 Portal 取消手動新增的那場。"
         )
 
     for cancelled, crawled in plan.blocked:

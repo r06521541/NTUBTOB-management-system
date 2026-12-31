@@ -14,6 +14,7 @@ from shared_module.models.db import engine
 from shared_module.models.game_attendance_replies import GameAttendanceReply
 from shared_module.models.games import Game
 from shared_module.notify.discord_notify import DiscordNotifyHelper
+from shared_module.portal_data.manual_games import adopt_game, unadopted_game_kinds
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
@@ -22,6 +23,10 @@ import envs
 discord_notify_helper = DiscordNotifyHelper()
 
 SYNC_FAILED_LEAGUE = "【系統警示】賽程同步失敗：讀不到聯盟賽程，這次沒有更新任何比賽。"
+
+SYNC_FAILED_MANUAL = (
+    "【系統警示】賽程同步失敗：讀不到手動新增的比賽，這次沒有更新任何比賽。"
+)
 
 
 def notify_successful_log(message: str):
@@ -63,6 +68,9 @@ class SyncActions:
                 )
             )
             return result.rowcount
+
+    def adopt_game(self, game_id: int, now: datetime):
+        adopt_game(engine, game_id, now)
 
     def add_game(self, game: Game):
         Game.add_game(game)
@@ -146,15 +154,25 @@ def main(request):
         )
         return ""
 
+    cancelled_games = cancelled_games_between(today_begin, end_time)
+    # Read after the games: a game added in between is then simply not here
+    # yet, instead of looking like one the league removed.
+    try:
+        manual_kinds = unadopted_game_kinds(engine)
+    except Exception as error:
+        notify_alarm_log(f"{SYNC_FAILED_MANUAL}\n{type(error).__name__}")
+        return ""
+
     scheduled, postponed, held = crawled
     plan = plan_schedule_sync(
         games_before_update,
         scheduled,
         now,
         settings.local_timezone,
-        cancelled_games=cancelled_games_between(today_begin, end_time),
+        cancelled_games=cancelled_games,
         postponed_games=postponed,
         held_games=held,
+        manual_kinds=manual_kinds,
     )
 
     apply_plan(plan, now, SyncActions(), settings.local_timezone)

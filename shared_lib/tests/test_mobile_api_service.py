@@ -732,6 +732,12 @@ class BasicApiServiceTest(unittest.TestCase):
         second = service.games_page(repository.device, first["next_cursor"], 2)
         self.assertEqual([item["id"] for item in first["items"]], ["game_1", "game_2"])
         self.assertEqual([item["id"] for item in second["items"]], ["game_3"])
+        listing = Mock(return_value=({**games[0], "invited": False},))
+        service.data = SimpleNamespace(**{**vars(data), "scoped_games": listing})
+        page = service.games_page(repository.device, None, 2, include_uninvited=True)
+        self.assertIs(page["items"][0]["invited"], False)
+        listing.assert_called_once_with(23, NOW, include_uninvited=True)
+        service.data = data
         attendance = service.attendance_view(repository.device, 1)
         self.assertEqual(attendance["own_reply"], "undecided")
         self.assertEqual(

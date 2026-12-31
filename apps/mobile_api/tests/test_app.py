@@ -190,6 +190,7 @@ class MobileApiRouteTest(unittest.TestCase):
         )
         self.revision = Mock(return_value=True)
         self.preference = SimpleNamespace(get=Mock(), choose=Mock())
+        self.manual_games = Mock()
         self.pause = SimpleNamespace(get=Mock(), choose=Mock())
         self.client = create_app(
             Dependencies(
@@ -205,6 +206,7 @@ class MobileApiRouteTest(unittest.TestCase):
                 self.apple_notifications,
                 notification_preference=self.preference,
                 attendance_pause=self.pause,
+                manual_games=self.manual_games,
             )
         ).test_client()
 
@@ -278,6 +280,49 @@ class MobileApiRouteTest(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.auth.authenticate.assert_not_called()
         self.basic.games_page.assert_not_called()
+
+    def test_uninvited_games_are_listed_only_on_request(self):
+        headers = {"Authorization": "Bearer token"}
+        for query, expected in (
+            ("", False),
+            ("?include_uninvited=false", False),
+            ("?include_uninvited=true", True),
+        ):
+            response = self.client.get(f"/api/v1/games{query}", headers=headers)
+            self.assertEqual(response.status_code, 200)
+            self.assertIs(
+                self.basic.games_page.call_args.kwargs["include_uninvited"], expected
+            )
+        response = self.client.get("/api/v1/games?include_uninvited=1", headers=headers)
+        self.assertEqual(response.status_code, 422)
+
+    def test_officers_add_games_and_a_retry_returns_the_first_one(self):
+        headers = {"Authorization": "Bearer token", "Idempotency-Key": "k" * 16}
+        body = {
+            "kind": "friendly",
+            "opponent": "Example",
+            "side": "home",
+            "start_at": "2027-01-09T09:00:00+08:00",
+            "duration_minutes": 150,
+            "location": "Example Field",
+        }
+        self.manual_games.create.side_effect = [
+            ({"id": "game_9"}, False),
+            ({"id": "game_9"}, True),
+        ]
+        for status, replayed in ((201, False), (200, True)):
+            response = self.client.post(
+                "/api/v1/officer/games", json=body, headers=headers
+            )
+            self.assertEqual(response.status_code, status)
+            self.assertEqual(
+                response.get_json(),
+                {"game": {"id": "game_9"}, "idempotent_replay": replayed},
+            )
+        self.assertEqual(self.manual_games.create.call_args.args[1:], (body, "k" * 16))
+        self.manual_games.options.return_value = {"opponents": [], "locations": []}
+        response = self.client.get("/api/v1/officer/games/options", headers=headers)
+        self.assertEqual(response.get_json(), {"opponents": [], "locations": []})
 
     def test_malformed_transport_and_unexpected_failure_use_safe_error_envelope(self):
         response = self.client.post(

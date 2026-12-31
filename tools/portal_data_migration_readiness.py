@@ -37,6 +37,7 @@ EXPECTED_REVISIONS = (
     "0016_activation_push_tokens",
     "0017_notification_preferences",
     "0018_attendance_pauses",
+    "0019_manual_games",
 )
 EXPECTED_TABLES = {
     "access_audit",
