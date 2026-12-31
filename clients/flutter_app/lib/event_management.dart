@@ -55,6 +55,7 @@ class ManagedActivity {
     required this.startAt,
     this.endAt,
     this.linkedGameId,
+    this.cancellableFriendly = false,
   });
 
   factory ManagedActivity.fromJson(Map<String, dynamic> json) =>
@@ -67,6 +68,8 @@ class ManagedActivity {
             ? null
             : DateTime.parse(json['end_at'] as String),
         linkedGameId: json['linked_game_id'] as String?,
+        // Older servers never say.
+        cancellableFriendly: json['cancellable_friendly'] == true,
       );
 
   final String id, title, type;
@@ -76,6 +79,9 @@ class ManagedActivity {
   /// Set when this entry is a game: its title and time follow the game, so it
   /// can only be moved or taken out.
   final String? linkedGameId;
+
+  /// An upcoming friendly, which can be cancelled together with the event.
+  final bool cancellableFriendly;
 }
 
 class ManagedEvent {
@@ -134,6 +140,15 @@ bool eventCoversGame(DateTime eventStart, DateTime? eventEnd,
     (eventEnd == null
         ? _taipeiDay(gameStart) == _taipeiDay(eventStart)
         : !gameEnd.isAfter(eventEnd));
+
+/// Teammates hear about a cancelled game from the daily 16:30 (Taipei) notice,
+/// so a game that starts before the next one is cancelled without any.
+bool cancelledWithoutNotice(DateTime gameStart, DateTime now) {
+  final taipei = now.toUtc().add(const Duration(hours: 8));
+  var next = DateTime.utc(taipei.year, taipei.month, taipei.day, 8, 30);
+  if (!next.isAfter(now)) next = next.add(const Duration(days: 1));
+  return !gameStart.isAfter(next);
+}
 
 /// Fields shared by creating and editing an event.
 class EventDraft {
@@ -207,7 +222,11 @@ abstract interface class EventManagementClient {
   Future<ManagedEvent> create(EventDraft draft);
   Future<ManagedEvent> update(ManagedEvent event, EventDraft draft);
   Future<ManagedEvent> publish(String eventId);
-  Future<ManagedEvent> cancel(String eventId);
+
+  /// Cancels the event together with the friendlies in [gameIds], or nothing
+  /// at all. A retry repeats both [requestId] and [gameIds].
+  Future<ManagedEvent> cancel(String eventId,
+      {required String requestId, List<String> gameIds = const []});
   Future<ManagedEvent> addActivity(String eventId, ActivityDraft draft);
   Future<ManagedEvent> updateActivity(
       String eventId, String activityId, ActivityDraft draft);
@@ -304,9 +323,15 @@ class SessionEventManagementClient implements EventManagementClient {
           body: {'request_id': newRequestId()}));
 
   @override
-  Future<ManagedEvent> cancel(String eventId) async =>
-      _event(await _send('POST', '/$eventId/cancel',
-          body: {'request_id': newRequestId()}));
+  Future<ManagedEvent> cancel(String eventId,
+          {required String requestId, List<String> gameIds = const []}) async =>
+      _event(await _send('POST', '/$eventId/cancel', body: {
+        'request_id': requestId,
+        // Older servers refuse a field they do not know.
+        if (gameIds.isNotEmpty) 'cancel_game_ids': gameIds,
+      }, messages: {
+        if (gameIds.isNotEmpty) 409: '活動或比賽的狀態變了，這次都沒有取消。請確認後再選一次。',
+      }));
 
   @override
   Future<ManagedEvent> addActivity(String eventId, ActivityDraft draft) async =>
@@ -1152,6 +1177,10 @@ class _ManagedEventPageState extends State<ManagedEventPage> {
   String? _notified;
   late String? _pendingGameId = widget.addGameId;
   String? _pendingGameError;
+  // Friendlies the officer ticked to cancel together with the event.
+  final _cancelGames = <String>{};
+  // Kept while the outcome is unknown, so a retry never counts as another.
+  String? _cancelRequestId;
 
   @override
   void initState() {
@@ -1215,6 +1244,87 @@ class _ManagedEventPageState extends State<ManagedEventPage> {
     } finally {
       if (mounted) setState(() => _working = false);
     }
+  }
+
+  Future<void> _cancel(ManagedEvent event) async {
+    final games = [
+      for (final activity in event.activities)
+        if (activity.cancellableFriendly &&
+            _cancelGames.contains(activity.linkedGameId))
+          activity.linkedGameId!,
+    ];
+    final requestId = _cancelRequestId ??= widget.client.newRequestId();
+    await _run(() async {
+      try {
+        return await widget.client
+            .cancel(event.id, requestId: requestId, gameIds: games);
+      } on EventActionException catch (error) {
+        if (!error.unknownOutcome) {
+          _cancelRequestId = null;
+          _cancelGames.clear();
+        }
+        rethrow;
+      }
+    }, done: games.isEmpty ? '活動已取消' : '活動和 ${games.length} 場友誼賽已取消');
+  }
+
+  Widget _cancelSection(ManagedEvent event, TextStyle? muted) {
+    final friendlies = [
+      for (final activity in event.activities)
+        if (activity.linkedGameId != null && activity.cancellableFriendly)
+          activity,
+    ];
+    final chosen = friendlies
+        .where((game) => _cancelGames.contains(game.linkedGameId))
+        .length;
+    final hasGames =
+        event.activities.any((activity) => activity.linkedGameId != null);
+    final now = DateTime.now();
+    return _section('取消活動', [
+      Text(
+          '取消後無法復原，活動與行程只剩查看。'
+          '${hasGames && friendlies.isEmpty ? '活動裡的比賽不會取消。' : ''}',
+          style: muted),
+      if (friendlies.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        Text('要一併取消友誼賽嗎？', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 2),
+        Text('沒勾的比賽照常進行。勾選後，收過邀請的隊友會在每天 16:30 的通知收到比賽取消。', style: muted),
+        for (final game in friendlies)
+          CheckboxListTile(
+            key: ValueKey('cancel-game-${game.linkedGameId}'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _cancelGames.contains(game.linkedGameId),
+            onChanged: _working
+                ? null
+                : (value) => setState(() {
+                      _cancelRequestId = null;
+                      value == true
+                          ? _cancelGames.add(game.linkedGameId!)
+                          : _cancelGames.remove(game.linkedGameId);
+                    }),
+            title: Text(game.title),
+            subtitle: Text(formatEventTime(game.startAt) +
+                (cancelledWithoutNotice(game.startAt, now)
+                    ? '\n下次通知前就開打了，取消的話請自己告訴大家'
+                    : '')),
+          ),
+      ],
+      const SizedBox(height: 10),
+      KeyedSubtree(
+        key: const ValueKey('managed-event-cancel'),
+        // Another choice of games asks for both taps again.
+        child: TwoStepButton(
+          key: ValueKey((_cancelGames.toList()..sort()).join(',')),
+          label: chosen == 0 ? '取消這個活動' : '取消活動和 $chosen 場友誼賽',
+          confirmLabel: chosen == 0 ? '再次確認，取消活動' : '再次確認，一併取消 $chosen 場友誼賽',
+          danger: true,
+          enabled: !_working,
+          onConfirmed: () => _cancel(event),
+        ),
+      ),
+    ]);
   }
 
   Future<void> _edit() async {
@@ -1326,8 +1436,6 @@ class _ManagedEventPageState extends State<ManagedEventPage> {
       final editable = !event.isCancelled && !_working;
       final gameMissing =
           _pendingGameId != null && !event.hasGame(_pendingGameId!);
-      final hasGames =
-          event.activities.any((activity) => activity.linkedGameId != null);
       body = ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -1476,22 +1584,7 @@ class _ManagedEventPageState extends State<ManagedEventPage> {
             ]),
           if (event.isPublished) ...[
             const SizedBox(height: 12),
-            _section('取消活動', [
-              Text(
-                  '取消後無法復原，活動與行程只剩查看。'
-                  '${hasGames ? '活動裡的比賽不會取消。' : ''}',
-                  style: muted),
-              const SizedBox(height: 10),
-              TwoStepButton(
-                key: const ValueKey('managed-event-cancel'),
-                label: '取消這個活動',
-                confirmLabel: '再次確認，取消活動',
-                danger: true,
-                enabled: !_working,
-                onConfirmed: () =>
-                    _run(() => widget.client.cancel(event.id), done: '活動已取消'),
-              ),
-            ]),
+            _cancelSection(event, muted),
           ],
         ],
       );

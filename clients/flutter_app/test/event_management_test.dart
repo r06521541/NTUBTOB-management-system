@@ -38,6 +38,8 @@ class FakeEvents implements EventManagementClient {
   var schedule = <Game>[];
   final addedGames = <(String, String)>[];
   final gameFailures = <EventActionException>[];
+  final cancelled = <(String, List<String>)>[];
+  final cancelFailures = <EventActionException>[];
   var _ids = 0;
 
   @override
@@ -75,8 +77,11 @@ class FakeEvents implements EventManagementClient {
   }
 
   @override
-  Future<ManagedEvent> cancel(String eventId) async {
+  Future<ManagedEvent> cancel(String eventId,
+      {required String requestId, List<String> gameIds = const []}) async {
     calls.add('cancel');
+    cancelled.add((requestId, gameIds));
+    if (cancelFailures.isNotEmpty) throw cancelFailures.removeAt(0);
     return event = fakeEvent(status: 'cancelled', version: 3);
   }
 
@@ -434,6 +439,117 @@ void main() {
     expect(await canSave(gameStart, gameEnd.subtract(minute)), isFalse);
   });
 
+  test('a cancelled game may start before the next 16:30 notice', () {
+    // 16:30 in Taipei is 08:30 UTC.
+    final before = DateTime.utc(2026, 12, 25, 8, 29);
+    final after = DateTime.utc(2026, 12, 25, 8, 30);
+    final evening = DateTime.utc(2026, 12, 25, 11);
+    final nextMorning = DateTime.utc(2026, 12, 26, 1);
+    final nextEvening = DateTime.utc(2026, 12, 26, 11);
+    expect(cancelledWithoutNotice(evening, before), isFalse);
+    expect(cancelledWithoutNotice(evening, after), isTrue);
+    expect(cancelledWithoutNotice(nextMorning, after), isTrue);
+    expect(cancelledWithoutNotice(nextEvening, after), isFalse);
+    // Just after midnight in Taipei, still the day before in UTC.
+    final midnight = DateTime.utc(2026, 12, 25, 16, 1);
+    expect(cancelledWithoutNotice(nextMorning, midnight), isTrue);
+    expect(cancelledWithoutNotice(nextEvening, midnight), isFalse);
+  });
+
+  testWidgets('friendlies are only cancelled with the event when ticked',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(500, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    ManagedActivity game(int id, {bool friendly = true}) => ManagedActivity(
+        id: 'activity_$id',
+        title: '比賽 vs 虛構$id隊',
+        type: 'game',
+        startAt: _start,
+        linkedGameId: 'game_$id',
+        cancellableFriendly: friendly);
+    final client = FakeEvents(fakeEvent(
+        status: 'published',
+        activities: [game(1), game(2), game(3, friendly: false)]))
+      ..cancelFailures.addAll(const [
+        EventActionException('結果不明', unknownOutcome: true),
+        EventActionException('狀態變了'),
+      ]);
+    await tester.pumpWidget(MaterialApp(
+        home: ManagedEventPage(client: client, eventId: 'event_4')));
+    await tester.pumpAndSettle();
+    final first = find.byKey(const ValueKey('cancel-game-game_1'));
+    final second = find.byKey(const ValueKey('cancel-game-game_2'));
+    bool ticked(Finder finder) =>
+        tester.widget<CheckboxListTile>(finder).value!;
+    expect(find.byKey(const ValueKey('cancel-game-game_3')), findsNothing);
+    expect((ticked(first), ticked(second)), (false, false));
+
+    await _tapVisible(tester, first);
+    await _tapVisible(tester, find.text('取消活動和 1 場友誼賽'));
+    // Another choice asks for both taps again.
+    await _tapVisible(tester, second);
+    expect(find.textContaining('再次確認，一併取消'), findsNothing);
+    await _tapVisible(tester, second);
+    Future<void> send() async {
+      await _tapVisible(tester, find.text('取消活動和 1 場友誼賽'));
+      await _tapVisible(tester, find.text('再次確認，一併取消 1 場友誼賽'));
+    }
+
+    await send();
+    expect(ticked(first), isTrue);
+    await send();
+    expect(client.cancelled[1].$1, client.cancelled[0].$1);
+    expect(client.cancelled[1].$2, ['game_1']);
+
+    // A clear refusal cancelled nothing; the games are chosen again.
+    expect(ticked(first), isFalse);
+    await _tapVisible(tester, find.text('取消這個活動'));
+    await _tapVisible(tester, find.text('再次確認，取消活動'));
+    expect(client.cancelled[2].$1, isNot(client.cancelled[0].$1));
+    expect(client.cancelled[2].$2, isEmpty);
+    expect(find.text('已取消'), findsOneWidget);
+  });
+
+  test('cancelling names games only when some were chosen', () async {
+    final transport = QueueTransport();
+    final api = await apiFor(transport, MemoryStore());
+    final client =
+        SessionEventManagementClient(api.session, loadGames: api.games);
+    for (final (games, body, message) in [
+      (<String>[], {'request_id': 'app-fixed'}, '重新整理後再試'),
+      (
+        ['game_9'],
+        {
+          'request_id': 'app-fixed',
+          'cancel_game_ids': ['game_9'],
+        },
+        '都沒有取消'
+      ),
+    ]) {
+      transport.responses.add(const ApiResponse(409, {
+        'error': {'code': 'state_conflict'}
+      }));
+      await expectLater(
+          client.cancel('event_4', requestId: 'app-fixed', gameIds: games),
+          throwsA(isA<EventActionException>()
+              .having((e) => e.message, 'message', contains(message))));
+      expect(transport.calls.last.$4, body);
+    }
+    final activity = {
+      'activity_id': 'activity_1',
+      'title': '比賽 vs 虛構友隊',
+      'activity_type': 'game',
+      'start_at': '2026-12-25T03:00:00Z',
+      'end_at': null,
+      'linked_game_id': 'game_9',
+    };
+    expect(ManagedActivity.fromJson(activity).cancellableFriendly, isFalse);
+    expect(
+        ManagedActivity.fromJson({...activity, 'cancellable_friendly': true})
+            .cancellableFriendly,
+        isTrue);
+  });
+
   test('session client adds games and explains failures', () async {
     final transport = QueueTransport();
     final api = await apiFor(transport, MemoryStore());
@@ -531,7 +647,7 @@ void main() {
       'error': {'code': 'state_conflict'}
     }));
     await expectLater(
-      client.cancel('event_4'),
+      client.cancel('event_4', requestId: 'app-fixed'),
       throwsA(isA<EventActionException>()
           .having((error) => error.message, 'message', contains('重新整理'))),
     );
