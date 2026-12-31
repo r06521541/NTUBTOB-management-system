@@ -863,6 +863,11 @@ def create_app(dependencies: Dependencies) -> Flask:
         body = json_body(activity_fields)
         return jsonify(events().add_activity(authenticate(), event_key, body)), 201
 
+    @app.post("/api/v1/officer/events/<event_key>/games")
+    def officer_add_event_game(event_key):
+        body = json_body({"game_id", "request_id"})
+        return jsonify(events().add_game(authenticate(), event_key, body)), 201
+
     @app.put("/api/v1/officer/events/<event_key>/activities/<activity_key>")
     def officer_update_activity(event_key, activity_key):
         body = json_body(activity_fields)

@@ -64,6 +64,7 @@ class OpenApiContractTest(unittest.TestCase):
                 "/officer/games",
                 "/officer/games/options",
                 "/officer/events",
+                "/officer/events/{event_id}/games",
                 "/officer/events/{event_id}",
                 "/officer/events/{event_id}/publish",
                 "/officer/events/{event_id}/cancel",

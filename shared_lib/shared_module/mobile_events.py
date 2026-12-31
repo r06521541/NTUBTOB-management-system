@@ -101,6 +101,11 @@ def _project(event: dict) -> dict:
                 "activity_type": activity["activity_type"],
                 "start_at": _utc(activity["start_at"]),
                 "end_at": _utc(activity["end_at"]),
+                "linked_game_id": (
+                    f"game_{activity['game_id']}"
+                    if activity.get("game_id") is not None
+                    else None
+                ),
             }
             for activity in sorted(
                 event["activities"], key=lambda item: (item["position"], item["id"])
@@ -227,6 +232,17 @@ class EventManagementService:
             lambda: self.events.add_activity(
                 actor, event_id, title, activity_type, start_at, end_at, request_id
             )
+        )
+        return self._event(actor, event_id)
+
+    def add_game(self, principal: MobilePrincipal, event_key: str, body: dict) -> dict:
+        """Put an existing game into the event."""
+        actor = self._require_manager(principal)
+        event_id = _key("event_", event_key)
+        game_id = _key("game_", _text(body, "game_id"))
+        request_id = _text(body, "request_id")
+        self._call(
+            lambda: self.events.add_game_activity(actor, event_id, game_id, request_id)
         )
         return self._event(actor, event_id)
 

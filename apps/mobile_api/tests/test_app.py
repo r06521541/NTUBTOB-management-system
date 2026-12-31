@@ -1043,6 +1043,7 @@ class MobileApiRouteTest(unittest.TestCase):
         events.list.return_value = {"events": []}
         events.create.return_value = {"event": {"event_id": "event_4"}}
         events.add_activity.return_value = {"event": {"event_id": "event_4"}}
+        events.add_game.return_value = {"event": {"event_id": "event_4"}}
         events.change_activity.return_value = {"event": {"event_id": "event_4"}}
         events.preview_notification.return_value = {"recipient_count": 2}
         client = create_app(
@@ -1064,6 +1065,15 @@ class MobileApiRouteTest(unittest.TestCase):
             "start_at": "2026-12-25T11:00:00+08:00",
             "eligibility": ["team_player"],
         }
+        added = client.post(
+            "/api/v1/officer/events/event_4/games",
+            headers=headers,
+            json={"game_id": "game_9", "request_id": "g-1"},
+        )
+        self.assertEqual(added.status_code, 201)
+        events.add_game.assert_called_once_with(
+            self.principal, "event_4", {"game_id": "game_9", "request_id": "g-1"}
+        )
         created = client.post("/api/v1/officer/events", headers=headers, json=draft)
         self.assertEqual(created.status_code, 201)
         events.create.assert_called_once_with(self.principal, draft)
