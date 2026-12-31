@@ -1,4 +1,5 @@
 import os
+import threading
 import unittest
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
@@ -10,6 +11,7 @@ from cryptography.fernet import Fernet
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import Session
 
+from apps.mobile_api import push_drain
 from shared_lib.shared_module.mobile_api import InvalidArgument, MobilePrincipal
 from shared_lib.shared_module.mobile_notifications import NotificationPublishingService
 from shared_lib.shared_module.mobile_push import (
@@ -403,6 +405,22 @@ class MobilePushPostgresTests(unittest.TestCase):
     def _delivery(self, delivery_id):
         with Session(self.engine) as session:
             return session.get(MobileNotificationDeliveryRecord, delivery_id)
+
+    def test_overlapping_drain_runs_wait_for_each_other(self):
+        entered = threading.Event()
+
+        def second_run():
+            with push_drain.exclusive_drain(self.engine) as acquired:
+                if acquired:
+                    entered.set()
+
+        thread = threading.Thread(target=second_run)
+        with push_drain.exclusive_drain(self.engine) as acquired:
+            self.assertTrue(acquired)
+            thread.start()
+            self.assertFalse(entered.wait(1))
+        thread.join(10)
+        self.assertTrue(entered.is_set())
 
     def test_tokens_are_stored_encrypted(self):
         with Session(self.engine) as session:

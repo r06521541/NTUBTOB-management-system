@@ -659,16 +659,21 @@ class PhaseCLifecyclePostgresTests(unittest.TestCase):
 
     def test_applicant_message_alerts_active_admins_in_app_with_push(self):
         command.upgrade(Config("alembic.ini"), "head")
+        started = patch("shared_lib.shared_module.push_trigger.start_push_drain")
+        start = started.start()
+        self.addCleanup(started.stop)
         pending = self._pending("alert")
         self.repository.post_review_message(
             pending.identity.id, "Please review", "review-alert"
         )
+        start.assert_called_once_with()
         self.repository.post_review_message(
             pending.identity.id,
             "Admin reply",
             "review-alert-reply",
             actor_person_id=self.admin_person_id,
         )
+        self.assertEqual(start.call_count, 2)
         with self.engine.connect() as connection:
             alerts = connection.execute(
                 text(

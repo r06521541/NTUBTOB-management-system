@@ -6,6 +6,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 SHARED_LIB_ROOT = Path(__file__).resolve().parents[2] / "shared_lib"
 if str(SHARED_LIB_ROOT) not in sys.path:
@@ -325,6 +326,9 @@ class MobileNotificationIntegrationTest(unittest.TestCase):
         )
 
     def test_publish_is_atomic_idempotent_audited_and_provider_independent(self):
+        started = patch("shared_module.push_trigger.start_push_drain")
+        start = started.start()
+        self.addCleanup(started.stop)
         service = NotificationPublishingService(self.repository, clock=lambda: NOW)
         principal = MobilePrincipal(
             "publishing-session", self.people[0], 1, "officer", "Officer", 1
@@ -353,6 +357,7 @@ class MobileNotificationIntegrationTest(unittest.TestCase):
         )
         self.assertFalse(first["idempotent_replay"])
         self.assertTrue(replay["idempotent_replay"])
+        start.assert_called_once_with()
         self.assertEqual(first["notification_id"], replay["notification_id"])
         with self.engine.connect() as connection:
             self.assertEqual(

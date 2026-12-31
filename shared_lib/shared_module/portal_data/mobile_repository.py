@@ -25,6 +25,7 @@ from sqlalchemy import Engine, and_, func, insert, literal, or_, select, text, u
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ..push_trigger import drain_after_commit
 from .domain import is_qualification_active
 from .identity_lifecycle import AUTHORITY_REVISIONS, IdentityLifecycleRepository
 from .models import (
@@ -735,6 +736,7 @@ class MobileRepository:
             candidate_row.person_id = person.id
             candidate_row.status = "linked"
             candidate_row.updated_at = now
+            drain_after_commit(session)
             thread = self.lifecycle._thread(session, candidate_row.id, now)
             thread.status = "closed"
             thread.closed_at = now
@@ -1426,6 +1428,7 @@ class MobileRepository:
                     )
                     for delivery in deliveries
                 )
+                drain_after_commit(session)
                 response = {
                     "notification_id": notification.id,
                     "recipient_count": len(values["recipient_ids"]),

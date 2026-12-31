@@ -5,7 +5,7 @@ writes a publish audit row. A system notification has none, which is how a
 later run recognises what it already sent: one notification per
 (type, game, title). Runs serialise on one advisory lock, so a retried or
 overlapping schedule never sends the same notification twice. The push channel
-starts ``pending`` and the existing push drain job delivers it.
+starts ``pending``; the commit starts the push drain job, which delivers it.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from sqlalchemy import and_, exists, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from ..push_trigger import drain_after_commit
 from .domain import is_qualification_active
 from .models import (
     LegacyGameAttendanceReplyRecord,
@@ -301,4 +302,5 @@ class SystemNotificationRepository:
                     ("push", "pending", True),
                 )
             )
+            drain_after_commit(session)
             return record.id

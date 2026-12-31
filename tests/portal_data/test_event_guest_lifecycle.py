@@ -577,6 +577,9 @@ class EventGuestLifecyclePostgresTests(unittest.TestCase):
 
         preview = self.repository.preview_event_notification(self.officer.id, event_id)
         self.assertEqual(preview["recipient_count"], 1)
+        started = patch("shared_lib.shared_module.push_trigger.start_push_drain")
+        start = started.start()
+        self.addCleanup(started.stop)
         result = self.repository.confirm_event_notification(
             self.officer.id,
             event_id,
@@ -595,6 +598,7 @@ class EventGuestLifecyclePostgresTests(unittest.TestCase):
         )
         self.assertFalse(result["replayed"])
         self.assertTrue(replay["replayed"])
+        start.assert_called_once_with()
         self.assertEqual(result["notification_id"], replay["notification_id"])
         with self.assertRaises(ConflictError):
             self.repository.confirm_event_notification(
