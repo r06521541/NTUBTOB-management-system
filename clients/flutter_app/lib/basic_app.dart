@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kDebugMode, visibleForTesting;
@@ -393,6 +394,10 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
   NotificationCenterController? _notificationController;
   Person? person;
   List<Game> games = const [];
+  // Split once per loaded list, so a rebuild does not look like new games.
+  List<Game>? _splitGames;
+  List<Game> _invitedGames = const [];
+  List<Game> _uninvitedGames = const [];
   DateTime? lastSyncedAt;
   PrincipalProvenance? principalProvenance;
   CacheSessionAggregate? cacheSessionAggregate;
@@ -983,6 +988,62 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
     return operation;
   }
 
+  void _splitGamesByInvitation() {
+    if (identical(_splitGames, games)) return;
+    _splitGames = games;
+    _invitedGames = [
+      for (final game in games)
+        if (game.invited) game
+    ];
+    _uninvitedGames = [
+      for (final game in games)
+        if (!game.invited) game
+    ];
+  }
+
+  /// Reads the games again without any loading state. Unless the session has
+  /// ended, a failure changes nothing on screen.
+  Future<void> _refreshGames() async {
+    final api = _api;
+    final current = person;
+    if (api == null ||
+        current == null ||
+        state != AuthViewState.authenticated ||
+        _basicLoadOperation != null) {
+      return;
+    }
+    final epoch = _authEpoch;
+    final before = lastSyncedAt;
+    // A full load that started or finished meanwhile is newer.
+    bool stillCurrent() =>
+        mounted &&
+        epoch == _authEpoch &&
+        state == AuthViewState.authenticated &&
+        _basicLoadOperation == null &&
+        lastSyncedAt == before;
+    try {
+      final loaded = await api.games();
+      if (!stillCurrent()) return;
+      final syncedAt = DateTime.now().toUtc();
+      final committed = await _cache!.saveFenced(
+        current,
+        loaded,
+        syncedAt,
+        generation: epoch,
+        isCurrent: () => epoch == _authEpoch,
+      );
+      if (!committed || !stillCurrent()) return;
+      setState(() {
+        if (jsonEncode(loaded) != jsonEncode(games)) games = loaded;
+        lastSyncedAt = syncedAt;
+      });
+    } on Object catch (error) {
+      if (isTerminalSessionFailure(error) && stillCurrent()) {
+        await _handleProfileTerminalSession();
+      }
+    }
+  }
+
   Future<bool> _loadBasicOnce() async {
     final epoch = _authEpoch;
     final operation = AuthOperationContext(epoch, person?.id);
@@ -1202,7 +1263,12 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) {
+    _splitGamesByInvitation();
+    return _buildApp(context);
+  }
+
+  Widget _buildApp(BuildContext context) => MaterialApp(
         navigatorKey: _navigatorKey,
         title: '臺大校友比賽報你知',
         builder: (context, child) =>
@@ -1231,14 +1297,8 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
                       child: BasicGamesView(
                         api: _api!,
                         person: person!,
-                        games: [
-                          for (final game in games)
-                            if (game.invited) game
-                        ],
-                        uninvitedGames: [
-                          for (final game in games)
-                            if (!game.invited) game
-                        ],
+                        games: _invitedGames,
+                        uninvitedGames: _uninvitedGames,
                         online: state == AuthViewState.authenticated,
                         lastSyncedAt: lastSyncedAt!,
                         principalProvenance: principalProvenance,
@@ -1246,6 +1306,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
                         notificationController:
                             _notificationControllerFor(person!),
                         onRefresh: _loadBasic,
+                        onQuietRefresh: _refreshGames,
                         onPersonUpdated: _profileUpdateCallback(),
                         onProfileTerminalSession: _handleProfileTerminalSession,
                         onOpenSettings: _openSettings,
@@ -1830,6 +1891,8 @@ class BasicGamesView extends StatefulWidget {
     this.publishingClient,
     this.notificationController,
     this.onRefresh,
+    this.onQuietRefresh,
+    this.refreshClock = DateTime.now,
     this.onPersonUpdated,
     this.onProfileTerminalSession,
     this.onOpenSettings,
@@ -1860,6 +1923,10 @@ class BasicGamesView extends StatefulWidget {
   final NotificationPublishingClient? publishingClient;
   final NotificationCenterController? notificationController;
   final Future<bool> Function()? onRefresh;
+
+  /// Reads the games again in the background, keeping them on failure.
+  final Future<void> Function()? onQuietRefresh;
+  final DateTime Function() refreshClock;
   final Future<void> Function(Person person)? onPersonUpdated;
   final Future<void> Function()? onProfileTerminalSession;
   final VoidCallback? onOpenSettings;
@@ -1911,7 +1978,43 @@ class GameOfficerTools {
   final void Function(Game game, LineupPlanningMode mode) openLineup;
 }
 
-class _BasicGamesViewState extends State<BasicGamesView> {
+class _BasicGamesViewState extends State<BasicGamesView>
+    with WidgetsBindingObserver {
+  static const _quietRefreshInterval = Duration(seconds: 15);
+  late DateTime _gamesReadAt = widget.refreshClock();
+  // Per tab, because each one reads its own list of events.
+  late final Map<_HomeTab, DateTime> _eventsReadAt = {
+    _HomeTab.home: _gamesReadAt
+  };
+  final Map<_HomeTab, int> _eventsRefresh = {};
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
+    if (lifecycle == AppLifecycleState.resumed) _quietRefresh();
+  }
+
+  /// Brings the open tab up to date after it was away, at most once per
+  /// interval.
+  void _quietRefresh() {
+    if (!widget.online) return;
+    final now = widget.refreshClock();
+    bool due(DateTime last) => now.difference(last) >= _quietRefreshInterval;
+    if (due(_gamesReadAt)) {
+      _gamesReadAt = now;
+      unawaited(widget.onQuietRefresh?.call());
+    }
+    final tab = _selectedTab;
+    if (tab != _HomeTab.home && tab != _HomeTab.schedule) return;
+    final last = _eventsReadAt[tab];
+    // The first visit reads the events by itself.
+    if (last == null) {
+      _eventsReadAt[tab] = now;
+    } else if (due(last)) {
+      _eventsReadAt[tab] = now;
+      setState(() => _eventsRefresh[tab] = (_eventsRefresh[tab] ?? 0) + 1);
+    }
+  }
+
   GameOfficerTools? get _gameReportOpener =>
       widget.person.accessLevel != AccessLevel.basic &&
               widget.person.canReadAttendanceReport
@@ -1958,6 +2061,9 @@ class _BasicGamesViewState extends State<BasicGamesView> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Fixes the starting time now rather than at the first refresh.
+    _eventsReadAt;
     widget.api.storedReplies.addListener(_askAppFirst);
   }
 
@@ -2139,6 +2245,7 @@ class _BasicGamesViewState extends State<BasicGamesView> {
       _selectedTab = tab;
       _visitedTabs.add(tab);
     });
+    if (tab == _HomeTab.home || tab == _HomeTab.schedule) _quietRefresh();
     if (tab == _HomeTab.notifications && firstVisit) {
       widget.notificationController!.load(online: widget.online);
     }
@@ -2159,6 +2266,9 @@ class _BasicGamesViewState extends State<BasicGamesView> {
       final succeeded = await refresh();
       if (!mounted) return;
       if (succeeded) {
+        _gamesReadAt = _eventsReadAt[_HomeTab.home] = widget.refreshClock();
+        setState(() => _eventsRefresh[_HomeTab.home] =
+            (_eventsRefresh[_HomeTab.home] ?? 0) + 1);
         await _scrollController.animateTo(
           0,
           duration: const Duration(milliseconds: 220),
@@ -2253,6 +2363,7 @@ class _BasicGamesViewState extends State<BasicGamesView> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.api.storedReplies.removeListener(_askAppFirst);
     final host = _reminderHost;
     if (host != null) {
@@ -2622,6 +2733,7 @@ class _BasicGamesViewState extends State<BasicGamesView> {
           if (widget.person.canReadEvents)
             EventListPage(
               embedded: true,
+              refreshCount: _eventsRefresh[_HomeTab.home] ?? 0,
               api: widget.api,
               online: widget.online,
               principalScope: widget.person.id,
@@ -2682,6 +2794,7 @@ class _BasicGamesViewState extends State<BasicGamesView> {
                         api: widget.api,
                         games: widget.games,
                         uninvitedGames: widget.uninvitedGames,
+                        refreshCount: _eventsRefresh[_HomeTab.schedule] ?? 0,
                         clock: widget.memberActionClock,
                         online: widget.online),
                     _HomeTab.reports => AttendanceOverviewPage(
@@ -2908,6 +3021,7 @@ class EventListPage extends StatefulWidget {
     this.onTerminalSession,
     this.onOpenReport,
     this.embedded = false,
+    this.refreshCount = 0,
   });
 
   final BasicApi api;
@@ -2917,6 +3031,9 @@ class EventListPage extends StatefulWidget {
   final GameOfficerTools? onOpenReport;
   final Future<void> Function()? onTerminalSession;
   final bool embedded;
+
+  /// A higher number reads the events again behind the ones on screen.
+  final int refreshCount;
 
   @override
   State<EventListPage> createState() => _EventListPageState();
@@ -3029,6 +3146,33 @@ class _EventListPageState extends State<EventListPage> {
           _events = null;
           _error = null;
         });
+      }
+    } else if (oldWidget.refreshCount != widget.refreshCount && widget.online) {
+      _refreshQuietly();
+    }
+  }
+
+  Future<void> _refreshQuietly() async {
+    final shown = _events;
+    if (shown == null) {
+      // Still loading, or it failed before.
+      if (_error != null) await _load();
+      return;
+    }
+    final operation = AuthOperationContext(
+      widget.api.session.generation,
+      widget.principalScope,
+    );
+    try {
+      final events = await widget.api.events();
+      // A reply or reload made meanwhile is newer than this answer.
+      if (!_matches(operation) || _replyBusy || !identical(shown, _events)) {
+        return;
+      }
+      setState(() => _events = events);
+    } on Object catch (error) {
+      if (isTerminalSessionFailure(error) && _samePrincipal(operation)) {
+        await widget.onTerminalSession?.call();
       }
     }
   }
@@ -3907,10 +4051,14 @@ class ScheduleDiscoveryPage extends StatefulWidget {
     this.includeEvents = true,
     this.clock,
     this.uninvitedGames = const [],
+    this.refreshCount = 0,
   });
 
   final BasicApi api;
   final List<Game> games;
+
+  /// A higher number reads the events again behind the ones on screen.
+  final int refreshCount;
 
   /// Listed in grey: not open for replies until their invitation is sent.
   final List<Game> uninvitedGames;
@@ -3963,6 +4111,13 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
         oldWidget.online == widget.online &&
         oldWidget.principalScope == widget.principalScope &&
         oldWidget.includeEvents == widget.includeEvents) {
+      if (oldWidget.refreshCount != widget.refreshCount &&
+          _combined &&
+          widget.includeEvents &&
+          widget.online &&
+          !_loadingEvents) {
+        _loadEvents(quiet: true);
+      }
       return;
     }
     if (_combined && widget.includeEvents && widget.online) {
@@ -3975,15 +4130,18 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
     }
   }
 
-  Future<void> _loadEvents() async {
+  /// [quiet] keeps the events on screen until new ones arrive.
+  Future<void> _loadEvents({bool quiet = false}) async {
     final request = ++_eventLoad;
     final session = widget.api.session;
     final epoch = session.generation;
-    setState(() {
-      _events = const [];
-      _loadingEvents = true;
-      _eventsFailed = false;
-    });
+    if (!quiet) {
+      setState(() {
+        _events = const [];
+        _loadingEvents = true;
+        _eventsFailed = false;
+      });
+    }
     try {
       final events = await widget.api.events();
       if (!mounted || request != _eventLoad || epoch != session.generation) {
@@ -3992,6 +4150,7 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
       setState(() {
         _events = events;
         _loadingEvents = false;
+        _eventsFailed = false;
       });
     } on Object catch (error) {
       if (!mounted || request != _eventLoad) return;
@@ -3999,7 +4158,7 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
         if (session.generation == epoch || session.generation == epoch + 1) {
           await widget.onTerminalSession?.call();
         }
-      } else if (session.generation == epoch) {
+      } else if (session.generation == epoch && !quiet) {
         setState(() {
           _loadingEvents = false;
           _eventsFailed = true;
