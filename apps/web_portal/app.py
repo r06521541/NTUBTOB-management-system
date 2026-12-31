@@ -3110,11 +3110,9 @@ def _command_game_rows(repository, games, name_style):
     return tuple(rows)
 
 
-def _bounded_game(game_id, now):
-    return next(
-        (game for game in load_bounded_games(Game, now) if game.id == game_id),
-        None,
-    )
+def _bounded_game(game_id, now, *, include_uninvited=False):
+    games = load_bounded_games(Game, now, include_uninvited=include_uninvited)
+    return next((game for game in games if game.id == game_id), None)
 
 
 @app.get("/manage/games")
@@ -3130,7 +3128,7 @@ def game_command_center():
     try:
         games = tuple(
             game
-            for game in load_bounded_games(Game, now)
+            for game in load_bounded_games(Game, now, include_uninvited=True)
             if game_scope(game, now) == scope
         )
         rows = _command_game_rows(repository, games, name_style)
@@ -3167,7 +3165,7 @@ def game_command_detail(game_id):
     repository, _, role = g.game_management_context
     now = datetime.now(local_timezone)
     try:
-        game = _bounded_game(game_id, now)
+        game = _bounded_game(game_id, now, include_uninvited=True)
     except Exception:
         return "Game information is temporarily unavailable", 503
     if game is None:
@@ -3197,7 +3195,7 @@ def game_command_detail(game_id):
 
 def _future_managed_game(game_id, now):
     try:
-        game = _bounded_game(game_id, now)
+        game = _bounded_game(game_id, now, include_uninvited=True)
     except Exception:
         abort(503)
     if game is None:

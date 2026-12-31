@@ -5092,6 +5092,44 @@ class MemberMatchingRouteTest(unittest.TestCase):
             message.endswith("。隊員已收到取消通知，請另外告知比賽照常進行。"), message
         )
 
+    def test_officer_can_find_and_cancel_a_game_before_its_invitation(self):
+        token = self.get_csrf_token()
+        game = self.command_game()
+        game.invitation_time = None
+        game.cancellation_announcement_time = None
+        self.addCleanup(setattr, self.game_model.search_games, "side_effect", None)
+        self.game_model.search_games.side_effect = lambda *_args, **filters: (
+            [game]
+            if not filters["has_invited"] and not filters["has_cancelled"]
+            else []
+        )
+        repository = MagicMock()
+        repository.resolve_line_principal.return_value = self.command_principal()
+        repository.attendance_summary.return_value = self.command_summary()
+        with self.client.session_transaction() as current_session:
+            current_session.update(person_id=70, auth_identity_id=71)
+        with (
+            patch.dict(os.environ, {"PORTAL_DATA_PHASE_C_ENABLED": "true"}),
+            patch.object(
+                self.app_module, "phase_c_repository", return_value=repository
+            ),
+        ):
+            listing = self.client.get("/manage/games").data.decode()
+            detail = self.client.get("/manage/games/23").data.decode()
+            lineup = self.client.get("/games/23/lineup-lab")
+        self.assertIn("還沒發邀請", listing)
+        self.assertIn("/manage/games/23", listing)
+        self.assertNotIn("lineup-lab", listing)
+        self.assertIn("/manage/games/23/cancel", detail)
+        self.assertNotIn("lineup-lab", detail)
+        self.assertEqual(lineup.status_code, 404)
+
+        cancelled = self.post_game_cancellation(
+            "/manage/games/23/cancel", {"csrf_token": token, "confirm": "cancel"}
+        )
+        self.assertEqual(cancelled.status_code, 302)
+        self.game_model.update_cancellation_time.assert_called_once()
+
     def test_manual_game_cancellation_fails_closed(self):
         token = self.get_csrf_token()
         future = self.command_game()

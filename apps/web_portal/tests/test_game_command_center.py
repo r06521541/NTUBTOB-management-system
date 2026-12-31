@@ -65,6 +65,22 @@ class GameCommandCenterDomainTest(unittest.TestCase):
         for mutation in ("add_game", "update_time_field"):
             getattr(model, mutation).assert_not_called()
 
+    def test_game_reader_adds_only_upcoming_uninvited_games_on_request(self):
+        now = datetime(2026, 8, 10, tzinfo=timezone.utc)
+        model = MagicMock()
+        model.search_games.return_value = []
+
+        load_bounded_games(model, now, include_uninvited=True)
+
+        uninvited = [
+            call
+            for call in model.search_games.call_args_list
+            if not call.kwargs["has_invited"]
+        ]
+        self.assertEqual(len(uninvited), 3)
+        for call in uninvited:
+            self.assertEqual(call.args[0], now)
+
     def test_scope_projection_and_honest_insights(self):
         now = datetime(2026, 8, 10, tzinfo=timezone.utc)
         future = SimpleNamespace(
@@ -165,9 +181,7 @@ class GameCommandCenterDomainTest(unittest.TestCase):
             "cancellation_announcement_time": None,
         }
 
-        home = Game(
-            **values, home_team="NTUBTOB", away_team="虛構校友聯隊"
-        )
+        home = Game(**values, home_team="NTUBTOB", away_team="虛構校友聯隊")
         away = Game(**values, home_team="虛構主隊", away_team="台大")
 
         self.assertTrue(home.get_is_home_team())
@@ -196,7 +210,7 @@ class GameCommandCenterStaticContractTest(unittest.TestCase):
         self.assertIn("data-portal-loading", base)
         self.assertIn("pageshow", loading)
         self.assertNotIn("fetch(", loading)
-        self.assertIn("credentials: \"same-origin\"", weather)
+        self.assertIn('credentials: "same-origin"', weather)
         self.assertNotIn("localStorage", weather)
         for tab in ("基本資料", "校友會成員", "參與資格", "參賽紀錄"):
             self.assertIn(tab, person)
