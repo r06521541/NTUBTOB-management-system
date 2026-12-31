@@ -1,6 +1,6 @@
 # 專案狀態
 
-更新：2026-12-30。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
+更新：2026-12-31。只寫「現在是什麼狀態、下一步是什麼」；歷史看 git log、PR 與
 [`archive/`](archive/)。外部狀態是最近一次紀錄，不是即時盤點，動手前要重新唯讀確認。
 
 ## 正式環境（最近紀錄）
@@ -30,6 +30,10 @@
   - 2026-12-30 加上 Apple 設定（audience 與兩個 Apple Secret，刪除帳號時撤銷授權用）→ `web-portal-00006-vxs`
     （程式不變），同日部署 main `1afbccc` → `web-portal-00007-8sh`（待審核頁顯示對話與「回覆申請者」#377；
     回復：traffic 切回 `web-portal-00006-vxs`）。部署工具從 #377 起會保留並檢查 Apple 設定。
+  - 2026-12-31 部署 main `e190525` → `web-portal-00008-96b`（接受 0017 #384、核可非會員時暱稱必填 #378；env 不變）。
+    更早的 `web-portal-00007-8sh` 不認得 0017，切回前要先把 DB 降回 0016。
+  - 2026-12-31 部署 main `eb5652c` → `web-portal-00009-6pk`（待審核改成對話樣式 #379、首頁日期改用台灣時間與版面
+    修正 #385；env 不變；回復：traffic 切回 `web-portal-00008-96b`）。登入後頁面待 Owner 確認。
   - 網址 `https://web-portal-556891917512.asia-southeast1.run.app`；
     env、Secret 版本、規格與服務帳號都和台灣原服務相同，identity maintenance 開啟。LINE Login callback 已加新網址
     （舊的保留）。Owner 登入驗收：登入回呼 2.7 → 0.7 秒、儀表板 1.4 → 0.1–0.3 秒。
@@ -56,9 +60,11 @@
 - Phase C（`PORTAL_DATA_PHASE_C_ENABLED`）在 Web Portal、notify cron、LINE webhook 都是開啟；三者必須一致。
 - Scheduler `BroadcastGameCancellation` 改為每天 16:30（含週六）；2026-12-16 新增 `BroadcastRainAdvisory`
   （每天 07:00 → game broadcast `POST /rain-advisory/trigger`）。
-- 正式 DB 在 Alembic revision `0016_activation_push_tokens`（2026-12-28 由 Owner 以
-  [`portal-data-0015-to-0016.sql`](../operations/sql/portal-data-0015-to-0016.sql) 套用，只新增空表
-  `mobile_activation_push_tokens`〔RLS 開、無 policy〕；0015 是 2026-12-17、0014 是 2026-12-16 以
+- 正式 DB 在 Alembic revision `0017_notification_preferences`（2026-12-31 由 Owner 以
+  [`portal-data-0016-to-0017.sql`](../operations/sql/portal-data-0016-to-0017.sql) 套用，只新增空表
+  `mobile_notification_preferences`〔RLS 開、無 policy〕；0016 是 2026-12-28 以
+  [`portal-data-0015-to-0016.sql`](../operations/sql/portal-data-0015-to-0016.sql) 新增
+  `mobile_activation_push_tokens`；0015 是 2026-12-17、0014 是 2026-12-16 以
   [`portal-data-0009-to-0014.sql`](../operations/sql/portal-data-0009-to-0014.sql)。每次前後檢查皆符合、既有資料筆數不變）。
   `portal_authority_state` 為 `legacy_allowlist`：管理權仍由 `WEB_PORTAL_ADMIN_MEMBER_IDS` allowlist 決定。
   Owner 本人的 `people.portal_access_level` 已改為 `admin`（App 幹部功能需要 officer 或 admin）。
@@ -90,10 +96,13 @@
   - 2026-12-30 啟用 Apple 登入：
     - `mobile-api-00007-nbd` 加上 `MOBILE_API_APPLE_AUDIENCE`、`MOBILE_API_APPLE_NOTIFICATION_AUDIENCE` 與兩個 Secret；
       `mobile-api-00008-7fw`（main `be385d8`）開放首次登入進入待核准（#376）。
-    - 現行 `mobile-api-00009-4s2`（main `1afbccc`，刪除完成查詢 #375、Apple 申請者名稱帶編號 #377；
-      回復：traffic 切回 `mobile-api-00008-7fw`）。`mobile-push-drain` 沒有換。
+    - `mobile-api-00009-4s2`（main `1afbccc`，刪除完成查詢 #375、Apple 申請者名稱帶編號 #377；
+      `mobile-push-drain` 沒有換）。
     - Secret `mobile-api-apple-client-secret` v1 效期約 170 天，**2027-06 中以前要更新**並重新部署；
       `mobile-api-apple-provider-credential-key` v1 不可更換或刪除，否則無法撤銷既有的 Apple 授權。
+  - 2026-12-31 部署 main `e190525` → 現行 `mobile-api-00010-4n4`（接受 0017、記錄「比賽邀請以 App 為主」#384；只換
+    image）。`mobile-push-drain` 換成同一 image `sha256:3ec03803…`；0017 套用後兩者執行正常。前一版
+    （`mobile-api-00009-4s2`、drain `sha256:7277e403…`）不認得 0017，切回前要先把 DB 降回 0016。
   - DB 沿用 Web Portal 的 `DSN_*` 與 `supabase-database-password`；金鑰 Secret `mobile-api-access-signing-key`、
     `mobile-api-refresh-replay-key`、`mobile-api-push-token-key`（各 v1）；服務帳號只能讀這四個 Secret、審核碼 Secret 與兩個 Apple Secret。
   - `MOBILE_API_AUDIENCE` 是 Web Portal 的 LINE Login channel（App 設定已由 Owner 補上）；
@@ -119,9 +128,8 @@
   上線順序（逐項核准）：先部署 `mobile-push-drain`（含防重複推播的鎖）→ 確認各服務帳號對該 job 有 `roles/run.invoker`
   → 部署 mobile-api、web-portal、game-broadcast、notify-cronjob、update-game-schedule 並設定這個變數 → 驗收後排程改每小時。
   回復：拿掉變數、排程改回每 5 分鐘。
-- 下一個 migration（`0017` 以後）上線前，同樣要先部署接受新 revision 的 web-portal、mobile-api 與 drain job，
+- 下一個 migration（`0018` 以後）上線前，同樣要先部署接受新 revision 的 web-portal、mobile-api 與 drain job，
   否則 Portal 的權限檢查會讓所有人無法登入。
-- Portal 核可非會員時暱稱必填的提示（#378）：待下次 web-portal 部署。
 - Event 通知與 guest-player 生命週期、持久管理員權限（尚未 cutover）。
 - Web Portal 比賽頁的「手動取消／恢復比賽」（未來場次、幹部限定），不需 migration；只寫既有的
   `cancellation_time`，取消者記在 Discord 管理訊息。
@@ -158,29 +166,34 @@
   自動更新 #381），2026-12-30 簽署 workflow run 52732781499 上傳（上傳 exit 0；
   run 因上傳後檢查到清單外的 log 檔被標為失敗，和 1.0.0(9) 同樣，沒有重送；TestFlight 處理狀態待 Owner 確認）。之前兩次 run（52644617669、52662461742）
   因 macOS runner 容量不足未啟動就取消，沒有簽署或上傳。
+  2026-12-30／31 Owner 驗收：刪除帳號與待核准畫面自動更新，log 正常。
+- 1.0.0(14)：main `eb5652c`（選 Apple 登入時詢問有沒有加入 LINE 官方帳號 #383；比賽邀請以 App 為主的詢問、開關與
+  幹部統計 #384），2026-12-31 簽署 workflow run 52884101910 上傳（workflow 成功；TestFlight 處理狀態待 Owner 確認）。
+  第一次 run 52881738988 因 GitHub macOS runner 容量不足未啟動就取消，沒有簽署或上傳。
 - Android：Closed Testing 的 Gradle、release contract 與 App 設定載入仍限定 staging，也還沒接推播；待另開 PR。
 - 匿名 crash reporting 預設關閉、只存本機；尚無上傳端。
 
 ## 下一步／待決定
 
-1. 帳號刪除（DEC-116）：Portal 與 mobile-api 都已上線並設好 Apple 撤銷。待 Owner 用 build 13 與「Apple 測試」帳號驗收：
-   App 申請 → Portal 執行（含撤銷 Apple 授權）→ App 顯示「帳號已刪除完成」。
+1. 帳號刪除（DEC-116）：Portal 與 mobile-api 都已上線並設好 Apple 撤銷。2026-12-30／31 Owner 用 build 13 與「Apple 測試」
+   帳號走過 App 申請 → Portal 執行，log 正常；App 是否顯示「帳號已刪除完成」待 Owner 確認。
 2. 隱私說明草稿 [`MOBILE_PRIVACY_DRAFT`](../releases/MOBILE_PRIVACY_DRAFT.md) 同步「30 天內完成」與保留範圍；
    正式隱私政策、保存期限與商店隱私問卷尚未決定。
-3. 正式 App 上線（DEC-117）：驗收 1.0.0(13) → 開放隊友並建 20:00 未回覆提醒 Scheduler（Owner 核准）。
+3. 正式 App 上線（DEC-117）：驗收 1.0.0(14) → 開放隊友並建 20:00 未回覆提醒 Scheduler（Owner 核准）。
 3a. App Store 上架（Unlisted 發布）：缺口、分工與順序見 [`APP_STORE_LAUNCH_PLAN`](../releases/APP_STORE_LAUNCH_PLAN.md)。
    Apple 登入已於 2026-12-30 在正式環境驗收；Google 登入改為隱藏、只支援 iPhone（build 13）。
-   剩刪除帳號驗收、聯絡資料與商店資料。
+   剩聯絡資料與商店資料。
 4. 費用：staging drain 已改每 5 分鐘（2026-12-16）；可再考慮清舊映像檔（正式專案約 10 GB）與刪暫停的 `Test` Scheduler。
 5. 持久管理員權限 cutover、Event 功能上線，依需要另排。
 6. iOS 上傳前改用 Xcode 27（Apple 2027-04 起要求）。
-7. 比賽來源欄位與手動新增比賽（待做，需 migration，編號排在 App 推播權限回報的 `0015` 之後）：
-   - `games` 加上來源（聯盟／聯盟臨時賽／友誼賽等手動）、聯盟比賽 `id`、取消者與原因。聯盟資料有固定 `id`，
-     有了這欄就能精確配對，同日規則只當 fallback。
-   - 同步不因官網沒有而取消手動比賽；只跳過手動取消的場次。
-   - 手動建立的「聯盟臨時賽」之後出現在官網時併入原紀錄（保留出席回覆、補上聯盟 `id`）：同一天同隊伍只有一個候選就併入，
-     時段不同視為改時間並發異動通知；同隊伍同一天有多個候選時依時間順序配對，數量不符就不自動處理、通知幹部。
-     友誼賽等非聯盟比賽永不自動併入。
+7. 手動新增比賽（後端設計 2026-12-31 定案，尚未動工；要求是不和聯盟爬蟲的比賽打架）：
+   - 來源放獨立新表 `manual_games`（migration `0019`；友誼賽／聯盟臨時賽、建立者、去重 key、`adopted_at`），`games` 不加
+     欄位。聯盟比賽 `id`、取消者與原因這次不做。
+   - 友誼賽完全不參與同步配對。臨時賽在官網出現前不取消；官網同一天同隊伍出現時併入原紀錄、保留回覆，時間不同走
+     異動通知；先配一般聯盟比賽，數量不符就不動並通知幹部；登在別天就照常新增並通知幹部確認。
+   - 當天縮減的通知與每週賽程要包含手動比賽；讀不到 `manual_games` 時中止同步並告警。
+   - `POST /api/v1/officer/games` 與選項 API，權限同活動管理。改時間不做，要取消後重建。
+   - 新版 `update-game-schedule` 一定要先部署，才能套 migration 與開放新增；之後也不能切回舊版（會取消手動比賽）。
 8. 帳號開通通知（E4，Owner 2026-12-13 核定、2026-12-24 選「推播＋一鍵重新登入」）：已上線（服務 2026-12-24、
    0016 於 2026-12-28、App build 11）。2026-12-28 Owner 以審核碼帳號驗過開通推播。之後加上幹部回覆推播
    （待審核且開了通知的人，每批幹部回覆送一則；build 12）。2026-12-30 Owner 用從未登入的 Apple 帳號在真機走完：
@@ -204,3 +217,7 @@
     broadcast、update-game-schedule、drain job）仍在 `asia-east1`，背景執行不急。舊的台灣 webhook function 待刪。
 12. 審核對話結束滿一年後清除內容（`redact_closed_reviews`）已寫好，但沒有任何服務或排程呼叫，目前會一直保留；
     公開隱私權政策沒有承諾清除期限。要不要排程執行待 Owner 決定。
+13. 比賽邀請以 App 為主（Owner 2026-12-31 同意分四步）：目標是同意的人不再收到 LINE 官方帳號的邀請。
+   - 第 1 步（記錄選擇、App 詢問與開關、幹部統計）後端已上線，App 端在 build 14。LINE 目前仍廣播給所有人。
+   - 未做：比對官方帳號好友與系統名單 → 改成依名單發送，先由幹部試行 → LINE 邀請加上「改用 App 收邀請」按鈕。
+   - 不在系統名單裡的好友收不到依名單發送的訊息，所以比對完成前不能切換。
