@@ -8,8 +8,8 @@
            aria-label="查看 {{ game.home_team }} 對 {{ game.away_team }} 賽事"></a>
         <span class="portal-featured-game-arrow" aria-hidden="true">→</span>
         <div class="portal-date-tile">
-            <span>{{ game.start_datetime.month }} 月</span>
-            <strong>{{ game.start_datetime.day }}</strong>
+            <span>{{ game.start_datetime|local_time('%m')|int }} 月</span>
+            <strong>{{ game.start_datetime|local_time('%d')|int }}</strong>
             <p class="portal-date-time">{{ game.get_formatted_start_time_with_colon() }}</p>
         </div>
         <div class="portal-featured-game-info">

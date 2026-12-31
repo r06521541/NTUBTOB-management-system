@@ -4,12 +4,42 @@
     <h1>我的帳號</h1>
     <p>查看目前帳號、登入方式和顯示名稱。</p>
 </section>
+<section class="portal-card portal-roster-card">
+    <div class="portal-card-top">
+        <div>
+            <h2>{{ member.name }}</h2>
+            <p class="portal-muted">{{ portal_copy.member }}</p>
+        </div>
+        <span class="portal-badge portal-badge-attending">{{ role_label }}</span>
+    </div>
+    {% if can_manage_members %}<a class="portal-button portal-button-secondary"
+   href="{{ url_for('admin_people') }}">前往人員管理</a>{% endif %}
+</section>
+{% if session.get('person_id') %}
+    <section class="portal-card portal-roster-card">
+        <h2>更新{{ portal_copy.display_name }}</h2>
+        <form class="portal-form"
+              method="post"
+              action="{{ url_for('update_own_profile') }}">
+            <input type="hidden" name="csrf_token" value="{{ profile_csrf_token }}" /><input type="hidden" name="request_id" value="{{ profile_request_id }}" /><label>{{ portal_copy.display_name }}<input name="display_name"
+       value="{{ member.display_name|default('') }}"
+       maxlength="120"
+       required /></label><button class="portal-button portal-button-primary" type="submit">儲存{{ portal_copy.display_name }}</button>
+        </form>
+    </section>
+{% endif %}
 <section class="portal-card portal-roster-card" id="login-methods">
-    <h2>新增登入方式</h2>
-    <p class="portal-muted">可以再加一種登入方式（LINE 或 Google）。完成前會請你用目前的方式再登入一次。</p>
-    <ul>
-        {% for method in linked_methods %}<li>{{ method.label }} · {{ method.linked_at }}</li>{% endfor %}
-    </ul>
+    <h2>登入方式</h2>
+    <dl class="portal-account-list portal-login-methods">
+        {% for method in linked_methods %}
+        <div><dt>{{ method.label }}</dt><dd>{{ method.linked_at|local_time('%Y/%m/%d') }} 連結</dd></div>
+        {% else %}
+        <div><dt>LINE</dt><dd>使用中</dd></div>
+        {% endfor %}
+    </dl>
+    {% if available_link_providers and not link_candidate_provider %}
+    <p class="portal-muted">可以再加一種登入方式。完成前會請你用目前的方式再登入一次。</p>
+    {% endif %}
     {% if not link_candidate_provider %}{% for provider in available_link_providers %}
     <form method="post" action="{{ url_for('identity_link_web.begin', provider=provider) }}">
         <input type="hidden" name="csrf_token" value="{{ profile_csrf_token }}" />
@@ -42,50 +72,6 @@
         </form>
     {% endif %}
 </section>
-<section class="portal-card portal-roster-card">
-    <div class="portal-card-top">
-        <div>
-            <h2>{{ member.name }}</h2>
-            <p class="portal-muted">{{ portal_copy.member }} · LINE 登入</p>
-        </div>
-        <span class="portal-badge portal-badge-attending">{{ role_label }}</span>
-    </div>
-    <dl class="portal-account-list">
-        <div>
-            <dt>{{ portal_copy.member }}</dt>
-            <dd>
-                {{ member.name }}
-            </dd>
-        </div>
-        <div>
-            <dt>登入方式</dt>
-            <dd>
-                LINE
-            </dd>
-        </div>
-        <div>
-            <dt>{{ portal_copy.portal }}角色</dt>
-            <dd>
-                {{ role_label }}
-            </dd>
-        </div>
-    </dl>
-    {% if can_manage_members %}<a class="portal-button portal-button-secondary"
-   href="{{ url_for('admin_people') }}">前往人員管理</a>{% endif %}
-</section>
-{% if session.get('person_id') %}
-    <section class="portal-card portal-roster-card">
-        <h2>更新{{ portal_copy.display_name }}</h2>
-        <form class="portal-form"
-              method="post"
-              action="{{ url_for('update_own_profile') }}">
-            <input type="hidden" name="csrf_token" value="{{ profile_csrf_token }}" /><input type="hidden" name="request_id" value="{{ profile_request_id }}" /><label>{{ portal_copy.display_name }}<input name="display_name"
-       value="{{ member.display_name|default('') }}"
-       maxlength="120"
-       required /></label><button class="portal-button portal-button-primary" type="submit">儲存{{ portal_copy.display_name }}</button>
-        </form>
-    </section>
-{% endif %}
 <section class="portal-card portal-roster-card">
     <h2>登出</h2>
     <p class="portal-muted">登出這台裝置，不會刪除帳號，也不會登出 LINE App。</p>

@@ -6,7 +6,7 @@
 <nav class="portal-command-nav" aria-label="比賽管理導覽">
     <a href="{{ url_for('game_command_center') }}">賽事</a><a aria-current="page" href="{{ url_for('game_insights') }}">出席趨勢</a>
 </nav>
-<section class="portal-insight-grid">
+<section class="portal-insight-grid portal-insight-summary">
     <article class="portal-card portal-metric-card">
         <span>未來 7 天</span><strong>{{ insight.future_7 }}</strong><small>場賽事</small>
     </article>

@@ -19,7 +19,7 @@
                             {% if event.status == 'cancelled' %}<span class="portal-badge portal-badge-declined">活動已取消</span>{% else %}<span class="portal-badge portal-badge-pending">{{ event.activities|length }} 項行程</span>{% endif %}
                         </div>
                         <h2>{{ event.title }}</h2>
-                        <p>{{ event.start_datetime.strftime('%H:%M') }}{% if event.end_datetime %}－{{ event.end_datetime.strftime('%m/%d %H:%M') }}{% endif %}</p>
+                        <p>{{ event.start_datetime|event_time_range(event.end_datetime) }}</p>
                         <p class="portal-muted">受邀身分：{{ event.participation_category_label }}</p>
                     </div>
                     <span class="portal-event-arrow" aria-hidden="true">→</span>

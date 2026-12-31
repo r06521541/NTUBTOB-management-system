@@ -5,7 +5,7 @@
         <div>
             <p class="portal-eyebrow">{{ event.type_label }}</p>
             <h1>{{ event.title }}</h1>
-            <p>{{ event.start_datetime.year }} 年 {{ event.start_datetime.month }} 月 {{ event.start_datetime.day }} 日 · {{ event.start_datetime.strftime('%H:%M') }}{% if event.end_datetime %}－{{ event.end_datetime.strftime('%m/%d %H:%M') }}{% endif %}</p>
+            <p>{{ event.start_datetime.year }} 年 {{ event.start_datetime.month }} 月 {{ event.start_datetime.day }} 日 · {{ event.start_datetime|event_time_range(event.end_datetime) }}</p>
             <p class="portal-muted">受邀身分：{{ event.participation_category_label }}</p>
         </div>
         {% if event.status == 'cancelled' %}<span class="portal-badge portal-badge-declined">活動已取消</span>{% else %}<span class="portal-badge portal-badge-attending">已發布</span>{% endif %}
@@ -22,7 +22,7 @@
                   data-dashboard-reply-form
                   data-game-label="{{ event.title }}（整體活動）">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                <label><input type="checkbox" name="apply_all" value="true" /> 同時套用到所有行程（比賽不會被一起改）</label>
+                <label class="portal-event-apply-all"><input type="checkbox" name="apply_all" value="true" /> 同時套用到所有行程（比賽不會被一起改）</label>
                 <div class="portal-reply-actions" role="group" aria-label="整體活動出席回覆">
                     {% for value,label in [('attending','參加'),('not_attending','不參加'),('maybe','可能參加')] %}
                         <button class="portal-reply-button" type="submit" name="reply" value="{{ value }}" data-reply-label="{{ label }}" disabled{% if event.attendance.own_reply == value %} aria-pressed="true"{% endif %}>{{ label }}</button>
@@ -42,7 +42,7 @@
                     <div>
                         <span class="portal-eyebrow">{{ activity.type_label }}</span>
                         <h3>{{ activity.title }}</h3>
-                        {% if activity.end_datetime %}<p>至 {{ activity.end_datetime.strftime('%m/%d %H:%M') }}</p>{% endif %}
+                        {% if activity.end_datetime %}<p>{{ activity.start_datetime|event_time_range(activity.end_datetime) }}</p>{% endif %}
                         {% if activity.linked_game_route_id %}
                             <p>比賽回覆：{% if activity.game_reply %}<strong>{{ reply_text_mapping[activity.game_reply.reply] }}</strong>{% else %}尚未回覆{% endif %}</p>
                             <form method="post"

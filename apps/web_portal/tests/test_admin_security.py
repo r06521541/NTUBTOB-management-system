@@ -772,6 +772,8 @@ class MemberMatchingRouteTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         page = response.get_data(as_text=True)
         self.assertIn("LINE", page)
+        self.assertIn("2026/08/24 連結", page)
+        self.assertNotIn("+00:00", page)
         self.assertNotIn("provider_subject", page)
         self.assertNotIn("fake-authenticated-user", page)
         mobile_repository.linked_identity_labels.assert_called_once_with(80)
@@ -3455,6 +3457,35 @@ class MemberMatchingRouteTest(unittest.TestCase):
         )
         self.assertEqual(len(reply_buttons), 15)
         self.assertTrue(all(" disabled" in button for button in reply_buttons))
+
+    def test_featured_game_tile_shows_the_taipei_date(self):
+        game = self.portal_game(23)
+        # 23:00 UTC on 2 January is 07:00 on 3 January in Taipei.
+        game.start_datetime = datetime(2099, 1, 2, 23, tzinfo=timezone.utc)
+        self.member_model.search_by_id.return_value = SimpleNamespace(
+            name="Fresh Member"
+        )
+        self.game_model.search_for_invited.return_value = [game]
+        self.reply_model.search_by_member_id.return_value = []
+        self.login()
+
+        page = self.client.get("/dashboard").get_data(as_text=True)
+
+        tile = page[page.index('class="portal-date-tile"') :]
+        self.assertIn("<span>1 月</span>", tile[:300])
+        self.assertIn("<strong>3</strong>", tile[:300])
+
+    def test_event_time_range_names_the_end_date_only_when_it_differs(self):
+        from ui_text import event_time_range
+
+        start = datetime(2026, 1, 19, 10)
+        self.assertEqual(event_time_range(start, None), "10:00")
+        self.assertEqual(
+            event_time_range(start, datetime(2026, 1, 19, 18)), "10:00–18:00"
+        )
+        self.assertEqual(
+            event_time_range(start, datetime(2026, 1, 20, 9, 30)), "10:00–1/20 09:30"
+        )
 
     def test_dashboard_renders_weather_inside_calendar_day_window(self):
         self.member_model.search_by_id.return_value = SimpleNamespace(
