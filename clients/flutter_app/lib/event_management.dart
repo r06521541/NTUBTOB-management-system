@@ -550,7 +550,8 @@ class _EventManagementPageState extends State<EventManagementPage> {
   }
 }
 
-Future<DateTime?> _pickDateTime(BuildContext context, DateTime initial) async {
+Future<DateTime?> pickEventDateTime(
+    BuildContext context, DateTime initial) async {
   final day = await showDatePicker(
     context: context,
     initialDate: initial,
@@ -564,8 +565,8 @@ Future<DateTime?> _pickDateTime(BuildContext context, DateTime initial) async {
   return DateTime(day.year, day.month, day.day, time.hour, time.minute);
 }
 
-class _TimeField extends StatelessWidget {
-  const _TimeField({
+class EventTimeField extends StatelessWidget {
+  const EventTimeField({
     super.key,
     required this.label,
     required this.value,
@@ -597,23 +598,30 @@ class _TimeField extends StatelessWidget {
 
 /// Create a draft, or edit an existing event's basic fields.
 class EventEditorPage extends StatefulWidget {
-  const EventEditorPage({super.key, required this.client, this.event});
+  const EventEditorPage(
+      {super.key, required this.client, this.event, this.initial});
 
   final EventManagementClient client;
   final ManagedEvent? event;
+
+  /// Starting values for a new event; nothing is saved until the officer does.
+  final EventDraft? initial;
 
   @override
   State<EventEditorPage> createState() => _EventEditorPageState();
 }
 
 class _EventEditorPageState extends State<EventEditorPage> {
-  late final _title = TextEditingController(text: widget.event?.title);
-  late String _type = widget.event?.type ?? 'social';
-  late DateTime? _start = widget.event?.startAt.toLocal();
-  late DateTime? _end = widget.event?.endAt?.toLocal();
+  late final _title =
+      TextEditingController(text: widget.event?.title ?? widget.initial?.title);
+  late String _type = widget.event?.type ?? widget.initial?.type ?? 'social';
+  late DateTime? _start =
+      (widget.event?.startAt ?? widget.initial?.startAt)?.toLocal();
+  late DateTime? _end =
+      (widget.event?.endAt ?? widget.initial?.endAt)?.toLocal();
   late final Set<String> _eligibility =
       {...?widget.event?.eligibility}.isEmpty && widget.event == null
-          ? {'team_player'}
+          ? {...?widget.initial?.eligibility, 'team_player'}
           : {...?widget.event?.eligibility};
   var _busy = false;
 
@@ -689,22 +697,22 @@ class _EventEditorPageState extends State<EventEditorPage> {
               ),
           ]),
           const SizedBox(height: 12),
-          _TimeField(
+          EventTimeField(
             key: const ValueKey('event-start'),
             label: '開始時間',
             value: _start,
             onPick: () async {
-              final picked = await _pickDateTime(context,
+              final picked = await pickEventDateTime(context,
                   _start ?? DateTime.now().add(const Duration(days: 7)));
               if (picked != null) setState(() => _start = picked);
             },
           ),
-          _TimeField(
+          EventTimeField(
             key: const ValueKey('event-end'),
             label: '結束時間（選填）',
             value: _end,
             onPick: () async {
-              final picked = await _pickDateTime(
+              final picked = await pickEventDateTime(
                   context, _end ?? _start ?? DateTime.now());
               if (picked != null) setState(() => _end = picked);
             },
@@ -835,22 +843,22 @@ class _ActivityEditorPageState extends State<ActivityEditorPage> {
               ),
           ]),
           const SizedBox(height: 12),
-          _TimeField(
+          EventTimeField(
             key: const ValueKey('activity-start'),
             label: '開始時間',
             value: _start,
             onPick: () async {
               final picked =
-                  await _pickDateTime(context, _start ?? DateTime.now());
+                  await pickEventDateTime(context, _start ?? DateTime.now());
               if (picked != null) setState(() => _start = picked);
             },
           ),
-          _TimeField(
+          EventTimeField(
             key: const ValueKey('activity-end'),
             label: '結束時間（選填）',
             value: _end,
             onPick: () async {
-              final picked = await _pickDateTime(
+              final picked = await pickEventDateTime(
                   context, _end ?? _start ?? DateTime.now());
               if (picked != null) setState(() => _end = picked);
             },

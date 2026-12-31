@@ -10,7 +10,7 @@ import 'basic_app_test.dart' show QueueTransport, apiFor;
 
 final _start = DateTime.utc(2026, 12, 25, 3);
 
-ManagedEvent _event({
+ManagedEvent fakeEvent({
   String status = 'draft',
   int version = 1,
   List<ManagedActivity> activities = const [],
@@ -68,13 +68,13 @@ class FakeEvents implements EventManagementClient {
   @override
   Future<ManagedEvent> publish(String eventId) async {
     calls.add('publish');
-    return event = _event(status: 'published', version: 2);
+    return event = fakeEvent(status: 'published', version: 2);
   }
 
   @override
   Future<ManagedEvent> cancel(String eventId) async {
     calls.add('cancel');
-    return event = _event(status: 'cancelled', version: 3);
+    return event = fakeEvent(status: 'cancelled', version: 3);
   }
 
   @override
@@ -94,7 +94,7 @@ class FakeEvents implements EventManagementClient {
   Future<ManagedEvent> changeActivity(
       String eventId, String activityId, String action) async {
     calls.add('changeActivity:$activityId:$action');
-    return event = _event(status: event.status);
+    return event = fakeEvent(status: event.status);
   }
 
   @override
@@ -147,7 +147,7 @@ void main() {
           games: const [],
           online: true,
           lastSyncedAt: DateTime.utc(2026),
-          eventManagement: FakeEvents(_event()),
+          eventManagement: FakeEvents(fakeEvent()),
         ),
       ));
       await tester.tap(find.byKey(const ValueKey('home-tab-account')));
@@ -161,7 +161,7 @@ void main() {
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(500, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final client = FakeEvents(_event());
+    final client = FakeEvents(fakeEvent());
     await tester
         .pumpWidget(MaterialApp(home: EventManagementPage(client: client)));
     await tester.pumpAndSettle();
@@ -198,7 +198,7 @@ void main() {
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(500, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final client = FakeEvents(_event());
+    final client = FakeEvents(fakeEvent());
     await tester.pumpWidget(MaterialApp(
         home: ManagedEventPage(client: client, eventId: 'event_4')));
     await tester.pumpAndSettle();
@@ -225,7 +225,7 @@ void main() {
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(500, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final client = FakeEvents(_event(status: 'published', version: 2))
+    final client = FakeEvents(fakeEvent(status: 'published', version: 2))
       ..failNextSend = true;
     await tester.pumpWidget(MaterialApp(
         home: ManagedEventPage(client: client, eventId: 'event_4')));
@@ -251,7 +251,7 @@ void main() {
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(500, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final client = FakeEvents(_event(activities: [
+    final client = FakeEvents(fakeEvent(activities: [
       ManagedActivity(
           id: 'activity_1', title: '集合', type: 'gathering', startAt: _start),
       ManagedActivity(
