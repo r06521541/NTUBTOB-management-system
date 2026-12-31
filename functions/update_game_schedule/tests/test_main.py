@@ -33,6 +33,11 @@ class ManualGamesReadTest(unittest.TestCase):
         )
         stubs = {
             "functions_framework": module("functions_framework", http=lambda f: f),
+            # This suite runs without the database packages installed.
+            "sqlalchemy": module(
+                "sqlalchemy", delete=Mock(), select=Mock(), update=Mock()
+            ),
+            "sqlalchemy.orm": module("sqlalchemy.orm", Session=Mock()),
             "envs": module("envs", game_crawl_api="unused"),
             "shared_module": module("shared_module", settings=settings),
             "shared_module.settings": settings,
