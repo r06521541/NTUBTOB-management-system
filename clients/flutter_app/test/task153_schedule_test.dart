@@ -124,6 +124,40 @@ void main() {
     return fixture;
   }
 
+  testWidgets('games without an invitation are grey and cannot be opened',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(500, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final fixture = await fakeApi();
+    final uninvited = Game(
+        'oct-20', DateTime(2026, 10, 20, 9), 150, '虛構球場', '虛構甲隊', '虛構乙隊',
+        invited: false);
+    await tester.pumpWidget(MaterialApp(
+      home: BasicGamesView(
+        api: fixture.api,
+        person: const Person('person_1', 'Tester', ['games:read']),
+        games: [games().firstWhere((game) => game.id == 'oct-5')],
+        uninvitedGames: [uninvited],
+        online: false,
+        lastSyncedAt: DateTime.utc(2026, 10),
+        memberActionClock: () => DateTime(2026, 10, 1),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('虛構甲隊'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('home-tab-schedule')));
+    await tester.pumpAndSettle();
+    expect(find.text('還沒邀請'), findsOneWidget);
+    // The calendar opens on the next game that takes replies.
+    expect(find.byKey(const ValueKey('schedule-game-oct-5')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('schedule-day-2026-10-20')));
+    await tester.pumpAndSettle();
+    final tile = find.byKey(const ValueKey('schedule-uninvited-oct-20'));
+    expect(tester.widget<ListTile>(tile).onTap, isNull);
+    expect(find.textContaining('還沒開放回覆，發邀請時會通知你'), findsOneWidget);
+    expect(find.byKey(const ValueKey('schedule-game-oct-20')), findsNothing);
+  });
+
   testWidgets('Month Week Agenda share search and location filters',
       (tester) async {
     await pumpSchedule(tester);

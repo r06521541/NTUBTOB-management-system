@@ -1231,7 +1231,14 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
                       child: BasicGamesView(
                         api: _api!,
                         person: person!,
-                        games: games,
+                        games: [
+                          for (final game in games)
+                            if (game.invited) game
+                        ],
+                        uninvitedGames: [
+                          for (final game in games)
+                            if (!game.invited) game
+                        ],
                         online: state == AuthViewState.authenticated,
                         lastSyncedAt: lastSyncedAt!,
                         principalProvenance: principalProvenance,
@@ -1838,6 +1845,7 @@ class BasicGamesView extends StatefulWidget {
     this.membershipAdmin,
     this.eventManagement,
     this.manualGames,
+    this.uninvitedGames = const [],
     this.notificationPreference,
     this.attendancePause,
   });
@@ -1869,6 +1877,10 @@ class BasicGamesView extends StatefulWidget {
 
   /// Officer event management; shown to officers and administrators.
   final EventManagementClient? eventManagement;
+
+  /// Shown in the calendar only; kept apart from [games] so nothing else
+  /// offers to open or reply to them.
+  final List<Game> uninvitedGames;
 
   /// Adding games the league site does not list; same people as events.
   final ManualGameClient? manualGames;
@@ -2350,7 +2362,8 @@ class _BasicGamesViewState extends State<BasicGamesView> {
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => ManualGamePage(
                     client: widget.manualGames!,
-                    eventManagement: widget.eventManagement),
+                    eventManagement: widget.eventManagement,
+                    onCreated: () => unawaited(widget.onRefresh?.call())),
               )),
             ),
           if (canManageEvents)
@@ -2667,6 +2680,7 @@ class _BasicGamesViewState extends State<BasicGamesView> {
                         onTerminalSession: widget.onProfileTerminalSession,
                         api: widget.api,
                         games: widget.games,
+                        uninvitedGames: widget.uninvitedGames,
                         clock: widget.memberActionClock,
                         online: widget.online),
                     _HomeTab.reports => AttendanceOverviewPage(
@@ -3878,10 +3892,14 @@ class ScheduleDiscoveryPage extends StatefulWidget {
     this.onTerminalSession,
     this.includeEvents = true,
     this.clock,
+    this.uninvitedGames = const [],
   });
 
   final BasicApi api;
   final List<Game> games;
+
+  /// Listed in grey: not open for replies until their invitation is sent.
+  final List<Game> uninvitedGames;
   final GameOfficerTools? onOpenReport;
   final bool online;
   final String? principalScope;
@@ -3991,9 +4009,11 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
     super.dispose();
   }
 
+  List<Game> get _listedGames => [...widget.games, ...widget.uninvitedGames];
+
   List<Game> get _visibleGames {
     final query = _query.trim().toLowerCase();
-    final games = widget.games.where((game) {
+    final games = _listedGames.where((game) {
       if (_filter == SchedulePresentationFilter.withLocation &&
           (game.location == null || game.location!.trim().isEmpty)) {
         return false;
@@ -4064,13 +4084,15 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
                   icon: const Icon(Icons.skip_next),
                   label: const Text('下一場'),
                   onPressed: games
-                          .where((game) => game.startAt.isAfter(_now()))
+                          .where((game) =>
+                              game.invited && game.startAt.isAfter(_now()))
                           .isEmpty
                       ? null
                       : () => setState(() {
                             _selectedDay =
                                 ScheduleCalendarProjection.localGameDay(
                                     games.firstWhere((game) =>
+                                        game.invited &&
                                         game.startAt.isAfter(_now())));
                             _presentation = SchedulePresentation.week;
                           })),
@@ -4227,8 +4249,9 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
     List<Game> games,
     Map<DateTime, List<Game>> groups,
   ) {
-    final allGroups = ScheduleCalendarProjection.groupByLocalDay(widget.games);
-    if (widget.games.isEmpty && !_combined) {
+    final listed = _listedGames;
+    final allGroups = ScheduleCalendarProjection.groupByLocalDay(listed);
+    if (listed.isEmpty && !_combined) {
       return const [
         AppStatusPanel(
           key: ValueKey('schedule-empty'),
@@ -4276,6 +4299,9 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
                       children: [
                         _calendarMarker(
                             Icons.sports_baseball, appStitchRed, '比賽'),
+                        if (widget.uninvitedGames.isNotEmpty)
+                          _calendarMarker(Icons.sports_baseball,
+                              context.appTokens.muted, '還沒邀請'),
                         _calendarMarker(Icons.event_note_outlined,
                             context.appTokens.success, '活動'),
                       ],
@@ -4506,13 +4532,21 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
                                 fit: BoxFit.scaleDown,
                                 child: Row(
                                   children: [
-                                    if (games[day] case final scheduled?)
-                                      _calendarMarker(
-                                          Icons.sports_baseball,
-                                          day == _selectedDay
-                                              ? Colors.white
-                                              : appStitchRed,
-                                          '${scheduled.length}'),
+                                    for (final (invited, color) in [
+                                      (true, appStitchRed),
+                                      (false, tokens.muted),
+                                    ])
+                                      if (games[day]
+                                              ?.where((game) =>
+                                                  game.invited == invited)
+                                              .length
+                                          case final count? when count > 0)
+                                        _calendarMarker(
+                                            Icons.sports_baseball,
+                                            day == _selectedDay
+                                                ? Colors.white
+                                                : color,
+                                            '$count'),
                                     if (activities[index].length
                                         case final count when count > 0)
                                       _calendarMarker(
@@ -4628,7 +4662,11 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
                     : '沒有符合賽事'),
           ),
         for (final (_, tile) in [
-          for (final game in games) (game.startAt, _gameTile(game)),
+          for (final game in games)
+            (
+              game.startAt,
+              game.invited ? _gameTile(game) : _uninvitedTile(game)
+            ),
           for (final event in events) (event.startAt, _eventTile(event, day)),
         ]..sort((a, b) => a.$1.compareTo(b.$1)))
           tile,
@@ -4675,6 +4713,25 @@ class _ScheduleDiscoveryPageState extends State<ScheduleDiscoveryPage> {
           onTerminalSession: widget.onTerminalSession,
         ),
       ));
+
+  Widget _uninvitedTile(Game game) {
+    final muted = context.appTokens.muted;
+    final time = MaterialLocalizations.of(context)
+        .formatTimeOfDay(TimeOfDay.fromDateTime(game.startAt.toLocal()));
+    final location = game.location?.trim() ?? '';
+    return AppSurfaceCard(
+      child: ListTile(
+        key: ValueKey('schedule-uninvited-${game.id}'),
+        leading: Icon(Icons.sports_baseball, color: muted),
+        title: Text('${game.homeTeam ?? '主隊'} vs ${game.awayTeam ?? '客隊'}',
+            style: TextStyle(color: muted)),
+        subtitle: Text(
+            '$time${location.isEmpty ? '' : '・$location'}\n'
+            '還沒開放回覆，發邀請時會通知你',
+            style: TextStyle(color: muted)),
+      ),
+    );
+  }
 
   Widget _gameTile(Game game) => NextAuthorizedGameCard(
         key: ValueKey('schedule-game-card-${game.id}'),

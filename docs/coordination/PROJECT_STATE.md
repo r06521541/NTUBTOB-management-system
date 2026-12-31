@@ -198,7 +198,7 @@
    - 上線順序（各需 Owner 核准）：先部署接受 0019 的 web-portal、mobile-api、`mobile-push-drain`，以及新的 notify cron 與
      `update-game-schedule` → 依 [`portal-data-0018-to-0019`](../operations/sql/portal-data-0018-to-0019.sql)
      precheck／upgrade／postcheck（可接在 0018 之後同一輪）→ App build。
-7a. App 行事曆先顯示尚未邀請的比賽：`GET /games?include_uninvited=true` 已在 main、尚未上線，App 端待接。只在行事曆以
+7a. App 行事曆先顯示尚未邀請的比賽：`GET /games?include_uninvited=true` 與 App 端都在 main、尚未上線。只在行事曆以
    灰色顯示、不能回覆；不需 migration。
 8. 帳號開通通知（E4，Owner 2026-12-13 核定、2026-12-24 選「推播＋一鍵重新登入」）：已上線（服務 2026-12-24、
    0016 於 2026-12-28、App build 11）。2026-12-28 Owner 以審核碼帳號驗過開通推播。之後加上幹部回覆推播

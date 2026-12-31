@@ -530,8 +530,9 @@ class Game {
     this.durationMinutes,
     this.location,
     this.homeTeam,
-    this.awayTeam,
-  );
+    this.awayTeam, {
+    this.invited = true,
+  });
   factory Game.fromJson(Map<String, dynamic> json) => Game(
         _required(json, 'id'),
         _utcDate(json, 'start_at'),
@@ -539,11 +540,17 @@ class Game {
         _nullable(json, 'location'),
         _nullable(json, 'home_team'),
         _nullable(json, 'away_team'),
+        invited:
+            !json.containsKey('invited') || _required<bool>(json, 'invited'),
       );
   final String id;
   final DateTime startAt;
   final int? durationMinutes;
   final String? location, homeTeam, awayTeam;
+
+  /// False until the invitation is sent: the game is only listed in the
+  /// calendar and cannot be opened or replied to. Older servers never say.
+  final bool invited;
   Map<String, dynamic> toJson() => {
         'id': id,
         'start_at': startAt.toIso8601String(),
@@ -551,6 +558,7 @@ class Game {
         'location': location,
         'home_team': homeTeam,
         'away_team': awayTeam,
+        if (!invited) 'invited': false,
       };
 }
 
@@ -3066,21 +3074,26 @@ class BasicApi {
     }
   }
 
-  Future<GamePage> gamePage({String? cursor}) async {
-    final path = cursor == null
-        ? '/games'
-        : '/games?cursor=${Uri.encodeQueryComponent(cursor)}';
+  Future<GamePage> gamePage(
+      {String? cursor, bool includeUninvited = false}) async {
+    final query = [
+      if (includeUninvited) 'include_uninvited=true',
+      if (cursor != null) 'cursor=${Uri.encodeQueryComponent(cursor)}',
+    ].join('&');
+    final path = query.isEmpty ? '/games' : '/games?$query';
     final r = await session.authorized('GET', path);
     if (r.status != 200 || r.body == null) _failure(r, 'games');
     return GamePage.fromJson(r.body!);
   }
 
+  /// Every future game, including those whose invitation is not out yet
+  /// ([Game.invited] is false).
   Future<List<Game>> games() async {
     final result = <Game>[];
     final seen = <String>{};
     String? cursor;
     do {
-      final page = await gamePage(cursor: cursor);
+      final page = await gamePage(cursor: cursor, includeUninvited: true);
       result.addAll(page.items);
       cursor = page.nextCursor;
       if (cursor != null && !seen.add(cursor)) {
