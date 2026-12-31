@@ -1791,6 +1791,20 @@ def publish_managed_event(event_key):
     return redirect(url_for("edit_managed_event", event_key=event_key))
 
 
+@app.post("/manage/events/<event_key>/delete")
+@event_manager_required
+def delete_managed_draft_event(event_key):
+    require_valid_csrf()
+    event_id = _parse_management_key(event_key, "event_")
+    _, principal = _event_management_context()
+    service = _event_management_service()
+    try:
+        service.delete_draft_event(principal.person.id, event_id)
+    except Exception as error:
+        return _event_write_failure(error)
+    return redirect(url_for("manage_events"))
+
+
 @app.post("/manage/events/<event_key>/cancel")
 @event_manager_required
 def cancel_managed_event(event_key):

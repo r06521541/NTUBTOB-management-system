@@ -1101,6 +1101,10 @@ class MobileApiRouteTest(unittest.TestCase):
             "activity_9",
             {"action": "up", "request_id": "move-0001"},
         )
+        events.delete_draft.return_value = None
+        deleted = client.delete("/api/v1/officer/events/event_4", headers=headers)
+        self.assertEqual((deleted.status_code, deleted.data), (204, b""))
+        events.delete_draft.assert_called_once_with(self.principal, "event_4")
         cancellation = {"request_id": "cancel-1", "cancel_game_ids": ["game_9"]}
         cancelled = client.post(
             "/api/v1/officer/events/event_4/cancel", headers=headers, json=cancellation

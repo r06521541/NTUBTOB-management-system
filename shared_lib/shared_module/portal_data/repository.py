@@ -330,6 +330,7 @@ class TeamPortalRepository(Protocol):
         request_id: str | None = None,
     ) -> None: ...
 
+    def delete_draft_event(self, actor_id: int, event_id: int) -> None: ...
     def cancel_event(
         self,
         actor_id: int,
@@ -1143,6 +1144,18 @@ class InMemoryTeamPortalRepository:
                 rows[index]["position"],
             )
             event["version"] += 1
+
+    def delete_draft_event(self, actor_id: int, event_id: int) -> None:
+        with self._lock:
+            self._require_event_manager(actor_id)
+            event = self.events.get(event_id)
+            if event is None:
+                return
+            if event["status"] != "draft":
+                raise ConflictError("only a draft event can be deleted")
+            if any(row.get("event_id") == event_id for row in self.audits):
+                raise ConflictError("a draft with recorded changes is kept")
+            del self.events[event_id]
 
     def cancel_event(
         self,
@@ -3255,6 +3268,31 @@ class PostgresTeamPortalRepository:
             target.position = original
             event.version += 1
             event.updated_at = utc_now()
+
+    def delete_draft_event(self, actor_id: int, event_id: int) -> None:
+        """Remove a draft for good, with its itinerary; its games stay.
+
+        An event that is already gone counts as deleted, so a retry is safe.
+        Invitation adjustments leave append-only audit rows, which the database
+        never deletes, so such a draft is refused.
+        """
+        with Session(self.engine) as session, session.begin():
+            self._require_event_manager(session, actor_id)
+            event = session.scalar(
+                select(EventRecord).where(EventRecord.id == event_id).with_for_update()
+            )
+            if event is None:
+                return
+            if event.status != "draft":
+                raise ConflictError("only a draft event can be deleted")
+            audited = session.scalar(
+                select(EventAuditRecord.id)
+                .where(EventAuditRecord.event_id == event_id)
+                .limit(1)
+            )
+            if audited is not None:
+                raise ConflictError("a draft with recorded changes is kept")
+            session.execute(delete(EventRecord).where(EventRecord.id == event_id))
 
     def cancel_event(
         self,

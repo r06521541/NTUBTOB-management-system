@@ -72,6 +72,9 @@ class FakeEvents:
     def publish_event(self, *args):
         self._record("publish_event", *args)
 
+    def delete_draft_event(self, *args):
+        self._record("delete_draft_event", *args)
+
     def cancel_event(self, *args):
         self._record("cancel_event", *args)
         return {**self.events[4], "cancelled_games": self.cancelled_games}
@@ -269,6 +272,15 @@ class EventManagementServiceTest(unittest.TestCase):
         with self.assertLogs(level="WARNING"):
             result = service.cancel(OFFICER, "event_4", {"request_id": "c-1"})
         self.assertEqual(result["event"]["event_id"], "event_4")
+
+    def test_only_managers_delete_drafts(self):
+        self.assertIsNone(self.service.delete_draft(OFFICER, "event_4"))
+        self.assertEqual(self.events.calls, [("delete_draft_event", (7, 4), {})])
+        with self.assertRaises(PermissionDenied):
+            self.service.delete_draft(BASIC, "event_4")
+        self.events.error = ConflictError("only a draft event can be deleted")
+        with self.assertRaises(Conflict):
+            self.service.delete_draft(OFFICER, "event_4")
 
     def test_cancel_rejects_malformed_game_ids(self):
         for value in ("game_9", ["9"], [9], ["game_9"] * 21, None):
