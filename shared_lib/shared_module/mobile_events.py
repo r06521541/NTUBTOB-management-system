@@ -8,8 +8,11 @@ mobile requests, maps domain errors and projects bounded responses.
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
+from typing import Callable
 
+from .attendance_reply import officer_game_label
 from .mobile_api import (
     Conflict,
     InvalidArgument,
@@ -75,6 +78,13 @@ def _eligibility(body: dict) -> list[str]:
     return value
 
 
+def _game_ids(body: dict, name: str) -> tuple[int, ...]:
+    value = body.get(name, [])
+    if not isinstance(value, list) or len(value) > 20:
+        raise InvalidArgument(f"{name} must list at most 20 games")
+    return tuple(sorted({_key("game_", item) for item in value}))
+
+
 def _utc(value: datetime | None) -> str | None:
     if value is None:
         return None
@@ -106,6 +116,7 @@ def _project(event: dict) -> dict:
                     if activity.get("game_id") is not None
                     else None
                 ),
+                "cancellable_friendly": bool(activity.get("cancellable_friendly")),
             }
             for activity in sorted(
                 event["activities"], key=lambda item: (item["position"], item["id"])
@@ -115,8 +126,11 @@ def _project(event: dict) -> dict:
 
 
 class EventManagementService:
-    def __init__(self, events):
+    def __init__(
+        self, events, *, notify_officers: Callable[[str], object] | None = None
+    ):
         self.events = events
+        self._notify_officers = notify_officers
 
     @staticmethod
     def _require_manager(principal: MobilePrincipal) -> int:
@@ -213,8 +227,33 @@ class EventManagementService:
         actor = self._require_manager(principal)
         event_id = _key("event_", event_key)
         request_id = _text(body, "request_id")
-        self._call(lambda: self.events.cancel_event(actor, event_id, request_id))
+        game_ids = _game_ids(body, "cancel_game_ids")
+        result = self._call(
+            lambda: self.events.cancel_event(actor, event_id, request_id, game_ids)
+        )
+        self._tell_officers(principal, result.get("cancelled_games", ()))
         return self._event(actor, event_id)
+
+    def _tell_officers(self, principal: MobilePrincipal, games) -> None:
+        """The same Discord notice the Portal sends for a cancelled game."""
+        if self._notify_officers is None:
+            return
+        for game in games:
+            label = officer_game_label(
+                game["start_at"], game["home_team"], game["away_team"]
+            )
+            try:
+                self._notify_officers(
+                    f"【比賽取消】{principal.display_name}取消了 {label}，"
+                    "已發過邀請的話會自動通知隊員。"
+                )
+            except Exception as error:
+                # The games are already cancelled; a lost notice must not make
+                # the App retry.
+                logging.warning(
+                    "game_cancellation_notice_failed error=%s",
+                    error.__class__.__name__,
+                )
 
     # -- activity writes -------------------------------------------------
 

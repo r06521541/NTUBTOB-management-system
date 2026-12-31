@@ -77,6 +77,35 @@ class EventGamesPostgresTests(unittest.TestCase):
                 {"v": value, "i": game_id},
             )
 
+    def _friendly(self, start=START, opponent="Friendly", kind="friendly", **times):
+        game_id = self._game(start, opponent, **times)
+        with self.engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO ntubtob.manual_games (game_id, kind, request_key, "
+                    "request_hash, created_by_person_id, created_at) VALUES "
+                    "(:game, :kind, :key, :key, :actor, :now)"
+                ),
+                {
+                    "game": game_id,
+                    "kind": kind,
+                    "key": f"{game_id:064d}",
+                    "actor": self.officer,
+                    "now": NOW,
+                },
+            )
+        return game_id
+
+    def _cancelled(self, game_id):
+        with self.engine.connect() as connection:
+            return (
+                connection.scalar(
+                    text("SELECT cancellation_time FROM ntubtob.games WHERE id = :i"),
+                    {"i": game_id},
+                )
+                is not None
+            )
+
     def _add(self, game_id, request_id="add-game-1"):
         return self.events.add_game_activity(
             self.officer, self.event, game_id, request_id
@@ -155,6 +184,63 @@ class EventGamesPostgresTests(unittest.TestCase):
                     {"game": self.game},
                 )
             )
+
+    def test_cancelling_an_event_takes_only_the_named_friendlies_along(self):
+        friendly = self._friendly()
+        kept = self._friendly(START + timedelta(hours=3), "Kept")
+        for index, game_id in enumerate((self.game, friendly, kept)):
+            self._add(game_id, f"add-game-{index}")
+        self.assertEqual(
+            [row["cancellable_friendly"] for row in self._managed()],
+            [False, True, True],
+        )
+        self.events.publish_event(self.officer, self.event, "publish-games-1")
+
+        def cancel(request_id, games):
+            return self.events.cancel_event(self.officer, self.event, request_id, games)
+
+        result = cancel("cancel-event-1", (friendly,))
+        self.assertEqual(result["status"], "cancelled")
+        self.assertEqual(
+            [game["away_team"] for game in result["cancelled_games"]], ["Friendly"]
+        )
+        self.assertEqual(
+            [self._cancelled(game) for game in (self.game, friendly, kept)],
+            [False, True, False],
+        )
+        self.assertFalse(cancel("cancel-event-1", (friendly,)).get("cancelled_games"))
+        for request_id, games in (
+            ("cancel-event-1", (kept,)),
+            ("cancel-event-1", ()),
+            ("cancel-event-2", (kept,)),
+        ):
+            with self.subTest(request_id=request_id, games=games):
+                with self.assertRaises(ConflictError):
+                    cancel(request_id, games)
+        self.assertFalse(self._cancelled(kept))
+
+    def test_one_game_that_may_not_be_cancelled_stops_everything(self):
+        friendly = self._friendly()
+        extra = self._friendly(START + timedelta(hours=3), "Extra", "league_extra")
+        started = self._friendly(START + timedelta(hours=6), "Started")
+        elsewhere = self._friendly(START + timedelta(hours=9), "Elsewhere")
+        for index, game_id in enumerate((self.game, friendly, extra, started)):
+            self._add(game_id, f"add-game-{index}")
+        self._set(started, "start_datetime", NOW - timedelta(hours=1))
+        self.events.publish_event(self.officer, self.event, "publish-games-1")
+        for refused in (self.game, extra, started, elsewhere, 999_999):
+            with self.subTest(refused=refused), self.assertRaises(ConflictError):
+                self.events.cancel_event(
+                    self.officer, self.event, "cancel-event-1", (friendly, refused)
+                )
+        with self.assertRaises(AuthorizationError):
+            self.events.cancel_event(
+                self.player, self.event, "cancel-event-1", (friendly,)
+            )
+        self.assertFalse(self._cancelled(friendly))
+        self.assertEqual(
+            self.events.managed_event(self.officer, self.event)["status"], "published"
+        )
 
     def test_games_that_cannot_be_played_and_other_people_are_refused(self):
         for game_id in (

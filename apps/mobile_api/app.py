@@ -855,7 +855,7 @@ def create_app(dependencies: Dependencies) -> Flask:
 
     @app.post("/api/v1/officer/events/<event_key>/cancel")
     def officer_cancel_event(event_key):
-        body = json_body({"request_id"})
+        body = json_body({"request_id", "cancel_game_ids"})
         return jsonify(events().cancel(authenticate(), event_key, body))
 
     @app.post("/api/v1/officer/events/<event_key>/activities")
