@@ -1046,6 +1046,7 @@ class MobileApiRouteTest(unittest.TestCase):
         events.add_game.return_value = {"event": {"event_id": "event_4"}}
         events.change_activity.return_value = {"event": {"event_id": "event_4"}}
         events.preview_notification.return_value = {"recipient_count": 2}
+        events.cancel.return_value = {"event": {"event_id": "event_4"}}
         client = create_app(
             Dependencies(
                 self.auth,
@@ -1100,6 +1101,12 @@ class MobileApiRouteTest(unittest.TestCase):
             "activity_9",
             {"action": "up", "request_id": "move-0001"},
         )
+        cancellation = {"request_id": "cancel-1", "cancel_game_ids": ["game_9"]}
+        cancelled = client.post(
+            "/api/v1/officer/events/event_4/cancel", headers=headers, json=cancellation
+        )
+        self.assertEqual(cancelled.status_code, 200)
+        events.cancel.assert_called_once_with(self.principal, "event_4", cancellation)
         preview = client.post(
             "/api/v1/officer/events/event_4/notification/preview", headers=headers
         )

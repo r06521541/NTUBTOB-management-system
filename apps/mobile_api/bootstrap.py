@@ -189,6 +189,12 @@ def alert_officers_on_discord():
     DiscordNotifyHelper().notify_management_message(APPLICANT_MESSAGE_DISCORD)
 
 
+def tell_officers_on_discord(message):
+    from shared_module.notify.discord_notify import DiscordNotifyHelper
+
+    DiscordNotifyHelper().notify_management_message(message)
+
+
 # Optional: FCM device registration needs the 0014 schema, so set this key only
 # after the database is upgraded. Without it only fake devices are accepted.
 push_token_key = os.environ.get("MOBILE_PUSH_TOKEN_KEY", "")
@@ -214,7 +220,9 @@ if admin_mode is not None:
     )
     # Officers manage events through the same repository and allowlist the
     # Web Portal uses.
-    events = EventManagementService(team_portal)
+    events = EventManagementService(
+        team_portal, notify_officers=tell_officers_on_discord
+    )
     manual_games = ManualGameService(
         ManualGameRepository(engine, team_portal._require_event_manager)
     )

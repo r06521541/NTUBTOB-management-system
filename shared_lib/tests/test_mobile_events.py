@@ -40,6 +40,7 @@ class FakeEvents:
         self.calls = []
         self.error = None
         self.events = {4: _event()}
+        self.cancelled_games = ()
 
     def _record(self, name, *args, **kwargs):
         self.calls.append((name, args, kwargs))
@@ -73,6 +74,7 @@ class FakeEvents:
 
     def cancel_event(self, *args):
         self._record("cancel_event", *args)
+        return {**self.events[4], "cancelled_games": self.cancelled_games}
 
     def add_activity(self, *args):
         self._record("add_activity", *args)
@@ -232,7 +234,51 @@ class EventManagementServiceTest(unittest.TestCase):
         self.assertEqual(published["event"]["event_id"], "event_4")
         self.assertEqual(cancelled["event"]["event_id"], "event_4")
         self.assertEqual(self.events.calls[0], ("publish_event", (7, 4, "p-1"), {}))
-        self.assertEqual(self.events.calls[2], ("cancel_event", (7, 4, "c-1"), {}))
+        self.assertEqual(self.events.calls[2], ("cancel_event", (7, 4, "c-1", ()), {}))
+
+    def test_cancel_takes_named_friendlies_along_and_tells_officers(self):
+        notices = []
+        service = EventManagementService(self.events, notify_officers=notices.append)
+        body = {"request_id": "c-1", "cancel_game_ids": ["game_9", "game_8"]}
+        self.events.cancelled_games = (
+            {"start_at": START, "home_team": "臺大", "away_team": "Example"},
+        )
+        service.cancel(OFFICER, "event_4", body)
+        self.assertEqual(
+            self.events.calls[0], ("cancel_event", (7, 4, "c-1", (8, 9)), {})
+        )
+        self.assertEqual(
+            notices,
+            [
+                "【比賽取消】Officer取消了 12/25（五）11:00 vs Example，"
+                "已發過邀請的話會自動通知隊員。"
+            ],
+        )
+        self.events.cancelled_games = ()
+        service.cancel(OFFICER, "event_4", body)
+        self.assertEqual(len(notices), 1)
+
+    def test_a_failed_officer_notice_does_not_fail_the_cancellation(self):
+        def broken(_message):
+            raise RuntimeError("offline")
+
+        self.events.cancelled_games = (
+            {"start_at": START, "home_team": "臺大", "away_team": "Example"},
+        )
+        service = EventManagementService(self.events, notify_officers=broken)
+        with self.assertLogs(level="WARNING"):
+            result = service.cancel(OFFICER, "event_4", {"request_id": "c-1"})
+        self.assertEqual(result["event"]["event_id"], "event_4")
+
+    def test_cancel_rejects_malformed_game_ids(self):
+        for value in ("game_9", ["9"], [9], ["game_9"] * 21, None):
+            with self.subTest(value=value), self.assertRaises(InvalidArgument):
+                self.service.cancel(
+                    OFFICER,
+                    "event_4",
+                    {"request_id": "c-1", "cancel_game_ids": value},
+                )
+        self.assertEqual(self.events.calls, [])
 
     def test_activity_changes(self):
         self.service.add_activity(

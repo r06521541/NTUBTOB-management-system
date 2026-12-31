@@ -33,7 +33,13 @@ from .domain import (
     require_reason,
     validate_guest_period,
 )
-from .linked_games import activity_itinerary, game_itinerary, linked_games
+from .linked_games import (
+    activity_itinerary,
+    cancel_friendlies,
+    cancellable_friendlies,
+    game_itinerary,
+    linked_games,
+)
 from .models import (
     AccessAuditRecord,
     ActivityAttendanceReplyRecord,
@@ -324,7 +330,13 @@ class TeamPortalRepository(Protocol):
         request_id: str | None = None,
     ) -> None: ...
 
-    def cancel_event(self, actor_id: int, event_id: int, request_id: str) -> dict: ...
+    def cancel_event(
+        self,
+        actor_id: int,
+        event_id: int,
+        request_id: str,
+        cancel_game_ids: Iterable[int] = (),
+    ) -> dict: ...
     def event_audits(self, event_id: int) -> tuple[dict, ...]: ...
 
     def publish_event(
@@ -1132,7 +1144,15 @@ class InMemoryTeamPortalRepository:
             )
             event["version"] += 1
 
-    def cancel_event(self, actor_id: int, event_id: int, request_id: str) -> dict:
+    def cancel_event(
+        self,
+        actor_id: int,
+        event_id: int,
+        request_id: str,
+        cancel_game_ids: Iterable[int] = (),
+    ) -> dict:
+        if tuple(cancel_game_ids):
+            raise ConflictError("this repository has no games")
         with self._lock:
             event = self._event_for_manager(actor_id, event_id)
             if request_id in self.audit_requests:
@@ -2634,6 +2654,7 @@ class PostgresTeamPortalRepository:
         activities: Iterable[ActivityRecord],
         eligibility: Iterable[str],
         games: dict[int, LegacyGameRecord],
+        friendlies: frozenset[int],
     ) -> dict:
         return {
             "id": event.id,
@@ -2654,6 +2675,7 @@ class PostgresTeamPortalRepository:
                     "activity_type": row.activity_type,
                     "position": row.position,
                     "game_id": row.game_id,
+                    "cancellable_friendly": row.game_id in friendlies,
                 }
                 for row in activities
             ),
@@ -2673,8 +2695,13 @@ class PostgresTeamPortalRepository:
                 EventEligibilityRuleRecord.event_id == event_id
             )
         ).all()
+        games = linked_games(session, activities)
         return self._managed_event_projection(
-            event, activities, eligibility, linked_games(session, activities)
+            event,
+            activities,
+            eligibility,
+            games,
+            cancellable_friendlies(session, games, utc_now()),
         )
 
     def managed_events(self, actor_id: int) -> tuple[dict, ...]:
@@ -3229,8 +3256,30 @@ class PostgresTeamPortalRepository:
             event.version += 1
             event.updated_at = utc_now()
 
-    def cancel_event(self, actor_id: int, event_id: int, request_id: str) -> dict:
+    def cancel_event(
+        self,
+        actor_id: int,
+        event_id: int,
+        request_id: str,
+        cancel_game_ids: Iterable[int] = (),
+    ) -> dict:
+        """Cancel an event and, only when named, its friendlies with it.
+
+        ``cancelled_games`` in the result lists what this very call cancelled,
+        so a replayed request reports nothing new.
+        """
         request_id = _request_id(request_id)
+        game_ids = frozenset(cancel_game_ids)
+        details = (
+            {
+                **_operation_details(
+                    "event_cancel_games", {"game_ids": sorted(game_ids)}
+                ),
+                "game_ids": sorted(game_ids),
+            }
+            if game_ids
+            else None
+        )
         with Session(self.engine) as session, session.begin():
             self._require_event_manager(session, actor_id)
             event = session.scalar(
@@ -3244,13 +3293,21 @@ class PostgresTeamPortalRepository:
                     existing.event_id == event_id
                     and existing.actor_person_id == actor_id
                     and existing.action == "cancelled"
+                    and existing.details == details
                 ):
                     return self._managed_event_in_session(session, event_id)
                 raise ConflictError("event request id already used")
             if event.status == "cancelled":
+                if game_ids:
+                    raise ConflictError("event is already cancelled")
                 return self._managed_event_in_session(session, event_id)
             if event.status != "published":
                 raise ConflictError("published event required")
+            cancelled_games = (
+                cancel_friendlies(session, event_id, game_ids, utc_now())
+                if game_ids
+                else ()
+            )
             event.status = "cancelled"
             event.version += 1
             event.updated_at = utc_now()
@@ -3260,9 +3317,13 @@ class PostgresTeamPortalRepository:
                 actor_id=actor_id,
                 action="cancelled",
                 request_id=request_id,
+                details=details,
             )
             session.flush()
-            return self._managed_event_in_session(session, event_id)
+            return {
+                **self._managed_event_in_session(session, event_id),
+                "cancelled_games": cancelled_games,
+            }
 
     def event_audits(self, event_id: int) -> tuple[dict, ...]:
         with Session(self.engine) as session:
