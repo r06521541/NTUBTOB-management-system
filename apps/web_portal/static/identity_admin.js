@@ -4,19 +4,8 @@
     const root = document.getElementById("identity-admin-root");
     if (!root || typeof HTMLDialogElement === "undefined") return;
 
-    // Rejecting or ignoring shares this form and needs no name, so the field is
-    // required only while the approve button is the one being pressed.
-    root.querySelectorAll('button[value="approve_non_member"]').forEach((approve) => {
-        const name = approve.form.elements.namedItem("display_name");
-        approve.form.querySelectorAll('button[name="action"]').forEach((button) => {
-            button.addEventListener("click", () => {
-                name.required = button === approve;
-            });
-        });
-    });
-
-    root.querySelectorAll('form[method="post"]').forEach((form, index) => {
-        const submit = form.querySelector('button[type="submit"], button:not([type])');
+    root.querySelectorAll('form[method="post"]:not([data-inline-form])').forEach((form, index) => {
+        const submit = form.querySelector('button[type="submit"]');
         if (!submit) return;
         const label =
             form.dataset.dialogLabel || submit.textContent.trim() || "開啟操作";
@@ -35,13 +24,14 @@
 
         const trigger = document.createElement("button");
         trigger.type = "button";
-        trigger.className = "portal-button portal-button-secondary portal-dialog-trigger";
+        trigger.className = `portal-button portal-button-${form.dataset.dialogTone || "secondary"} portal-dialog-trigger`;
         trigger.textContent = label;
         trigger.disabled = submit.disabled;
         trigger.addEventListener("click", () => dialog.showModal());
 
         form.before(trigger);
         form.replaceWith(dialog);
-        dialog.append(heading, form, cancel);
+        dialog.append(heading, form);
+        (form.querySelector("[data-dialog-actions]") || dialog).prepend(cancel);
     });
 })();

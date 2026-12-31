@@ -1,53 +1,46 @@
-{% extends '_portal_base.html' %} {% block title %}人員管理｜臺大棒球校友隊{%
-    endblock %} {% block content %}
-    <section class="portal-title">
-        <h1>人員管理</h1>
-        <p>查看隊員資料、校友會成員和目前狀態。</p>
+{% extends '_portal_base.html' %} {% block title %}人員管理｜臺大棒球校友隊{% endblock %}
+{% block content %}
+    <section class="portal-title portal-title-row">
+        <div>
+            <h1>人員管理</h1>
+            <p>查看隊員資料、參與資格和目前狀態。</p>
+        </div>
+        <a class="portal-button portal-button-secondary" href="{{ url_for('admin_create_member') }}">新增校友會成員</a>
     </section>
-    <nav class="portal-filter-row" aria-label="Person 管理導覽">
-        <a href="{{ url_for('admin_people') }}" aria-current="page">所有人員</a><a href="{{ url_for('admin_pending_identities') }}">待配對／待核可身分</a>
-    </nav>
-    <p><a class="portal-button portal-button-primary" href="{{ url_for('admin_create_member') }}">新增校友會成員</a></p>
-    <section class="portal-card portal-roster-card">
-        <h2>搜尋</h2>
-        <form class="portal-form" method="get">
-            <label>
-                姓名或暱稱<input name="q" value="{{ query }}" maxlength="120" /></label><label><input type="checkbox" name="show_inactive" value="1"{% if show_inactive %} checked{% endif %} /> 也顯示停用的人</label><button class="portal-button portal-button-primary" type="submit">套用</button>
-            </form>
-            <p class="portal-muted">{% if show_inactive %}正在顯示所有人，包含停用的人。{% else %}只顯示啟用中的人。{% endif %}</p>
-            <p class="portal-muted">第 {{ page }} / {{ total_pages }} 頁</p>
-        </section>
-        <section class="portal-section-heading">
-            <div>
-                <h2>人員列表</h2>
-            </div>
-        </section>
-        {% if people %}
-            <div class="portal-card-grid">
-                {% for person in people %}
-                    <a class="portal-card portal-card-link portal-game-card"
-                       href="{{ url_for('admin_person_detail', person_id=person.person_id) }}">
-                        <div class="portal-card-top">
-                            <h3>{{ person.formal_name or person.display_name }}</h3>
-                            <span class="portal-badge portal-badge-pending">{{ person.status|portal_label('person_status') }}</span>
-                        </div>
-                        {% if person.display_name and person.display_name != person.formal_name %}
-                            <p>{{ portal_copy.display_name }}：{{ person.display_name }}</p>
-                        {% endif %}
-                        <p>
-                            {% if person.member_id %}{{ portal_copy.member }} #{{ person.member_id
-                            }}{% else %}還沒連結校友會成員{% endif %}
-                        </p>
+    {% set people_section = 'people' %}
+    {% include '_people_nav.html' %}
+    <form class="portal-form portal-search" method="get" role="search">
+        <div class="portal-search-row">
+            <input name="q" value="{{ query }}" maxlength="120" placeholder="搜尋姓名或{{ portal_copy.display_name }}" aria-label="搜尋姓名或{{ portal_copy.display_name }}" />
+            <button class="portal-button portal-button-primary" type="submit">搜尋</button>
+        </div>
+        <label><input type="checkbox" name="show_inactive" value="1"{% if show_inactive %} checked{% endif %} />也顯示停用的人</label>
+    </form>
+    {% if people %}
+        <ul class="portal-card portal-people-list" aria-label="人員列表">
+            {% for person in people %}
+                <li>
+                    <a href="{{ url_for('admin_person_detail', person_id=person.person_id) }}">
+                        <span>
+                            <strong>{{ person.formal_name or person.display_name }}</strong>
+                            <small>{% if person.display_name and person.formal_name and person.display_name != person.formal_name %}{{ portal_copy.display_name }} {{ person.display_name }} · {% endif %}{% if person.member_id %}{{ portal_copy.member }} #{{ person.member_id }}{% else %}非校友會成員{% endif %}</small>
+                        </span>
+                        {% if person.status != 'active' %}<span class="portal-badge portal-badge-pending">{{ person.status|portal_label('person_status') }}</span>{% endif %}
                     </a>
-                            {% endfor %}
-                        </div>
-        {% else %}
-            <section class="portal-card portal-empty">
-                <h2>找不到符合條件的 {{ portal_copy.person }}</h2>
-                <p>換個關鍵字試試看。</p>
-            </section>
-        {% endif %}
-        <nav class="portal-filter-row" aria-label="Person 分頁">
-            {% if page > 1 %}<a href="{{ url_for('admin_people', q=query, show_inactive='1' if show_inactive else none, page=page-1) }}">← 上一頁</a>{% endif %}{% if page < total_pages %}<a href="{{ url_for('admin_people', q=query, show_inactive='1' if show_inactive else none, page=page+1) }}">下一頁 →</a>{% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <section class="portal-card portal-empty">
+            <h2>沒有符合的人</h2>
+            <p>換個關鍵字試試看。</p>
+        </section>
+    {% endif %}
+    {% if total_pages > 1 %}
+        <nav class="portal-pagination" aria-label="人員列表分頁">
+            {% if page > 1 %}<a class="portal-button portal-button-secondary" href="{{ url_for('admin_people', q=query, show_inactive='1' if show_inactive else none, page=page-1) }}">← 上一頁</a>{% endif %}
+            <span class="portal-muted">第 {{ page }} / {{ total_pages }} 頁</span>
+            {% if page < total_pages %}<a class="portal-button portal-button-secondary" href="{{ url_for('admin_people', q=query, show_inactive='1' if show_inactive else none, page=page+1) }}">下一頁 →</a>{% endif %}
         </nav>
+    {% endif %}
 {% endblock %}

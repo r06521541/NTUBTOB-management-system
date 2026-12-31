@@ -5,7 +5,7 @@
     <a class="portal-back-link" href="{{ url_for('game_command_center') }}">← 回賽務管理</a>
     <section class="portal-card portal-detail-hero">
         <div>
-            <h2>{{ game.home_team }} <span>vs</span> {{ game.away_team }}</h1>
+            <h2>{{ game.home_team }} <span>vs</span> {{ game.away_team }}</h2>
             <p>
                 {{ game.get_formatted_date() }} {{ game.get_formatted_start_time_with_colon() }}–{{ game.get_formatted_end_time()|clock }} · {{ game.location }}
             </p>
@@ -25,10 +25,10 @@
             {% else %}
                 <h2>手動取消</h2>
                 <p class="portal-muted">官方已宣布取消、但官網還沒更新時使用。取消後賽程同步不會把它加回來；已發過邀請的比賽會照常發出 LINE 取消通知。</p>
-                <form method="post" action="{{ url_for('cancel_managed_game', game_id=game.id) }}">
+                <form method="post" action="{{ url_for('cancel_managed_game', game_id=game.id) }}" class="portal-form">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                     <label><input type="checkbox" name="confirm" value="cancel" required /> 我確認官方已宣布這場比賽取消</label>
-                    <button class="portal-button portal-button-secondary" type="submit">取消這場比賽</button>
+                    <button class="portal-button portal-button-danger" type="submit">取消這場比賽</button>
                 </form>
             {% endif %}
         </section>

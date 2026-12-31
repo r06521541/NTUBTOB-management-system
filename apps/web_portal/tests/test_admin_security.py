@@ -1774,7 +1774,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
             all_people = self.client.get("/manage/people?show_inactive=1")
             pending = self.client.get("/manage/pending-identities")
         self.assertEqual(people.status_code, 200)
-        self.assertIn("Person 管理".encode(), people.data)
+        self.assertIn("人員管理".encode(), people.data)
         self.assertIn("暱稱".encode(), people.data)
         self.assertNotIn("顯示名稱".encode(), people.data)
         self.assertIn(b'href="/manage/people/80"', active_only.data)
@@ -1782,8 +1782,8 @@ class MemberMatchingRouteTest(unittest.TestCase):
         self.assertIn("停用人員".encode(), all_people.data)
         self.assertIn(b'name="show_inactive" value="1" checked', all_people.data)
         self.assertEqual(pending.status_code, 200)
-        self.assertIn("待配對／待核可身分".encode(), pending.data)
-        self.assertNotIn("Person 管理列表".encode(), pending.data)
+        self.assertIn("待審核".encode(), pending.data)
+        self.assertNotIn("人員列表".encode(), pending.data)
         self.assertIn("暱稱".encode(), pending.data)
         self.assertNotIn("顯示名稱".encode(), pending.data)
         self.assertEqual(repository.person_directory.call_count, 3)
@@ -1917,10 +1917,10 @@ class MemberMatchingRouteTest(unittest.TestCase):
 
         html_page = page.get_data(as_text=True)
         self.assertEqual(page.status_code, 200)
-        self.assertIn("請選擇既有成員", html_page)
+        self.assertIn("請選擇隊員", html_page)
         self.assertIn('value="8"', html_page)
         self.assertIn('value="9"', html_page)
-        self.assertIn("Inactive Target（非活躍，配對後會啟用）", html_page)
+        self.assertIn("Inactive Target（非活躍，連結後會啟用）", html_page)
         self.assertNotIn("Disabled Target", html_page)
         self.assertNotIn("No Member Link", html_page)
         rendered_forms = re.findall(r"<form\b.*?</form>", html_page, re.DOTALL)
@@ -1932,8 +1932,13 @@ class MemberMatchingRouteTest(unittest.TestCase):
         )
         self.assertIn('name="member_id" required', member_form)
         self.assertNotIn('name="member_id"', non_member_form)
-        for independent_action in ("approve_non_member", "ignore", "reject"):
-            self.assertIn(f'value="{independent_action}"', non_member_form)
+        # Each decision has its own form, so none hides behind another's button.
+        for independent_action in ("ignore", "reject"):
+            self.assertNotIn(f'value="{independent_action}"', non_member_form)
+            self.assertEqual(
+                sum(f'value="{independent_action}"' in form for form in rendered_forms),
+                1,
+            )
         self.assertEqual(forged.status_code, 400)
         repository.approve_member.assert_not_called()
 
@@ -1977,7 +1982,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
             response = self.client.get("/manage/pending-identities")
 
         page = response.get_data(as_text=True)
-        self.assertIn("目前沒有可配對的既有成員", page)
+        self.assertIn("目前沒有可以連結的隊員", page)
         self.assertRegex(page, r'<select name="member_id"[^>]*disabled')
         self.assertRegex(page, r'value="approve_member"[^>]*disabled')
 
@@ -2741,7 +2746,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
         self.assertIn(b'value="8"', page.data)
         self.assertRegex(
             page.get_data(as_text=True),
-            r"停用中的成員會改為啟用",
+            r"停用中的隊員會改為啟用",
         )
         self.assertEqual(missing_confirmation.status_code, 400)
         self.assertEqual(remapped.status_code, 302)
@@ -2801,7 +2806,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
             response = self.client.get("/match-member")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("你現在登入用的 LINE 不能重新配對".encode(), response.data)
+        self.assertIn("這是你現在登入用的 LINE，不能改連到別人".encode(), response.data)
         self.assertNotIn(b'value="remap"', response.data)
 
     def test_roster_rejects_missing_or_invalid_member_session_before_queries(self):
@@ -4798,7 +4803,7 @@ class MemberMatchingRouteTest(unittest.TestCase):
                 "/manage/pending-identities", base_url="http://localhost:8080"
             )
         self.assertEqual(response.status_code, 200)
-        self.assertIn("待配對／待核可身分".encode(), response.data)
+        self.assertIn("待審核".encode(), response.data)
         repository.admin_dashboard.assert_called_once_with(70)
 
     def test_game_bridge_rejects_session_principal_mismatch_before_reads(self):

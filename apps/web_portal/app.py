@@ -2761,7 +2761,7 @@ def identity_admin_action():
         action == "approve_non_member"
         and not request.form.get("display_name", "").strip()
     ):
-        return "還沒填暱稱。請回上一頁填好暱稱，再按「核可為非會員」。", 400
+        return "還沒填暱稱。請回上一頁填好暱稱，再按「核准為非隊員」。", 400
     identity_id = request.form.get("identity_id", type=int)
     person_id = request.form.get("person_id", type=int)
     target_member_id = None
@@ -2918,6 +2918,13 @@ def identity_admin_action():
         notify_management_message("【身分核可】已處理一筆身分操作")
     except Exception:
         pass
+    # Officers go back to the page they acted from; anything else keeps the
+    # original destination.
+    return_to = request.form.get("return_to", "")
+    if return_to == "pending":
+        return redirect(url_for("admin_pending_identities"))
+    if return_to == "person" and person_id is not None:
+        return redirect(url_for("admin_person_detail", person_id=person_id))
     return redirect(url_for("index"))
 
 

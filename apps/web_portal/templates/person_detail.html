@@ -4,44 +4,48 @@
 <a class="portal-back-link" href="{{ url_for('admin_people') }}">← 回人員管理</a>
 <section class="portal-title">
   <h1>{{ person.formal_name or person.display_name }}</h1>
-  <p>{{ portal_copy.person }} #{{ person.person_id }}{% if person.member_id %} · {{ portal_copy.member }} #{{ person.member_id }}{% endif %}</p>
+  <p>{% if person.member_id %}{{ portal_copy.member }} #{{ person.member_id }}{% else %}非校友會成員{% endif %}</p>
 </section>
 <nav class="portal-person-tabs" aria-label="人員資料分頁">
   {% for key, label in [('profile','基本資料'),('member','校友會成員'),('qualifications','參與資格'),('attendance','參賽紀錄')] %}
     <a href="{{ url_for('admin_person_detail', person_id=person.person_id, tab=key) }}"{% if active_tab == key %} aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
 </nav>
-<details class="portal-person-mobile-menu"><summary>{% if active_tab == 'profile' %}基本資料{% elif active_tab == 'member' %}校友會成員{% elif active_tab == 'qualifications' %}參與資格{% else %}參賽紀錄{% endif %}</summary><nav aria-label="選擇人員資料頁面">{% for key, label in [('profile','基本資料'),('member','校友會成員'),('qualifications','參與資格'),('attendance','參賽紀錄')] %}<a href="{{ url_for('admin_person_detail', person_id=person.person_id, tab=key) }}"{% if active_tab == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav></details>
 
 {% if active_tab == 'profile' %}
 <section class="portal-card portal-roster-card">
-  <div class="portal-card-top"><h2>基本資料</h2><span class="portal-badge portal-badge-pending">{{ person.status|portal_label('person_status') }}</span></div>
+  <div class="portal-card-top"><h2>基本資料</h2><span class="portal-badge {{ 'portal-badge-attending' if person.status == 'active' else 'portal-badge-pending' }}">{{ person.status|portal_label('person_status') }}</span></div>
   <dl class="portal-account-list">
     <div><dt>本名</dt><dd>{{ person.formal_name or '尚未設定' }}</dd></div>
     <div><dt>{{ portal_copy.display_name }}</dt><dd>{{ person.display_name }}</dd></div>
-    <div><dt>參與權限</dt><dd>{% if person.access_level == 'basic' %}一般使用者{% elif person.access_level == 'officer' %}幹部{% elif person.access_level == 'admin' %}系統管理者{% else %}{{ person.access_level }}{% endif %}</dd></div>
+    <div><dt>平台權限</dt><dd>{% if person.access_level == 'basic' %}一般使用者{% elif person.access_level == 'officer' %}幹部{% elif person.access_level == 'admin' %}系統管理者{% else %}{{ person.access_level }}{% endif %}</dd></div>
     <div><dt>管理員備註</dt><dd class="portal-admin-note">{{ person.admin_note or '尚未設定' }}</dd></div>
   </dl>
+</section>
+<section class="portal-card portal-roster-card"><h2>修改暱稱</h2>
   <form class="portal-form" method="post" action="{{ url_for('identity_admin_action') }}">
+    <input type="hidden" name="return_to" value="person">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="person_id" value="{{ person.person_id }}"><input type="hidden" name="request_id" value="person-profile-{{ person.person_id }}-{{ request_nonce }}">
     <label>{{ portal_copy.display_name }}<input name="display_name" value="{{ person.display_name }}" maxlength="120" required></label>
-    <label>變更原因<input name="reason" minlength="3" maxlength="300" required></label>
-    <button class="portal-button portal-button-primary" name="action" value="profile" type="submit"{% if not identity_maintenance_enabled %} disabled{% endif %}>更新資料</button>
+    <label>原因<input name="reason" placeholder="至少 3 個字，會留在紀錄中" minlength="3" maxlength="300" required></label>
+    <button class="portal-button portal-button-primary" name="action" value="profile" type="submit"{% if not identity_maintenance_enabled %} disabled{% endif %}>儲存暱稱</button>
+    {% if not identity_maintenance_enabled %}<p class="portal-hint" role="status">目前只能查看，資料維護功能還沒開啟。</p>{% endif %}
   </form>
 </section>
-{% if can_change_access %}<section class="portal-card portal-roster-card"><h2>平台權限</h2>
+{% if can_change_access %}<section class="portal-card portal-roster-card"><h2>變更平台權限</h2>
   {% if person.access_level in ['basic','officer'] and person.person_id != session.person_id %}{% set target_access = 'officer' if person.access_level == 'basic' else 'basic' %}
   <form class="portal-form" method="post" action="{{ url_for('change_person_access', person_id=person.person_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="request_id" value="{{ 'person-access-' ~ person.person_id ~ '-' ~ target_access if fictional_access_reason else 'person-access-' ~ person.person_id ~ '-' ~ request_nonce }}"><label>原因<input name="reason" minlength="3" maxlength="300"{% if fictional_access_reason %} value="{{ fictional_access_reason }}" readonly{% endif %} required></label><button class="portal-button portal-button-primary" name="action" value="{{ 'promote_officer' if person.access_level == 'basic' else 'demote_basic' }}" type="submit">{{ '指派為幹部' if person.access_level == 'basic' else '解除幹部' }}</button></form>
   {% else %}<p class="portal-muted">這個帳號的權限不能在這裡變更。</p>{% endif %}
   {% if not fictional_access_reason and person.person_id != session.person_id %}
-  <form class="portal-form" method="post" action="{{ url_for('change_person_access', person_id=person.person_id) }}">
+  <form class="portal-form portal-form-divided" method="post" action="{{ url_for('change_person_access', person_id=person.person_id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="request_id" value="person-admin-{{ person.person_id }}-{{ request_nonce }}">
     <input type="hidden" name="expected_version" value="{{ person.version }}">
-    <label>管理員權限變更原因<input name="reason" minlength="3" maxlength="300" required></label>
-    <button class="portal-button portal-button-primary" name="action" value="{{ 'revoke_admin' if person.access_level == 'admin' else 'grant_admin' }}" type="submit">{{ '解除系統管理者' if person.access_level == 'admin' else '指派為系統管理者' }}</button>
+    <h3>系統管理者</h3>
+    <p class="portal-hint">需要五分鐘內重新登入過。如果有人同時修改，這次變更不會蓋過去。</p>
+    <label>原因<input name="reason" minlength="3" maxlength="300" required></label>
+    <button class="portal-button {{ 'portal-button-danger' if person.access_level == 'admin' else 'portal-button-secondary' }}" name="action" value="{{ 'revoke_admin' if person.access_level == 'admin' else 'grant_admin' }}" type="submit">{{ '解除系統管理者' if person.access_level == 'admin' else '指派為系統管理者' }}</button>
   </form>
-  <p class="portal-muted">這是高風險操作：需要五分鐘內重新登入過；如果有人同時修改，這次變更不會覆蓋過去。</p>
   {% endif %}
 </section>{% endif %}
 
@@ -52,7 +56,7 @@
 {% elif active_tab == 'qualifications' %}
 <section class="portal-card portal-roster-card"><div class="portal-card-top"><h2>參與資格</h2><a class="portal-button portal-button-secondary" href="{{ url_for('manage_person_qualifications', person_id=person.person_id) }}">管理資格</a></div>
 {% if person.member %}<p class="portal-insight-positive"><strong>正式球員</strong> · 校友會成員都是正式球員。</p>{% endif %}
-<div class="portal-insight-list">{% for item in person.qualifications %}<div><strong>{{ item.name|portal_label('qualification') }}</strong><span>{{ item.status|portal_label('qualification_status') }}{% if item.valid_from or item.valid_until %} · {{ item.valid_from or '不限' }}～{{ item.valid_until or '不限' }}{% endif %}</span></div>{% else %}<p class="portal-muted">沒有其他資格。</p>{% endfor %}</div></section>
+<div class="portal-insight-list">{% for item in person.qualifications %}<div><strong>{{ item.name|portal_label('qualification') }}</strong><span>{{ item.status|portal_label('qualification_status') }}{% if item.valid_from or item.valid_until %} · {{ item.valid_from|local_time if item.valid_from else '不限' }}～{{ item.valid_until|local_time if item.valid_until else '不限' }}{% endif %}</span></div>{% else %}<p class="portal-muted">沒有其他資格。</p>{% endfor %}</div></section>
 
 {% elif active_tab == 'attendance' %}
 {% include '_person_attendance_insight.html' %}

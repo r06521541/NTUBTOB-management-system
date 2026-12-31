@@ -103,7 +103,7 @@ class AppleAdminOnboardingRoutesTests(unittest.TestCase):
         response = self.client.get("/manage/pending-identities")
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
-        self.assertIn("Apple 身分", body)
+        self.assertIn("Apple 登入", body)
         self.assertIn('value="approve_member"', body)
         self.assertIn('value="approve_non_member"', body)
         self.assertIn('value="review_message"', body)
@@ -129,8 +129,12 @@ class AppleAdminOnboardingRoutesTests(unittest.TestCase):
         self.repository.review_messages.assert_called_once_with(81)
         self.assertIn("&lt;b&gt;我是虛構學長&lt;/b&gt;", body)
         self.assertIn("這則訊息已經過了保存期限", body)
-        # Forms collapse into buttons; this one must not be named just "送出".
-        self.assertIn('data-dialog-label="回覆申請者"', body)
+        # Replying happens inside the conversation, not behind a dialog button.
+        reply = body[body.index('class="portal-chat-reply"') :]
+        reply = reply[: reply.index("</form>")]
+        self.assertIn("data-inline-form", reply)
+        self.assertIn('aria-label="回覆申請者"', reply)
+        self.assertIn('value="review_message"', reply)
 
     def test_card_says_when_the_applicant_has_not_written(self):
         self.repository.review_messages.return_value = []
@@ -175,7 +179,7 @@ class AppleAdminOnboardingRoutesTests(unittest.TestCase):
                 self.assertIn("還沒填暱稱", response.get_data(as_text=True))
         self.repository.approve_non_member.assert_not_called()
         body = self.client.get("/manage/pending-identities").get_data(as_text=True)
-        self.assertIn("（核可為非會員時必填）", body)
+        self.assertRegex(body, r'name="display_name"[^>]*required')
         self.assertEqual(self.post("reject").status_code, 302)
 
     def test_admin_csrf_maintenance_and_freeze_are_not_bypassed(self):
@@ -208,13 +212,36 @@ class AppleAdminOnboardingRoutesTests(unittest.TestCase):
         self.repository.approve_member.assert_not_called()
         self.repository.approve_non_member.assert_not_called()
 
+    def test_actions_return_to_the_page_they_came_from(self):
+        for return_to, person_id, expected in (
+            ("pending", None, "/manage/pending-identities"),
+            ("person", "80", "/manage/people/80"),
+            ("person", None, "/match-member"),
+            ("https://example.test/", None, "/match-member"),
+        ):
+            with self.subTest(return_to=return_to, person_id=person_id):
+                values = {"return_to": return_to}
+                if person_id:
+                    values["person_id"] = person_id
+                response = self.post("reject", **values)
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(response.headers["Location"], expected)
+
+    def test_only_pending_line_applicants_can_be_skipped(self):
+        item = self.repository.admin_dashboard.return_value["identities"][0]
+        for status, expected in (("pending", True), ("blocked", False)):
+            with self.subTest(status=status):
+                item.update(provider="line", identity_status=status)
+                body = self.client.get("/match-member").get_data(as_text=True)
+                self.assertEqual('value="ignore"' in body, expected)
+
     def test_linked_apple_has_no_line_only_maintenance_actions(self):
         item = self.repository.admin_dashboard.return_value["identities"][0]
         item.update(person_id=80, identity_status="linked", review_status="closed")
         response = self.client.get("/match-member")
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
-        self.assertIn("Apple 身分", body)
+        self.assertIn("Apple 登入", body)
         for action in (
             "unlink",
             "remap",
@@ -231,7 +258,7 @@ class AppleAdminOnboardingRoutesTests(unittest.TestCase):
         response = self.client.get("/manage/pending-identities")
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
-        self.assertIn("LINE 身分", body)
+        self.assertIn("LINE 登入", body)
         for action in ("ignore", "reject", "approve_member", "approve_non_member"):
             self.assertIn('value="' + action + '"', body)
 
@@ -242,8 +269,8 @@ class AppleAdminOnboardingRoutesTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
         self.assertIn('value="unblock"', body)
-        self.assertRegex(body, r'value="approve_member"\s+disabled')
-        self.assertRegex(body, r'value="approve_non_member"\s+disabled')
+        self.assertNotIn('value="approve_member"', body)
+        self.assertNotIn('value="approve_non_member"', body)
         self.assertNotIn('value="ignore"', body)
 
     def test_crafted_apple_line_only_posts_are_rejected_by_real_domain_guard(self):
