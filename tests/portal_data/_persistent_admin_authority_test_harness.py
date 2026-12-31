@@ -51,6 +51,7 @@ def remove_retained_admin_authority_from_isolated_test_database(engine) -> None:
         ("0016_activation_push_tokens",),
         ("0017_notification_preferences",),
         ("0018_attendance_pauses",),
+        ("0019_manual_games",),
     ):
         remove_retained_account_deletion_requests_from_isolated_test_database(engine)
         with engine.connect() as connection:

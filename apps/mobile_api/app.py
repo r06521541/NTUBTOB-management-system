@@ -44,6 +44,7 @@ class Dependencies:
     review_code_login: object | None = None
     notification_preference: object | None = None
     attendance_pause: object | None = None
+    manual_games: object | None = None
 
 
 def create_app(dependencies: Dependencies) -> Flask:
@@ -592,9 +593,15 @@ def create_app(dependencies: Dependencies) -> Flask:
             limit = int(raw_limit)
         except ValueError:
             raise InvalidArgument("limit must be an integer") from None
+        include_uninvited = request.args.get("include_uninvited", "false")
+        if include_uninvited not in {"true", "false"}:
+            raise InvalidArgument("include_uninvited must be true or false")
         return jsonify(
             dependencies.basic.games_page(
-                authenticate(), request.args.get("cursor"), limit
+                authenticate(),
+                request.args.get("cursor"),
+                limit,
+                include_uninvited=include_uninvited == "true",
             )
         )
 
@@ -800,6 +807,28 @@ def create_app(dependencies: Dependencies) -> Flask:
 
     event_fields = {"title", "event_type", "start_at", "end_at", "eligibility"}
     activity_fields = {"title", "activity_type", "start_at", "end_at", "request_id"}
+
+    def manual_games():
+        if dependencies.manual_games is None:
+            raise MobileApiError("adding games is not configured")
+        return dependencies.manual_games
+
+    @app.get("/api/v1/officer/games/options")
+    def officer_game_options():
+        return jsonify(manual_games().options(authenticate()))
+
+    @app.post("/api/v1/officer/games")
+    def officer_create_game():
+        body = json_body(
+            {"kind", "opponent", "side", "start_at", "duration_minutes", "location"}
+        )
+        game, replayed = manual_games().create(
+            authenticate(), body, request.headers.get("Idempotency-Key", "")
+        )
+        return (
+            jsonify({"game": game, "idempotent_replay": replayed}),
+            200 if replayed else 201,
+        )
 
     @app.get("/api/v1/officer/events")
     def officer_events():

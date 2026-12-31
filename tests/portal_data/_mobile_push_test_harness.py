@@ -13,6 +13,7 @@ PERMISSION_REVISION = "0015_push_permission_reports"
 ACTIVATION_REVISION = "0016_activation_push_tokens"
 PREFERENCE_REVISION = "0017_notification_preferences"
 PAUSE_REVISION = "0018_attendance_pauses"
+MANUAL_GAMES_REVISION = "0019_manual_games"
 
 
 def remove_retained_permission_reports_from_isolated_test_database(engine) -> None:
@@ -32,8 +33,20 @@ def remove_retained_permission_reports_from_isolated_test_database(engine) -> No
                 text("SELECT version_num FROM ntubtob.alembic_version")
             ).all()
         )
+    if revisions == (MANUAL_GAMES_REVISION,):
+        # Reverse 0019 first; it only adds the manual game table.
+        with engine.begin() as connection:
+            connection.execute(text("DROP TABLE ntubtob.manual_games"))
+            connection.execute(
+                text(
+                    "UPDATE ntubtob.alembic_version SET version_num = :previous "
+                    "WHERE version_num = :current"
+                ),
+                {"previous": PAUSE_REVISION, "current": MANUAL_GAMES_REVISION},
+            )
+        revisions = (PAUSE_REVISION,)
     if revisions == (PAUSE_REVISION,):
-        # Reverse 0018 first; it only adds the pause table.
+        # Then 0018; it only adds the pause table.
         with engine.begin() as connection:
             connection.execute(text("DROP TABLE ntubtob.attendance_pauses"))
             connection.execute(

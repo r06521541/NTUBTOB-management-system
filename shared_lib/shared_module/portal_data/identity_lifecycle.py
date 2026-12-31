@@ -96,6 +96,7 @@ AUTHORITY_REVISIONS = frozenset(
         "0016_activation_push_tokens",
         "0017_notification_preferences",
         "0018_attendance_pauses",
+        "0019_manual_games",
     }
 )
 PRE_AUTHORITY_REVISIONS = frozenset(
@@ -3075,24 +3076,40 @@ class IdentityLifecycleRepository:
             )
 
     def scoped_games(
-        self, person_id: int, at: datetime | None = None
+        self,
+        person_id: int,
+        at: datetime | None = None,
+        *,
+        include_uninvited: bool = False,
     ) -> tuple[dict, ...]:
-        """Return invited, open future Games visible to an active Basic principal."""
+        """Return invited, open future Games visible to an active Basic principal.
+
+        ``include_uninvited`` is only for listing: details, replies and Events
+        keep using the default, so a game opens for replies with its invitation.
+        """
         now = at or utc_now()
         with Session(self.engine) as session:
             person = session.get(PersonRecord, person_id)
             if person is None or person.portal_status != "active":
                 raise AuthorizationError("active person required")
+            query = select(LegacyGameRecord).where(
+                LegacyGameRecord.start_datetime > now,
+                LegacyGameRecord.cancellation_time.is_(None),
+            )
+            if not include_uninvited:
+                query = query.where(LegacyGameRecord.invitation_time.is_not(None))
             games = session.scalars(
-                select(LegacyGameRecord)
-                .where(
-                    LegacyGameRecord.start_datetime > now,
-                    LegacyGameRecord.invitation_time.is_not(None),
-                    LegacyGameRecord.cancellation_time.is_(None),
-                )
-                .order_by(LegacyGameRecord.start_datetime, LegacyGameRecord.id)
+                query.order_by(LegacyGameRecord.start_datetime, LegacyGameRecord.id)
             ).all()
-            return tuple(self._mobile_game_projection(game) for game in games)
+            if not include_uninvited:
+                return tuple(self._mobile_game_projection(game) for game in games)
+            return tuple(
+                {
+                    **self._mobile_game_projection(game),
+                    "invited": game.invitation_time is not None,
+                }
+                for game in games
+            )
 
     def scoped_game(
         self, person_id: int, game_id: int, at: datetime | None = None

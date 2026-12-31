@@ -8,6 +8,7 @@ import shared_module.message_templates.linebot_game_message as linebot_game_mess
 from cancelled_games import announceable_game_fields, drop_cancelled_games
 from flask import Flask, abort, jsonify
 from health import create_health_blueprint
+from manual_games import add_manual_games, without_replaced_games
 from shared_module.announcement.linebot import LineBotAnnouncementHelper
 from shared_module.attendance_reply import officer_game_label
 from shared_module.games_crawler_client import CrawlerClient
@@ -76,16 +77,33 @@ def cancelled_games() -> list[Game]:
     ]
 
 
+def with_manual_games(crawled: list[Game]) -> list[Game]:
+    """This week's games: the league's list plus what officers added."""
+    from shared_module.models.db import engine
+    from shared_module.portal_data.manual_games import unadopted_game_kinds
+
+    now = datetime.now(local_timezone)
+    active = Game.search_between(now - timedelta(days=1), now + timedelta(days=40))
+    kinds = unadopted_game_kinds(engine)
+    cancelled = cancelled_games()
+    manual_cancelled = [game for game in cancelled if game.id in kinds]
+    league = drop_cancelled_games(
+        crawled,
+        [game for game in cancelled if game.id not in kinds]
+        + without_replaced_games(manual_cancelled, active, local_timezone),
+        local_timezone,
+    )
+    return add_manual_games(league, active, kinds, local_timezone)
+
+
 @app.route("/run-future-game-announcement", methods=["POST"])
 def run_future_game_announcement():
     try:
         games = CrawlerClient(game_crawl_api).get_games()
         if games is None:
             raise RuntimeError("賽程爬蟲讀不到聯盟賽程")
-        game_list = drop_cancelled_games(
-            [Game.from_dict(data) for data in announceable_game_fields(games)],
-            cancelled_games(),
-            local_timezone,
+        game_list = with_manual_games(
+            [Game.from_dict(data) for data in announceable_game_fields(games)]
         )
         message = generate_schedule_message_for_team(game_list)
         announce(message)

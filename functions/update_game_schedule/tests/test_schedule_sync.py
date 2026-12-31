@@ -324,6 +324,152 @@ class LeagueStatusSyncTest(unittest.TestCase):
         self.assertEqual(plan.to_add, [])
 
 
+class ManualGameSyncTest(unittest.TestCase):
+    """Games officers added by hand against what the league site lists."""
+
+    def setUp(self):
+        self.now = at(13, 8)
+
+    def plan(self, stored, crawled, kinds, **extra):
+        plan = plan_schedule_sync(
+            stored, crawled, self.now, TAIPEI, manual_kinds=kinds, **extra
+        )
+        return plan
+
+    def assertUntouched(self, plan):
+        for name in ("to_cancel", "to_update", "rescheduled", "adopted", "postponed"):
+            self.assertEqual(getattr(plan, name), [], name)
+
+    def test_games_the_league_does_not_list_are_kept(self):
+        for kind in ("friendly", "league_extra"):
+            plan = self.plan([FakeGame(at(20, 9), id=1)], [], {1: kind})
+            self.assertUntouched(plan)
+            self.assertEqual(plan.to_add, [])
+
+    def test_another_opponent_that_day_is_added_beside_it(self):
+        league = FakeGame(at(20, 13), away_team="Example Opponent B")
+        for kind in ("friendly", "league_extra"):
+            plan = self.plan([FakeGame(at(20, 9), id=1)], [league], {1: kind})
+            self.assertUntouched(plan)
+            self.assertEqual(plan.to_add, [league])
+
+    def test_a_friendly_is_never_merged_even_with_the_same_opponent(self):
+        league = FakeGame(at(20, 9))
+        plan = self.plan([FakeGame(at(20, 9), id=1)], [league], {1: "friendly"})
+        self.assertUntouched(plan)
+        self.assertEqual(plan.to_add, [league])
+
+    def test_a_listed_extra_is_adopted_and_takes_the_league_time(self):
+        extra = FakeGame(at(20, 9), id=1)
+        league = FakeGame(at(20, 13))
+        plan = self.plan([extra], [league], {1: "league_extra"})
+        self.assertEqual(plan.adopted, [extra])
+        self.assertEqual(plan.to_update, [(extra, league)])
+        self.assertEqual((plan.to_add, plan.to_cancel), ([], []))
+
+    def test_the_ordinary_game_is_matched_before_the_extra(self):
+        ordinary = FakeGame(at(20, 9), id=1)
+        extra = FakeGame(at(20, 13), id=2)
+        kinds = {2: "league_extra"}
+        plan = self.plan([ordinary, extra], [FakeGame(at(20, 9))], kinds)
+        self.assertUntouched(plan)
+        second = FakeGame(at(20, 14))
+        plan = self.plan([ordinary, extra], [FakeGame(at(20, 9)), second], kinds)
+        self.assertEqual(plan.adopted, [extra])
+        self.assertEqual(plan.to_update, [(extra, second)])
+
+    def test_numbers_that_do_not_match_change_nothing(self):
+        ordinary = FakeGame(at(20, 9), id=1)
+        extra = FakeGame(at(20, 13), id=2)
+        league = FakeGame(at(20, 11))
+        plan = self.plan([ordinary, extra], [league], {2: "league_extra"})
+        self.assertUntouched(plan)
+        self.assertEqual(plan.to_add, [])
+        self.assertEqual(
+            plan.unclear_days, [(at(20, 9).date(), [ordinary, extra], [league])]
+        )
+
+    def test_a_postponed_extra_is_adopted_then_postponed(self):
+        extra = FakeGame(at(20, 9), id=1)
+        postponed = FakeGame(at(20, 9), league_comment="因雨延賽")
+        plan = self.plan([extra], [], {1: "league_extra"}, postponed_games=[postponed])
+        self.assertEqual(plan.adopted, [extra])
+        self.assertEqual(plan.postponed, [(extra, postponed)])
+
+    def test_the_same_opponent_on_another_day_is_added_and_pointed_out(self):
+        extra = FakeGame(at(20, 9), id=1)
+        league = FakeGame(at(21, 9))
+        plan = self.plan([extra], [league], {1: "league_extra"})
+        self.assertUntouched(plan)
+        self.assertEqual(plan.to_add, [league])
+        self.assertEqual(plan.possible_duplicates, [(extra, league)])
+
+    def test_a_cancelled_friendly_does_not_block_the_league(self):
+        league = FakeGame(at(20, 9))
+        plan = self.plan(
+            [],
+            [league],
+            {1: "friendly"},
+            cancelled_games=[FakeGame(at(20, 9), id=1)],
+        )
+        self.assertEqual((plan.to_add, plan.blocked), ([league], []))
+
+    def test_a_cancelled_extra_blocks_only_the_same_opponent(self):
+        cancelled = FakeGame(at(20, 9), id=1)
+        same = FakeGame(at(20, 9))
+        other = FakeGame(at(20, 9), away_team="Example Opponent B")
+        kinds = {1: "league_extra"}
+        plan = self.plan([], [same], kinds, cancelled_games=[cancelled])
+        self.assertEqual((plan.to_add, plan.blocked), ([], [(cancelled, same)]))
+        plan = self.plan([], [other], kinds, cancelled_games=[cancelled])
+        self.assertEqual((plan.to_add, plan.blocked), ([other], []))
+
+    def test_an_extra_added_again_is_adopted_despite_the_cancelled_one(self):
+        again = FakeGame(at(20, 13), id=2)
+        league = FakeGame(at(20, 13))
+        plan = self.plan(
+            [again],
+            [league],
+            {1: "league_extra", 2: "league_extra"},
+            cancelled_games=[FakeGame(at(20, 9), id=1)],
+        )
+        self.assertEqual(plan.adopted, [again])
+        self.assertEqual((plan.to_add, plan.blocked), ([], []))
+
+    def test_what_is_left_of_a_day_includes_the_added_game(self):
+        league = FakeGame(at(20, 9), id=1)
+        friendly = FakeGame(at(20, 13), away_team="Example Opponent B", id=2)
+        plan = self.plan([league, friendly], [], {2: "friendly"})
+        self.assertEqual(plan.to_cancel, [])
+        (reduced,) = plan.reduced_days
+        self.assertEqual(reduced.cancelled, [league])
+        self.assertEqual(reduced.remaining, [(friendly, friendly)])
+
+    def test_adoption_is_stored_before_the_change_and_officers_hear(self):
+        extra = FakeGame(at(20, 9), id=1, invitation_time=at(12, 8))
+        plan = self.plan([extra], [FakeGame(at(20, 13))], {1: "league_extra"})
+        actions = RecordingActions()
+        apply_plan(plan, self.now, actions, TAIPEI)
+        self.assertEqual(
+            actions.kinds(), ["adopt", "manage", "update", "manage", "broadcast"]
+        )
+        self.assertIn("回覆都保留", actions.calls[1][1])
+
+    def test_unclear_and_possible_duplicates_only_tell_officers(self):
+        ordinary, extra = FakeGame(at(20, 9), id=1), FakeGame(at(20, 13), id=2)
+        kinds = {2: "league_extra", 3: "league_extra"}
+        other_day = FakeGame(at(25, 9), away_team="Example Opponent B", id=3)
+        added = FakeGame(at(26, 9), away_team="Example Opponent B")
+        plan = self.plan(
+            [ordinary, extra, other_day], [FakeGame(at(20, 11)), added], kinds
+        )
+        actions = RecordingActions()
+        apply_plan(plan, self.now, actions, TAIPEI)
+        self.assertEqual(actions.kinds(), ["add", "log", "manage", "manage"])
+        self.assertIn("系統有 09:00、13:00，聯盟賽程還有 11:00", actions.calls[2][1])
+        self.assertIn("如果是同一場", actions.calls[3][1])
+
+
 class RecordingActions:
     def __init__(self, broadcast_ok=True):
         self.calls = []
@@ -353,6 +499,9 @@ class RecordingActions:
     def reschedule_game(self, game_id, crawled):
         self.calls.append(("reschedule", game_id, crawled.start_datetime))
         return 4
+
+    def adopt_game(self, game_id, now):
+        self.calls.append(("adopt", game_id))
 
     def mark_cancellation_announced(self, game_id, now):
         self.calls.append(("announced", game_id))

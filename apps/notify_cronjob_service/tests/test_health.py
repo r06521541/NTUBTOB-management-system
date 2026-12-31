@@ -54,6 +54,7 @@ def load_isolated_service_app():
         {
             "search_for_invited": fail("database query"),
             "search_games": Mock(return_value=[]),
+            "search_between": Mock(return_value=[]),
         },
     )
 
@@ -324,7 +325,15 @@ class HealthRouteTests(unittest.TestCase):
     def test_freeze_does_not_block_non_attendance_announcement_route(self):
         crawler = Mock()
         crawler.get_games.return_value = []
+        kinds = Mock(return_value={})
+        stubs = {
+            "shared_module.models.db": module("shared_module.models.db", engine=None),
+            "shared_module.portal_data.manual_games": module(
+                "shared_module.portal_data.manual_games", unadopted_game_kinds=kinds
+            ),
+        }
         with (
+            patch.dict(sys.modules, stubs),
             patch.dict(
                 os.environ,
                 {"PORTAL_DATA_ROLLOUT_FREEZE_ENABLED": "true"},
@@ -343,6 +352,7 @@ class HealthRouteTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         crawler.get_games.assert_called_once_with()
+        kinds.assert_called_once_with(None)
         cancelled_lookups = self.app_module.Game.search_games.call_args_list
         self.assertEqual(len(cancelled_lookups), 4)
         self.assertTrue(all(c.kwargs["has_cancelled"] for c in cancelled_lookups))

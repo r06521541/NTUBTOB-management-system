@@ -26,6 +26,7 @@ ACCEPTED_REVISIONS = frozenset(
         "0016_activation_push_tokens",
         "0017_notification_preferences",
         "0018_attendance_pauses",
+        "0019_manual_games",
     }
 )
 FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
