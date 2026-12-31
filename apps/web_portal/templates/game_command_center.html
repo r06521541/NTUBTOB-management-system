@@ -30,6 +30,7 @@
         </div>
         <h2>{{ game.home_team }} <span>vs</span> {{ game.away_team }}</h2>
         <p>{{ game.location }}</p>
+        {% if not game.invitation_time %}<p class="portal-muted">還沒發邀請</p>{% endif %}
         {% if row.attendance %}
             <div class="portal-mini-metrics">
                 <span>已回覆
@@ -43,7 +44,7 @@
         {% endif %}
         <div class="portal-actions">
             <a class="portal-button portal-button-primary"
-               href="{{ url_for('game_command_detail', game_id=game.id, name_style=name_style) }}">查看</a>{% if not game.cancellation_time and row.attendance %}<a class="portal-button portal-button-secondary"
+               href="{{ url_for('game_command_detail', game_id=game.id, name_style=name_style) }}">查看</a>{% if game.invitation_time and not game.cancellation_time and row.attendance %}<a class="portal-button portal-button-secondary"
    href="{{ url_for('lineup_lab', game_id=game.id, name_style=name_style) }}">守位試排</a>{% endif %}
         </div>
         </article>

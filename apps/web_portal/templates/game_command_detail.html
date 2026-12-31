@@ -24,10 +24,10 @@
                 </form>
             {% else %}
                 <h2>手動取消</h2>
-                <p class="portal-muted">官方已宣布取消、但官網還沒更新時使用。取消後賽程同步不會把它加回來；已發過邀請的比賽會照常發出 LINE 取消通知。</p>
+                <p class="portal-muted">友誼賽取消，或官方已宣布取消、但官網還沒更新時使用。取消後賽程同步不會把它加回來；已發過邀請的比賽會照常發出 LINE 取消通知。</p>
                 <form method="post" action="{{ url_for('cancel_managed_game', game_id=game.id) }}" class="portal-form">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                    <label><input type="checkbox" name="confirm" value="cancel" required /> 我確認官方已宣布這場比賽取消</label>
+                    <label><input type="checkbox" name="confirm" value="cancel" required /> 我確認這場比賽取消</label>
                     <button class="portal-button portal-button-danger" type="submit">取消這場比賽</button>
                 </form>
             {% endif %}
@@ -76,7 +76,7 @@
                 </dd>
             </div>
         </dl>
-        {% if not game.cancellation_time %}<a class="portal-button portal-button-primary"
+        {% if game.invitation_time and not game.cancellation_time %}<a class="portal-button portal-button-primary"
    href="{{ url_for('lineup_lab', game_id=game.id, name_style=name_style) }}">守位試排</a>{% endif %}
     </aside>
     </section>

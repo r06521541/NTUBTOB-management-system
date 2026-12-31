@@ -31,8 +31,8 @@ def bounded_game_role(person, admin_member_ids, local_preview=False):
     return None
 
 
-def load_bounded_games(game_model, now):
-    """Read invited Games from the existing legacy caller without mutation."""
+def load_bounded_games(game_model, now, *, include_uninvited=False):
+    """Read invited Games, and on request upcoming ones not invited yet."""
     start = now - timedelta(days=365)
     end = now + timedelta(days=365)
     rows = []
@@ -46,6 +46,16 @@ def load_bounded_games(game_model, now):
                 has_cancellation_announced=announced,
             )
         )
+        if include_uninvited:
+            rows.extend(
+                game_model.search_games(
+                    now,
+                    end,
+                    has_invited=False,
+                    has_cancelled=cancelled,
+                    has_cancellation_announced=announced,
+                )
+            )
     unique = {game.id: game for game in rows}
     return tuple(
         sorted(unique.values(), key=lambda game: game.start_datetime, reverse=True)[
