@@ -197,6 +197,9 @@ class PortalDataService:
             request_id,
         )
 
+    def delete_draft_event(self, actor_id: int, event_id: int) -> None:
+        self.repository.delete_draft_event(actor_id, event_id)
+
     def cancel_event(self, actor_id: int, event_id: int, request_id: str) -> dict:
         return self.repository.cancel_event(actor_id, event_id, request_id)
 

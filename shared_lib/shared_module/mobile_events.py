@@ -216,6 +216,11 @@ class EventManagementService:
         )
         return self._event(actor, event_id)
 
+    def delete_draft(self, principal: MobilePrincipal, event_key: str) -> None:
+        actor = self._require_manager(principal)
+        event_id = _key("event_", event_key)
+        self._call(lambda: self.events.delete_draft_event(actor, event_id))
+
     def publish(self, principal: MobilePrincipal, event_key: str, body: dict) -> dict:
         actor = self._require_manager(principal)
         event_id = _key("event_", event_key)

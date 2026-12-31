@@ -242,6 +242,38 @@ class EventGamesPostgresTests(unittest.TestCase):
             self.events.managed_event(self.officer, self.event)["status"], "published"
         )
 
+    def test_deleting_a_draft_keeps_its_games_and_is_safe_to_repeat(self):
+        self._add(self.game)
+        with self.assertRaises(AuthorizationError):
+            self.events.delete_draft_event(self.player, self.event)
+        self.events.delete_draft_event(self.officer, self.event)
+        self.events.delete_draft_event(self.officer, self.event)
+        self.assertEqual(self.events.managed_events(self.officer), ())
+        with self.engine.connect() as connection:
+            self.assertEqual(
+                connection.scalar(text("SELECT count(*) FROM ntubtob.activities")), 0
+            )
+        self.assertFalse(self._cancelled(self.game))
+
+    def test_published_events_and_audited_drafts_are_not_deleted(self):
+        self.events.publish_event(self.officer, self.event, "publish-games-1")
+        adjusted = self.events.create_event(
+            self.officer, "Adjusted", "meal", START, ("team_player",)
+        )
+        self.events.set_invitee_override(
+            self.officer,
+            adjusted,
+            self.player,
+            "exclude",
+            "team_player",
+            "Example reason",
+            "override-1",
+        )
+        for event_id in (self.event, adjusted):
+            with self.subTest(event_id=event_id), self.assertRaises(ConflictError):
+                self.events.delete_draft_event(self.officer, event_id)
+        self.assertEqual(len(self.events.managed_events(self.officer)), 2)
+
     def test_games_that_cannot_be_played_and_other_people_are_refused(self):
         for game_id in (
             999_999,

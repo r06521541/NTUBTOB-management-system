@@ -848,6 +848,11 @@ def create_app(dependencies: Dependencies) -> Flask:
         body = json_body(event_fields | {"expected_version", "request_id"})
         return jsonify(events().update(authenticate(), event_key, body))
 
+    @app.delete("/api/v1/officer/events/<event_key>")
+    def officer_delete_draft_event(event_key):
+        events().delete_draft(authenticate(), event_key)
+        return "", 204
+
     @app.post("/api/v1/officer/events/<event_key>/publish")
     def officer_publish_event(event_key):
         body = json_body({"request_id"})

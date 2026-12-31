@@ -4430,11 +4430,19 @@ class MemberMatchingRouteTest(unittest.TestCase):
                 "/manage/events/event_7/cancel",
                 data={"csrf_token": "event-csrf", "request_id": "cancel-web-1"},
             )
+            forged = self.client.post("/manage/events/event_7/delete")
+            service.delete_draft_event.assert_not_called()
+            deleted = self.client.post(
+                "/manage/events/event_7/delete", data={"csrf_token": "event-csrf"}
+            )
 
         self.assertEqual(published.status_code, 302)
         self.assertEqual(cancelled.status_code, 302)
         service.publish_event.assert_called_once_with(80, 7, "publish-web-1")
         service.cancel_event.assert_called_once_with(80, 7, "cancel-web-1")
+        self.assertEqual(forged.status_code, 400)
+        self.assertTrue(deleted.headers["Location"].endswith("/manage/events"))
+        service.delete_draft_event.assert_called_once_with(80, 7)
         self.notifier.notify_management_message.assert_not_called()
 
     def test_event_notification_is_separate_server_scoped_and_csrf_guarded(self):

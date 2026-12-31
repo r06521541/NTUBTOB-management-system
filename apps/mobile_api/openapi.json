@@ -496,6 +496,11 @@
       }
     },
     "/officer/events/{event_id}": {
+      "delete": {
+        "description": "Officer, or an administrator on the Web Portal allowlist. Permanently delete a draft event and its itinerary; its games stay. Repeating the request is safe: an event that no longer exists also returns 204. A published or cancelled event, or a draft whose invitation list was adjusted in the Web Portal, returns 409.",
+        "parameters": [{"$ref": "#/components/parameters/EventId"}],
+        "responses": {"204": {"description": "The draft no longer exists"}, "401": {"$ref": "#/components/responses/Unauthenticated"}, "403": {"$ref": "#/components/responses/Forbidden"}, "409": {"$ref": "#/components/responses/Conflict"}, "422": {"$ref": "#/components/responses/Validation"}, "503": {"$ref": "#/components/responses/Unavailable"}}
+      },
       "get": {
         "description": "Officer, or an administrator on the Web Portal allowlist; decided by the same repository the Web Portal uses (403 otherwise). One event with its ordered activities.",
         "parameters": [{"$ref": "#/components/parameters/EventId"}],
