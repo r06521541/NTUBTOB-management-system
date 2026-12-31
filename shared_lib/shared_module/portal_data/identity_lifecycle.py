@@ -23,6 +23,7 @@ from .domain import (
     require_reason,
     validate_guest_period,
 )
+from .linked_games import activity_itinerary, linked_games
 from .models import (
     AccessAuditRecord,
     ActivityRecord,
@@ -3174,15 +3175,14 @@ class IdentityLifecycleRepository:
                         ActivityRecord.id,
                     )
                 ).all()
+                games = linked_games(session, activities)
                 for activity in activities:
                     activities_by_event[activity.event_id].append(
                         {
                             "id": activity.id,
-                            "title": activity.title,
+                            **activity_itinerary(activity, games),
                             "type": activity.activity_type,
                             "position": activity.position,
-                            "start_at": activity.start_at,
-                            "end_at": activity.end_at,
                             "linked_game_id": (
                                 activity.game_id
                                 if activity.game_id in visible_game_ids

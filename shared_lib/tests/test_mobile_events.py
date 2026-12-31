@@ -65,6 +65,9 @@ class FakeEvents:
     def update_event(self, *args):
         self._record("update_event", *args)
 
+    def add_game_activity(self, *args):
+        self._record("add_game_activity", *args)
+
     def publish_event(self, *args):
         self._record("publish_event", *args)
 
@@ -261,6 +264,37 @@ class EventManagementServiceTest(unittest.TestCase):
                 "event_4",
                 "activity_9",
                 {"action": "sideways", "request_id": "x"},
+            )
+
+    def test_a_game_is_added_by_id_and_shown_as_a_link(self):
+        self.events.events[4] = _event(
+            activities=(
+                {
+                    "id": 9,
+                    "title": "比賽 vs Example",
+                    "activity_type": "game",
+                    "position": 1,
+                    "start_at": START,
+                    "end_at": None,
+                    "game_id": 31,
+                },
+            )
+        )
+        result = self.service.add_game(
+            OFFICER, "event_4", {"game_id": "game_31", "request_id": "g-1"}
+        )
+        self.assertEqual(
+            self.events.calls[0], ("add_game_activity", (7, 4, 31, "g-1"), {})
+        )
+        self.assertEqual(result["event"]["activities"][0]["linked_game_id"], "game_31")
+        for game_id in (None, 31, "31", "game_0", "event_31"):
+            with self.assertRaises(InvalidArgument):
+                self.service.add_game(
+                    OFFICER, "event_4", {"game_id": game_id, "request_id": "g-2"}
+                )
+        with self.assertRaises(PermissionDenied):
+            self.service.add_game(
+                BASIC, "event_4", {"game_id": "game_31", "request_id": "g-3"}
             )
 
     def test_notification_preview_and_confirm(self):

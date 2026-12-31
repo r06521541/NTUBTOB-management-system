@@ -6,7 +6,7 @@ import json
 import threading
 from collections import Counter
 from datetime import datetime, timedelta, timezone
-from typing import Iterable, Protocol
+from typing import Callable, Iterable, Protocol
 
 from sqlalchemy import Engine, and_, delete, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
@@ -33,6 +33,7 @@ from .domain import (
     require_reason,
     validate_guest_period,
 )
+from .linked_games import activity_itinerary, game_itinerary, linked_games
 from .models import (
     AccessAuditRecord,
     ActivityAttendanceReplyRecord,
@@ -46,6 +47,7 @@ from .models import (
     EventNotificationPublishAuditRecord,
     EventRecord,
     GuestQualificationAuditRecord,
+    LegacyGameRecord,
     LegacyMemberRecord,
     MobileNotificationDeliveryRecord,
     MobileNotificationRecipientRecord,
@@ -2631,6 +2633,7 @@ class PostgresTeamPortalRepository:
         event: EventRecord,
         activities: Iterable[ActivityRecord],
         eligibility: Iterable[str],
+        games: dict[int, LegacyGameRecord],
     ) -> dict:
         return {
             "id": event.id,
@@ -2647,11 +2650,9 @@ class PostgresTeamPortalRepository:
                 {
                     "id": row.id,
                     "event_id": row.event_id,
-                    "title": row.title,
+                    **activity_itinerary(row, games),
                     "activity_type": row.activity_type,
                     "position": row.position,
-                    "start_at": row.start_at,
-                    "end_at": row.end_at,
                     "game_id": row.game_id,
                 }
                 for row in activities
@@ -2672,7 +2673,9 @@ class PostgresTeamPortalRepository:
                 EventEligibilityRuleRecord.event_id == event_id
             )
         ).all()
-        return self._managed_event_projection(event, activities, eligibility)
+        return self._managed_event_projection(
+            event, activities, eligibility, linked_games(session, activities)
+        )
 
     def managed_events(self, actor_id: int) -> tuple[dict, ...]:
         with Session(self.engine) as session:
@@ -2908,6 +2911,66 @@ class PostgresTeamPortalRepository:
                 "end_at": end_at,
             },
         )
+        return self._append_activity(
+            actor_id,
+            event_id,
+            details,
+            request_id,
+            lambda _session: {
+                "title": title,
+                "activity_type": activity_type,
+                "start_at": start_at,
+                "end_at": end_at,
+                "game_id": None,
+            },
+        )
+
+    def add_game_activity(
+        self,
+        actor_id: int,
+        event_id: int,
+        game_id: int,
+        request_id: str | None = None,
+    ) -> int:
+        """Put a game that has not started into an event, last in its itinerary.
+
+        The game keeps its own invitation, replies and cancellation. A game the
+        event already contains is left as it is, so a repeated request is safe.
+        """
+
+        def values(session: Session) -> dict:
+            game = session.get(LegacyGameRecord, game_id)
+            if game is None:
+                raise ConflictError("game not found")
+            if game.cancellation_time is not None:
+                raise ConflictError("cancelled game cannot be added")
+            if game.start_datetime is None or game.start_datetime <= utc_now():
+                raise ConflictError("game already started")
+            return {
+                **game_itinerary(game),
+                "activity_type": "game",
+                "game_id": game_id,
+            }
+
+        return self._append_activity(
+            actor_id,
+            event_id,
+            _operation_details("activity_add_game", {"game_id": game_id}),
+            request_id,
+            values,
+            game_id=game_id,
+        )
+
+    def _append_activity(
+        self,
+        actor_id: int,
+        event_id: int,
+        details: dict,
+        request_id: str | None,
+        values: Callable[[Session], dict],
+        *,
+        game_id: int | None = None,
+    ) -> int:
         with Session(self.engine) as session, session.begin():
             self._require_event_manager(session, actor_id)
             event = session.scalar(
@@ -2915,6 +2978,17 @@ class PostgresTeamPortalRepository:
             )
             if event is None or event.status == "cancelled":
                 raise ConflictError("editable event required")
+            if game_id is not None:
+                present = session.scalar(
+                    select(ActivityRecord.id)
+                    .where(
+                        ActivityRecord.event_id == event_id,
+                        ActivityRecord.game_id == game_id,
+                    )
+                    .limit(1)
+                )
+                if present is not None:
+                    return present
             if event.status == "published":
                 if request_id is None:
                     raise ConflictError("published edit request id required")
@@ -2940,13 +3014,7 @@ class PostgresTeamPortalRepository:
                 or 0
             ) + 1
             activity = ActivityRecord(
-                event_id=event_id,
-                title=title,
-                activity_type=activity_type,
-                position=position,
-                start_at=start_at,
-                end_at=end_at,
-                game_id=None,
+                event_id=event_id, position=position, **values(session)
             )
             session.add(activity)
             event.version += 1
@@ -3021,6 +3089,8 @@ class PostgresTeamPortalRepository:
                 ):
                     return
                 raise ConflictError("event request id already used")
+            if activity.game_id is not None:
+                raise ConflictError("a linked game follows the game")
             activity.title = title
             activity.activity_type = activity_type
             activity.start_at = start_at
