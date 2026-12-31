@@ -122,6 +122,13 @@ class ManagedEvent {
   bool get isCancelled => status == 'cancelled';
 }
 
+/// Whether a game lies entirely within an event's time. An event without an
+/// end only has to start by the time the game does.
+bool eventCoversGame(DateTime eventStart, DateTime? eventEnd,
+        DateTime gameStart, DateTime gameEnd) =>
+    !gameStart.isBefore(eventStart) &&
+    (eventEnd == null || !gameEnd.isAfter(eventEnd));
+
 /// Fields shared by creating and editing an event.
 class EventDraft {
   const EventDraft({
@@ -643,7 +650,12 @@ class EventTimeField extends StatelessWidget {
 /// Create a draft, or edit an existing event's basic fields.
 class EventEditorPage extends StatefulWidget {
   const EventEditorPage(
-      {super.key, required this.client, this.event, this.initial, this.note});
+      {super.key,
+      required this.client,
+      this.event,
+      this.initial,
+      this.note,
+      this.mustCover});
 
   final EventManagementClient client;
   final ManagedEvent? event;
@@ -653,6 +665,9 @@ class EventEditorPage extends StatefulWidget {
 
   /// Shown above the fields, such as what happens after saving.
   final String? note;
+
+  /// The game that goes into this event once it is saved.
+  final ({DateTime start, DateTime end})? mustCover;
 
   @override
   State<EventEditorPage> createState() => _EventEditorPageState();
@@ -678,10 +693,18 @@ class _EventEditorPageState extends State<EventEditorPage> {
     super.dispose();
   }
 
+  bool get _coversGame {
+    final game = widget.mustCover;
+    return game == null ||
+        _start == null ||
+        eventCoversGame(_start!, _end, game.start, game.end);
+  }
+
   bool get _valid =>
       _title.text.trim().isNotEmpty &&
       _start != null &&
       _eligibility.isNotEmpty &&
+      _coversGame &&
       (_end == null || _end!.isAfter(_start!));
 
   Future<void> _save() async {
@@ -774,6 +797,13 @@ class _EventEditorPageState extends State<EventEditorPage> {
           ),
           if (_start != null && _end != null && !_end!.isAfter(_start!))
             Text('結束時間要晚於開始時間',
+                style: TextStyle(color: tokens.danger, fontSize: 13))
+          else if (!_coversGame)
+            Text(
+                '活動時間要包含整場比賽'
+                '（${_range(widget.mustCover!.start, widget.mustCover!.end)}），'
+                '才能把比賽排進去。',
+                key: const ValueKey('event-game-outside'),
                 style: TextStyle(color: tokens.danger, fontSize: 13)),
           const SizedBox(height: 12),
           Text('邀請對象', style: Theme.of(context).textTheme.labelLarge),
@@ -1024,22 +1054,43 @@ class _EventGamePickerPageState extends State<EventGamePickerPage> {
             );
           }
           final now = DateTime.now();
-          final games = [
+          final event = widget.event;
+          final upcoming = [
             for (final game in snapshot.data!)
-              if (game.startAt.isAfter(now) && !widget.event.hasGame(game.id))
+              if (game.startAt.isAfter(now) && !event.hasGame(game.id)) game
+          ];
+          final games = [
+            for (final game in upcoming)
+              if (eventCoversGame(
+                  event.startAt,
+                  event.endAt,
+                  game.startAt,
+                  game.startAt
+                      .add(Duration(minutes: game.durationMinutes ?? 0))))
                 game
           ]..sort((a, b) => a.startAt.compareTo(b.startAt));
+          final range = event.endAt == null
+              ? '${formatEventTime(event.startAt)} 起'
+              : _range(event.startAt, event.endAt);
           final muted = Theme.of(context)
               .textTheme
               .bodySmall
               ?.copyWith(color: tokens.muted);
           return ListView(padding: const EdgeInsets.all(16), children: [
-            Text('隊友在活動裡回覆，就是回覆比賽本身，不用回兩次。', style: muted),
+            Text(
+                '只列出整場都在活動時間內的比賽（$range）。\n'
+                '隊友在活動裡回覆，就是回覆比賽本身，不用回兩次。',
+                style: muted),
             const SizedBox(height: 12),
             if (games.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 32),
-                child: Text('沒有可以加入的比賽。', textAlign: TextAlign.center),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 32),
+                child: Text(
+                    upcoming.isEmpty
+                        ? '賽程上沒有其他還沒開打的比賽。'
+                        : '活動時間內沒有可以加入的比賽。\n'
+                            '要加入其他時間的比賽，請先回活動頁，按「編輯基本資料」改活動時間。',
+                    textAlign: TextAlign.center),
               ),
             for (final game in games) ...[
               AppSurfaceCard(

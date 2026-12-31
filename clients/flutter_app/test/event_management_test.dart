@@ -344,6 +344,95 @@ void main() {
     expect(find.text('比賽 vs 虛構友隊'), findsOneWidget);
   });
 
+  test('a game must lie entirely within the event', () {
+    DateTime at(int hour, [int minute = 0]) =>
+        DateTime.utc(2090, 1, 17, hour, minute);
+    expect(eventCoversGame(at(5), at(8), at(5), at(8)), isTrue);
+    expect(eventCoversGame(at(5), at(8), at(4, 59), at(7)), isFalse);
+    expect(eventCoversGame(at(5), at(8), at(6), at(8, 1)), isFalse);
+    expect(eventCoversGame(at(5), null, at(23), at(25)), isTrue);
+    expect(eventCoversGame(at(5), null, at(4), at(7)), isFalse);
+  });
+
+  testWidgets('only games within the event are offered', (tester) async {
+    final client = FakeEvents(fakeEvent())
+      ..schedule = [
+        Game('game_1', DateTime.utc(2090, 1, 17, 5), 150, '虛構球場', '臺大', '虛構甲隊'),
+        // Starts within the event but ends after it.
+        Game(
+            'game_2', DateTime.utc(2090, 1, 17, 11), 150, '虛構球場', '臺大', '虛構乙隊'),
+      ];
+    Future<void> open(DateTime start, DateTime? end) async {
+      await tester.pumpWidget(MaterialApp(
+        home: EventGamePickerPage(
+          key: UniqueKey(),
+          client: client,
+          event: ManagedEvent(
+              id: 'event_4',
+              title: '虛構活動',
+              type: 'game',
+              status: 'draft',
+              startAt: start,
+              endAt: end,
+              version: 1,
+              eligibility: const ['team_player'],
+              activities: const []),
+        ),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    final inside = find.byKey(const ValueKey('event-game-game_1'));
+    final outside = find.byKey(const ValueKey('event-game-game_2'));
+    await open(DateTime.utc(2090, 1, 17, 5), DateTime.utc(2090, 1, 17, 12));
+    expect(inside, findsOneWidget);
+    expect(outside, findsNothing);
+    await open(DateTime.utc(2090, 1, 17, 5), null);
+    expect(outside, findsOneWidget);
+
+    await open(DateTime.utc(2090, 2, 1), DateTime.utc(2090, 2, 2));
+    expect(find.textContaining('請先回活動頁'), findsOneWidget);
+    client.schedule = [];
+    await open(DateTime.utc(2090, 2, 1), DateTime.utc(2090, 2, 2));
+    expect(find.text('賽程上沒有其他還沒開打的比賽。'), findsOneWidget);
+  });
+
+  testWidgets('an event made for a game must cover it', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(500, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final gameStart = DateTime.utc(2090, 1, 17, 5);
+    final gameEnd = DateTime.utc(2090, 1, 17, 7, 30);
+    Future<bool> canSave(DateTime start, DateTime? end) async {
+      await tester.pumpWidget(MaterialApp(
+        home: EventEditorPage(
+          key: UniqueKey(),
+          client: FakeEvents(fakeEvent()),
+          initial: EventDraft(
+              title: '虛構友誼賽',
+              type: 'game',
+              startAt: start,
+              endAt: end,
+              eligibility: const ['team_player']),
+          mustCover: (start: gameStart, end: gameEnd),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final ok = tester
+              .widget<FilledButton>(find.byKey(const ValueKey('event-save')))
+              .onPressed !=
+          null;
+      expect(find.byKey(const ValueKey('event-game-outside')),
+          ok ? findsNothing : findsOneWidget);
+      return ok;
+    }
+
+    const minute = Duration(minutes: 1);
+    expect(await canSave(gameStart, gameEnd), isTrue);
+    expect(await canSave(gameStart, null), isTrue);
+    expect(await canSave(gameStart.add(minute), gameEnd), isFalse);
+    expect(await canSave(gameStart, gameEnd.subtract(minute)), isFalse);
+  });
+
   test('session client adds games and explains failures', () async {
     final transport = QueueTransport();
     final api = await apiFor(transport, MemoryStore());
