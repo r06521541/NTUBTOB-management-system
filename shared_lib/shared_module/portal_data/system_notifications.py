@@ -20,6 +20,11 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from ..push_trigger import drain_after_commit
+from .attendance_pause import (
+    TRACKING_HISTORY_GAMES,
+    paused_person_ids,
+    release_lapsed_pauses,
+)
 from .domain import is_qualification_active
 from .models import (
     LegacyGameAttendanceReplyRecord,
@@ -38,9 +43,6 @@ SYSTEM_NOTIFICATION_TYPES = frozenset(
     {"attendance_reminder", "game_reminder", "game_change"}
 )
 MAX_SYSTEM_RECIPIENTS = 500
-# A player is worth chasing ("待追蹤") when they replied to at least one of the
-# invited, not cancelled games before this one, counting this many games back.
-TRACKING_HISTORY_GAMES = 12
 
 
 @dataclass(frozen=True)
@@ -54,7 +56,8 @@ class GameRoster:
     location: Optional[str]
     replies: Mapping[int, Optional[int]]
     # Players who replied at least once in the previous
-    # ``TRACKING_HISTORY_GAMES`` invited games ("待追蹤" when unanswered).
+    # ``TRACKING_HISTORY_GAMES`` invited games and have not paused reminders
+    # ("待追蹤" when unanswered).
     trackable: frozenset = frozenset()
 
 
@@ -83,6 +86,10 @@ class SystemNotificationRepository:
                 .order_by(LegacyGameRecord.start_datetime, LegacyGameRecord.id)
             ).all()
             return self._rosters(session, games)
+
+    def release_lapsed_pauses(self, now: datetime) -> int:
+        with Session(self.engine) as session, session.begin():
+            return release_lapsed_pauses(session, now)
 
     def rosters_for_games(self, game_ids) -> list[GameRoster]:
         """Rosters for these games, invited or not, cancelled or not.
@@ -160,6 +167,7 @@ class SystemNotificationRepository:
         replied_games = defaultdict(set)
         for game_id, person_id in latest:
             replied_games[person_id].add(game_id)
+        paused = paused_person_ids(session)
         rosters = []
         for game in games:
             prior_ids = {
@@ -194,7 +202,8 @@ class SystemNotificationRepository:
                     trackable=frozenset(
                         person_id
                         for person_id in players
-                        if replied_games[person_id] & prior_ids
+                        if person_id not in paused
+                        and replied_games[person_id] & prior_ids
                     ),
                 )
             )

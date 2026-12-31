@@ -37,12 +37,17 @@ class FakeRepository:
     published: list = field(default_factory=list)
     already_sent: set = field(default_factory=set)
     windows: list = field(default_factory=list)
+    released: list = field(default_factory=list)
 
     def invited_game_rosters(self, start_from, start_before):
         self.windows.append((start_from, start_before))
         return [
             r for r in self.rosters if start_from <= r.start_datetime < start_before
         ]
+
+    def release_lapsed_pauses(self, now):
+        self.released.append((now, len(self.windows)))
+        return 0
 
     def officer_recipient_ids(self):
         return self.officers
@@ -195,6 +200,11 @@ class AttendanceNudgesTest(unittest.TestCase):
         self.assertEqual(reminder["recipient_ids"], (11,))
         (alert,) = [n for n in repository.published if n["title"].startswith(ALERT)]
         self.assertEqual(alert["body"], "距開賽 1 天，還有 1 人待追蹤。")
+
+    def test_lapsed_pauses_are_released_before_rosters_are_read(self):
+        repository = FakeRepository([])
+        attendance_nudges.run(repository, NOW, TAIPEI, lambda name: True)
+        self.assertEqual(repository.released, [(NOW, 0)])
 
     def test_no_trackable_unanswered_player_means_no_reminder(self):
         repository = FakeRepository([roster(1, 3, {10: None}, trackable=set())])

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from shared_module.mobile_api import (
     Conflict,
     InvalidArgument,
+    MobileApiError,
     MobilePrincipal,
     PermissionDenied,
 )
@@ -13,6 +14,7 @@ from shared_module.mobile_membership import (
     MembershipMaintenanceUnavailable,
     parse_admin_member_ids,
 )
+from shared_module.portal_data.attendance_pause import AttendancePauseUnavailable
 from shared_module.portal_data.domain import (
     AuthorizationError,
     ConflictError,
@@ -48,6 +50,7 @@ class FakeIdentity:
                     "access_level": "basic",
                     "member_id": 50,
                     "member": {"name": "王示範"},
+                    "attendance_paused": True,
                     "qualifications": (
                         {
                             "name": "team_player",
@@ -117,6 +120,11 @@ class FakeIdentity:
                 },
             ),
         }
+
+    def set_attendance_pause(self, *args):
+        self.calls.append(("pause", args))
+        if args[1] == 404:
+            raise AttendancePauseUnavailable()
 
     def grant_qualification(self, *args, **kwargs):
         self.calls.append(("grant", args, kwargs))
@@ -213,6 +221,29 @@ class MembershipAdminServiceTest(unittest.TestCase):
             [{"member_id": 50, "name": "王示範"}, {"member_id": 70, "name": "甲離隊"}],
         )
         self.assertTrue(result["identity_writes_enabled"])
+
+    def test_administrators_pause_and_resume_attendance_reminders(self):
+        people = self.service.directory(ADMIN)["people"]
+        paused = {item["person_id"]: item["attendance_paused"] for item in people}
+        self.assertEqual(
+            paused, {"person_5": True, "person_6": False, "person_7": False}
+        )
+        change = self.service.change_attendance_pause
+        self.assertEqual(
+            change(ADMIN, "person_6", {"paused": True}),
+            {"person_id": "person_6", "paused": True},
+        )
+        change(ADMIN, "person_6", {"paused": False})
+        self.assertEqual(
+            self.identity.calls, [("pause", (1, 6, True)), ("pause", (1, 6, False))]
+        )
+        with self.assertRaises(PermissionDenied):
+            change(PLAYER, "person_6", {"paused": True})
+        for body in ({}, {"paused": "true"}, {"paused": 1}):
+            with self.assertRaises(InvalidArgument):
+                change(ADMIN, "person_6", body)
+        with self.assertRaisesRegex(MobileApiError, "unavailable"):
+            change(ADMIN, "person_404", {"paused": True})
 
     def test_qualification_changes_are_limited_to_affiliate_and_staff(self):
         with self.assertRaises(InvalidArgument):

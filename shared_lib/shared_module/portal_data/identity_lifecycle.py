@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ..push_trigger import drain_after_commit
+from .attendance_pause import paused_person_ids, store_pause
 from .domain import (
     AuthIdentity,
     AuthorizationError,
@@ -94,6 +95,7 @@ AUTHORITY_REVISIONS = frozenset(
         "0015_push_permission_reports",
         "0016_activation_push_tokens",
         "0017_notification_preferences",
+        "0018_attendance_pauses",
     }
 )
 PRE_AUTHORITY_REVISIONS = frozenset(
@@ -795,6 +797,7 @@ class IdentityLifecycleRepository:
                         >= timedelta(days=30),
                     }
                 )
+            paused = paused_person_ids(session)
             people = tuple(
                 {
                     "person_id": person.id,
@@ -804,6 +807,7 @@ class IdentityLifecycleRepository:
                     "status": person.portal_status,
                     "access_level": person.portal_access_level,
                     "version": person.version,
+                    "attendance_paused": person.id in paused,
                     "member_id": member.id if member else None,
                     "member": (
                         {
@@ -948,6 +952,16 @@ class IdentityLifecycleRepository:
                 return self._person(person, member)
         except IntegrityError as error:
             raise ConflictError("member creation conflict") from error
+
+    def set_attendance_pause(
+        self, actor_person_id: int, target_person_id: int, paused: bool
+    ) -> None:
+        """Pause or resume somebody's attendance reminders as administrator."""
+        with Session(self.engine) as session, session.begin():
+            self._require_admin(session, actor_person_id)
+            if session.get(PersonRecord, target_person_id) is None:
+                raise ConflictError("person not found")
+            store_pause(session, target_person_id, paused, actor_person_id, utc_now())
 
     def change_access(
         self,
@@ -2769,6 +2783,7 @@ class IdentityLifecycleRepository:
                 resolved_person_id = reply.person_id or by_member.get(reply.member_id)
                 if resolved_person_id is not None:
                     latest.setdefault((reply.game_id, resolved_person_id), reply.reply)
+            paused = paused_person_ids(session)
             attending = []
             not_attending = []
             unanswered = []
@@ -2795,7 +2810,7 @@ class IdentityLifecycleRepository:
                     attending.append(projection)
                 elif current_reply in (2, 5):
                     not_attending.append(projection)
-                if current_reply is not None:
+                if current_reply is not None or person.id in paused:
                     continue
                 prior_replies = tuple(
                     latest[(prior.id, person.id)]

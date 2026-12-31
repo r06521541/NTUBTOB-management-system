@@ -83,6 +83,7 @@ class PushDrainTest(unittest.TestCase):
             "0015_push_permission_reports",
             "0016_activation_push_tokens",
             "0017_notification_preferences",
+            "0018_attendance_pauses",
         ):
             result, _repository = self.run_drain(CONFIG, (revision,))
             self.assertEqual(result["status"], "completed")

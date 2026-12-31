@@ -190,6 +190,7 @@ class MobileApiRouteTest(unittest.TestCase):
         )
         self.revision = Mock(return_value=True)
         self.preference = SimpleNamespace(get=Mock(), choose=Mock())
+        self.pause = SimpleNamespace(get=Mock(), choose=Mock())
         self.client = create_app(
             Dependencies(
                 self.auth,
@@ -203,8 +204,26 @@ class MobileApiRouteTest(unittest.TestCase):
                 Mock(return_value=True),
                 self.apple_notifications,
                 notification_preference=self.preference,
+                attendance_pause=self.pause,
             )
         ).test_client()
+
+    def test_attendance_pause_is_the_callers_own(self):
+        self.pause.get.return_value = {"paused": False}
+        self.pause.choose.return_value = {"paused": True}
+        path = "/api/v1/me/attendance-pause"
+        headers = {"Authorization": "Bearer token"}
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertEqual(
+            self.client.get(path, headers=headers).get_json(), {"paused": False}
+        )
+        chosen = self.client.put(path, headers=headers, json={"paused": True})
+        self.assertEqual(chosen.get_json(), {"paused": True})
+        self.pause.choose.assert_called_once_with(self.principal, True)
+        rejected = self.client.put(
+            path, headers=headers, json={"paused": True, "person_id": "person_9"}
+        )
+        self.assertEqual(rejected.status_code, 422)
 
     def test_notification_preference_is_the_callers_own(self):
         answer = {"app_first": False, "app_reachable": True, "should_ask": True}
@@ -929,6 +948,16 @@ class MobileApiRouteTest(unittest.TestCase):
         )
         self.assertEqual(rejected.status_code, 422)
         membership.approve_identity.assert_not_called()
+        membership.change_attendance_pause.return_value = {"paused": True}
+        paused = client.put(
+            "/api/v1/admin/people/person_9/attendance-pause",
+            headers=headers,
+            json={"paused": True},
+        )
+        self.assertEqual(paused.status_code, 200)
+        membership.change_attendance_pause.assert_called_once_with(
+            self.principal, "person_9", {"paused": True}
+        )
         membership.review_messages.return_value = {"messages": []}
         membership.reply_to_applicant.return_value = {"messages": [1]}
         self.assertEqual(

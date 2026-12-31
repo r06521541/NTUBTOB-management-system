@@ -27,12 +27,14 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from ..mobile_api import utc_now
+from .attendance_pause import pauses_ready
 from .models import (
     AccessAuditRecord,
     AccountDeletionRequestRecord,
     AppleProviderCodeExchangeRecord,
     AppleProviderCredentialRecord,
     AppleProviderNotificationRecord,
+    AttendancePauseRecord,
     AuthIdentityRecord,
     IdentityReviewMessageRecord,
     IdentityReviewThreadRecord,
@@ -254,6 +256,13 @@ class AccountDeletionExecutor:
                 session.execute(
                     delete(MobileNotificationPreferenceRecord).where(
                         MobileNotificationPreferenceRecord.person_id == target_id
+                    )
+                )
+            # 0018 attendance pause; absent against older schemas.
+            if pauses_ready(session):
+                session.execute(
+                    delete(AttendancePauseRecord).where(
+                        AttendancePauseRecord.person_id == target_id
                     )
                 )
             if identity_ids:

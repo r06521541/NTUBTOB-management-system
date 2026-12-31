@@ -108,6 +108,9 @@ def run(
     is_current_team: Callable[[str], bool],
     minimum_players: int = DEFAULT_MINIMUM_PLAYERS,
 ) -> NudgeSummary:
+    # Whoever has not replied for a dozen games is no longer tracked, so an old
+    # pause must not outlive that and hide them once they reply again.
+    repository.release_lapsed_pauses(now)
     today = datetime.combine(
         now.astimezone(local_timezone).date(), time.min, tzinfo=local_timezone
     )

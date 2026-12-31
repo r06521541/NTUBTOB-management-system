@@ -90,6 +90,32 @@ class NotificationPreferenceService:
         }
 
 
+class AttendancePauseService:
+    """A person's own switch for attendance reminders."""
+
+    def __init__(self, repository, *, clock: Callable[[], datetime] = utc_now):
+        self.repository, self.clock = repository, clock
+
+    def get(self, principal: MobilePrincipal) -> dict:
+        return self._answer(lambda: self.repository.get(principal.person_id))
+
+    def choose(self, principal: MobilePrincipal, paused) -> dict:
+        if type(paused) is not bool:
+            raise InvalidArgument("paused must be a boolean")
+        return self._answer(
+            lambda: self.repository.choose(principal.person_id, paused, self.clock())
+        )
+
+    @staticmethod
+    def _answer(read) -> dict:
+        from .portal_data.attendance_pause import AttendancePauseUnavailable
+
+        try:
+            return {"paused": read()}
+        except AttendancePauseUnavailable:
+            raise MobileApiError("attendance pause is unavailable") from None
+
+
 class NotificationPublishingService:
     def __init__(
         self,

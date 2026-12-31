@@ -537,7 +537,8 @@ class PhaseCLifecyclePostgresTests(unittest.TestCase):
             report = self.repository.game_attendance_report(game_id)
         finally:
             event.remove(self.engine, "before_cursor_execute", record_query)
-        self.assertEqual(len(statements), 4)
+        # The fifth only checks whether the 0018 pause table exists.
+        self.assertEqual(len(statements), 5)
         self.assertEqual(report["attending"][0]["member_number"], 27)
         self.assertIsNone(report["not_attending"][0]["member_number"])
 
