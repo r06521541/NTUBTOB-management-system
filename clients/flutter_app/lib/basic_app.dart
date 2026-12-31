@@ -17,6 +17,7 @@ import 'membership_admin.dart';
 import 'event_management.dart';
 import 'identity_link.dart';
 import 'line_welcome.dart';
+import 'manual_game.dart';
 import 'local_preferences.dart';
 import 'notification_center.dart';
 import 'notification_preference.dart';
@@ -1256,6 +1257,7 @@ class _BasicBootstrapAppState extends State<BasicBootstrapApp>
                             SessionMembershipAdminClient(_api!.session),
                         eventManagement:
                             SessionEventManagementClient(_api!.session),
+                        manualGames: SessionManualGameClient(_api!.session),
                       ),
                     ),
                   )
@@ -1835,6 +1837,7 @@ class BasicGamesView extends StatefulWidget {
     this.recipientDirectory,
     this.membershipAdmin,
     this.eventManagement,
+    this.manualGames,
     this.notificationPreference,
     this.attendancePause,
   });
@@ -1866,6 +1869,9 @@ class BasicGamesView extends StatefulWidget {
 
   /// Officer event management; shown to officers and administrators.
   final EventManagementClient? eventManagement;
+
+  /// Adding games the league site does not list; same people as events.
+  final ManualGameClient? manualGames;
 
   /// Where game invitations should reach this person. Null hides it.
   final NotificationPreferenceClient? notificationPreference;
@@ -2321,17 +2327,32 @@ class _BasicGamesViewState extends State<BasicGamesView> {
           ),
         ),
     ];
-    final canManageEvents = widget.online &&
-        widget.eventManagement != null &&
-        widget.person.accessLevel != AccessLevel.basic;
+    final isManager =
+        widget.online && widget.person.accessLevel != AccessLevel.basic;
+    final canManageEvents = isManager && widget.eventManagement != null;
+    final canAddGames = isManager && widget.manualGames != null;
     final accountEntries = <Widget>[
       _AccountProfileHeader(
         person: widget.person,
         lastSyncedAt: widget.lastSyncedAt,
         online: widget.online,
       ),
-      if ((_isAdmin && widget.membershipAdmin != null) || canManageEvents)
+      if ((_isAdmin && widget.membershipAdmin != null) ||
+          canManageEvents ||
+          canAddGames)
         _AccountMenuGroup(label: '管理', children: [
+          if (canAddGames)
+            _AccountMenuTile(
+              key: const ValueKey('manual-game-entry'),
+              icon: Icons.sports_baseball_outlined,
+              title: '新增比賽',
+              subtitle: '友誼賽，或官網還沒登的聯盟臨時賽',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => ManualGamePage(
+                    client: widget.manualGames!,
+                    eventManagement: widget.eventManagement),
+              )),
+            ),
           if (canManageEvents)
             _AccountMenuTile(
               key: const ValueKey('event-management-entry'),

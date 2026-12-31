@@ -186,13 +186,14 @@
 4. 費用：staging drain 已改每 5 分鐘（2026-12-16）；可再考慮清舊映像檔（正式專案約 10 GB）與刪暫停的 `Test` Scheduler。
 5. 持久管理員權限 cutover、Event 功能上線，依需要另排。
 6. iOS 上傳前改用 Xcode 27（Apple 2027-04 起要求）。
-7. 手動新增比賽（後端程式在 main、尚未上線；App 表單待接。要求是不和聯盟爬蟲的比賽打架）：
+7. 手動新增比賽（後端與 App 表單程式在 main、尚未上線。要求是不和聯盟爬蟲的比賽打架）：
    - 來源放獨立新表 `manual_games`（migration `0019`；友誼賽／聯盟臨時賽、建立者、去重 key、`adopted_at`），`games` 不加
      欄位。聯盟比賽 `id`、取消者與原因這次不做。
    - 友誼賽完全不參與同步配對。臨時賽在官網出現前不取消；官網同一天同隊伍出現時併入原紀錄、保留回覆，時間不同走
      異動通知；先配一般聯盟比賽，數量不符就不動並通知幹部；登在別天就照常新增並通知幹部確認。
    - 當天縮減的通知與每週賽程要包含手動比賽；讀不到 `manual_games` 時中止同步並告警。
    - `POST /api/v1/officer/games` 與選項 API，權限同活動管理。改時間不做，要取消後重建。
+   - App 入口在「我的 → 管理 → 新增比賽」。友誼賽建好後可接著建活動（聚餐等）；比賽與活動沒有關聯，各自收回覆。
    - 新版 `update-game-schedule` 一定要先部署，才能套 migration 與開放新增；之後也不能切回舊版（會取消手動比賽）。
    - 上線順序（各需 Owner 核准）：先部署接受 0019 的 web-portal、mobile-api、`mobile-push-drain`，以及新的 notify cron 與
      `update-game-schedule` → 依 [`portal-data-0018-to-0019`](../operations/sql/portal-data-0018-to-0019.sql)
