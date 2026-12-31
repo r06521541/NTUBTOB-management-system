@@ -150,6 +150,7 @@ class ManualGamePage extends StatefulWidget {
     super.key,
     required this.client,
     this.eventManagement,
+    this.onCreated,
     this.clock = DateTime.now,
   });
 
@@ -157,6 +158,9 @@ class ManualGamePage extends StatefulWidget {
 
   /// Lets a friendly continue into an event for the meal afterwards.
   final EventManagementClient? eventManagement;
+
+  /// The game now exists; the calendar should be read again.
+  final VoidCallback? onCreated;
   final DateTime Function() clock;
 
   @override
@@ -229,7 +233,9 @@ class _ManualGamePageState extends State<ManualGamePage> {
     FocusScope.of(context).unfocus();
     try {
       await widget.client.create(draft, _key!);
-      if (mounted) setState(() => _created = draft);
+      if (!mounted) return;
+      setState(() => _created = draft);
+      widget.onCreated?.call();
     } on Object catch (error) {
       if (!mounted) return;
       final failure = error is ManualGameException
@@ -457,7 +463,7 @@ class _ManualGamePageState extends State<ManualGamePage> {
           Text(
               '${formatEventTime(game.startAt)} vs ${game.opponent} @${game.location}'),
           const SizedBox(height: 4),
-          Text('發出邀請後，賽程裡才會看到這場。', style: muted),
+          Text('這場會先以灰色出現在行事曆，發出邀請後大家才能回覆。', style: muted),
           if (askEvent) ...[
             const SizedBox(height: 8),
             Text('比賽的出席會另外詢問，活動只要排聚餐和其他行程就好。', style: muted),

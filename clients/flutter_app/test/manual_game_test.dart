@@ -16,6 +16,7 @@ class FakeGames implements ManualGameClient {
   final sent = <(ManualGameDraft, String)>[];
   final failures = <ManualGameException>[];
   var optionFailures = 0;
+  var reloads = 0;
   var _keys = 0;
 
   @override
@@ -52,7 +53,10 @@ Future<void> _open(WidgetTester tester, FakeGames games,
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(MaterialApp(
       home: ManualGamePage(
-          client: games, eventManagement: events, clock: () => _now)));
+          client: games,
+          eventManagement: events,
+          onCreated: () => games.reloads++,
+          clock: () => _now)));
   await tester.pumpAndSettle();
 }
 
@@ -179,12 +183,14 @@ void main() {
     expect(games.sent[1].$2, games.sent[0].$2);
     expect(games.sent[1].$1.home, isTrue);
 
+    expect(games.reloads, 0);
     // A clear refusal unlocks the form; other content gets its own key.
     await _tap(tester, _key('game-side-away'));
     await send();
     expect(games.sent[2].$1.home, isFalse);
     expect(games.sent[2].$2, isNot(games.sent[0].$2));
     expect(_key('game-created'), findsOneWidget);
+    expect(games.reloads, 1);
   });
 
   testWidgets('an unavailable server shows why and can be retried',

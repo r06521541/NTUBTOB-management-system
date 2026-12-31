@@ -1642,7 +1642,25 @@ void main() {
       SecureIds(),
     ).games();
     expect(games.map((game) => game.id), ['g1', 'g2']);
-    expect(transport.calls.last.$2, '/games?cursor=next');
+    expect(
+        transport.calls.last.$2, '/games?include_uninvited=true&cursor=next');
+  });
+
+  test('a game is open for replies unless the server or cache says otherwise',
+      () {
+    const open = {
+      'id': 'game_1',
+      'start_at': '2027-01-10T01:00:00Z',
+      'duration_minutes': null,
+      'location': null,
+      'home_team': null,
+      'away_team': null,
+    };
+    expect(Game.fromJson(open).invited, isTrue);
+    expect(Game.fromJson({...open, 'invited': true}).invited, isTrue);
+    final closed = Game.fromJson({...open, 'invited': false});
+    expect(closed.invited, isFalse);
+    expect(Game.fromJson(closed.toJson()).invited, isFalse);
   });
 
   test('events parses ordered activities and follows canonical pagination',
