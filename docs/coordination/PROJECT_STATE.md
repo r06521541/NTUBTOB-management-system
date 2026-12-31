@@ -7,6 +7,9 @@
 
 - 2026-12-31 部署 main `65376ec`（暫停出席提醒 #387、有推播才觸發 #388、手動新增比賽與未邀請比賽 #389），
   接著 Owner 套用 0018、0019；這一段是現行版本，下面各段是歷史：
+  - 同日 `web-portal`、`mobile-api` 再部署三次、env 不變，現行為 main `b5abf3e` 的 `web-portal-00013-j9r`、
+    `mobile-api-00013-vsp`（活動放入比賽 #393、Portal 取消未邀請的比賽 #395、取消活動時一併取消友誼賽 #397、刪除草稿
+    活動 #399）。回復：切回 `web-portal-00012-ktm`、`mobile-api-00012-zdc`，不用動 DB。
   - `web-portal-00010-m2m`、`mobile-api-00011-bjn`、`notify-cronjob-service-00019-zl2`、
     `game-broadcast-service-00038-82v`、`update-game-schedule-00031-fuh`；`mobile-push-drain` image `sha256:0127330e…`。
   - 前一版依序為 `00009-6pk`、`00010-4n4`、`00018-xwk`、`00037-9j2`、`00030-col`、`sha256:3ec03803…`。其中 web-portal、
@@ -15,9 +18,10 @@
   - 五個服務都設了 `MOBILE_PUSH_DRAIN_JOB`；Owner 實測送出後約 20 秒寄出。Scheduler
     `mobile-push-drain-every-5-minutes` 已改為每小時，只當備援（名稱沒改）。立刻啟動若失敗，最多晚一小時送達。
     回復：排程改回 `*/5 * * * *`。
-  - `envs/*/.env.yaml` 還沒有 `MOBILE_PUSH_DRAIN_JOB`（部署時另外加上）：下次部署 web-portal、notify cron、
-    game-broadcast、update-game-schedule 前要補，否則推播會變成每小時才送。
-  - 待確認：新版賽程同步、取消通知與邀請的第一次排程執行（2026-12-31 16:00、16:30、17:30）。
+  - web-portal、notify cron、game-broadcast、update-game-schedule 的 `.env.yaml` 已補上 `MOBILE_PUSH_DRAIN_JOB`；
+    mobile-api 的設定只在服務上。
+  - 2026-12-31 16:00 同步、16:30 取消通知、17:30 邀請都正常執行，手動友誼賽沒有被同步取消。當天沒有需要發的通知，
+    新版實際發出邀請與取消通知還沒驗證。
 - 聯盟賽程快照備援（暫時方案，#355）：2026-12-23 起聯盟網站對 Cloud Run 回「One moment, please...」防機器人頁
   （Owner 已聯絡聯盟放行）。
   - 2026-12-23 部署 main `4f5baaf` → `game-crawl-00015-lew`（100%）。用 gcloud `--update-env-vars` 只加
@@ -139,7 +143,6 @@
 
 ## 已在 main、尚未上線
 
-- App（等 build 15）：新增比賽表單 #390、行事曆以灰色顯示未邀請的比賽 #391、暫停出席提醒的開關 #387。後端都已上線。
 - 下一個 migration（`0020` 以後）上線前，同樣要先部署接受新 revision 的 web-portal、mobile-api 與 drain job，
   否則 Portal 的權限檢查會讓所有人無法登入。
 - Event 通知與 guest-player 生命週期、持久管理員權限（尚未 cutover）。
@@ -182,6 +185,11 @@
 - 1.0.0(14)：main `eb5652c`（選 Apple 登入時詢問有沒有加入 LINE 官方帳號 #383；比賽邀請以 App 為主的詢問、開關與
   幹部統計 #384），2026-12-31 簽署 workflow run 52884101910 上傳（workflow 成功；TestFlight 處理狀態待 Owner 確認）。
   第一次 run 52881738988 因 GitHub macOS runner 容量不足未啟動就取消，沒有簽署或上傳。
+- 1.0.0(15)：main `5247520`（新增比賽 #390、行事曆灰色比賽 #391、暫停出席提醒 #387），2026-12-31 簽署 workflow
+  run 52891998646 上傳；Owner 已安裝並新增友誼賽成功。
+- 1.0.0(16)：main `ddf3c5d`（活動放入比賽 #394），2026-12-31 run 52900906415 上傳；Owner 驗收後提出的修改都在 build 17。
+- 1.0.0(17)：main `b5abf3e`（只能加入活動時間內的比賽 #396、行事曆自動更新 #398、一併取消友誼賽 #400、刪除草稿 #401），
+  2026-12-31 run 52934945629 上傳（workflow 成功；待 Owner 驗收）。
 - Android：Closed Testing 的 Gradle、release contract 與 App 設定載入仍限定 staging，也還沒接推播；待另開 PR。
 - 匿名 crash reporting 預設關閉、只存本機；尚無上傳端。
 
@@ -191,14 +199,14 @@
    帳號走過 App 申請 → Portal 執行，log 正常；App 是否顯示「帳號已刪除完成」待 Owner 確認。
 2. 隱私說明草稿 [`MOBILE_PRIVACY_DRAFT`](../releases/MOBILE_PRIVACY_DRAFT.md) 同步「30 天內完成」與保留範圍；
    正式隱私政策、保存期限與商店隱私問卷尚未決定。
-3. 正式 App 上線（DEC-117）：驗收 1.0.0(14) → 開放隊友並建 20:00 未回覆提醒 Scheduler（Owner 核准）。
+3. 正式 App 上線（DEC-117）：驗收 1.0.0(17) → 開放隊友並建 20:00 未回覆提醒 Scheduler（Owner 核准）。
 3a. App Store 上架（Unlisted 發布）：缺口、分工與順序見 [`APP_STORE_LAUNCH_PLAN`](../releases/APP_STORE_LAUNCH_PLAN.md)。
    Apple 登入已於 2026-12-30 在正式環境驗收；Google 登入改為隱藏、只支援 iPhone（build 13）。
    剩聯絡資料與商店資料。
 4. 費用：staging drain 已改每 5 分鐘（2026-12-16）；可再考慮清舊映像檔（正式專案約 10 GB）與刪暫停的 `Test` Scheduler。
 5. 持久管理員權限 cutover、Event 功能上線，依需要另排。
 6. iOS 上傳前改用 Xcode 27（Apple 2027-04 起要求）。
-7. 手動新增比賽（後端 2026-12-31 上線；App 表單等 build 15，還沒對正式後端測過。要求是不和聯盟爬蟲的比賽打架）：
+7. 手動新增比賽（2026-12-31 上線，App 表單在 build 15，Owner 已實測新增友誼賽。要求是不和聯盟爬蟲的比賽打架）：
    - 來源放獨立新表 `manual_games`（migration `0019`；友誼賽／聯盟臨時賽、建立者、去重 key、`adopted_at`），`games` 不加
      欄位。聯盟比賽 `id`、取消者與原因這次不做。
    - 友誼賽完全不參與同步配對。臨時賽在官網出現前不取消；官網同一天同隊伍出現時併入原紀錄、保留回覆，時間不同走
@@ -206,10 +214,12 @@
    - 當天縮減的通知與每週賽程要包含手動比賽；讀不到 `manual_games` 時中止同步並告警。
    - `POST /api/v1/officer/games` 與選項 API，權限同活動管理。改時間不做，要取消後重建。
    - App 入口在「我的 → 管理 → 新增比賽」。友誼賽建好後可接著建活動（聚餐等）。
-   - 活動可以放入比賽（Owner 2026-12-31 核定；後端與 App 程式都在 main、尚未上線）：`POST /officer/events/{id}/games`，
+   - 活動可以放入比賽（Owner 2026-12-31 核定；已上線，App 在 build 16）：`POST /officer/events/{id}/games`，
      沿用既有 `activities.game_id`，不需 migration。一個活動可放多場；標題與時間跟著比賽；回覆就是比賽的回覆；移出或
      取消活動不取消比賽；未邀請的比賽可先放，邀請發出後才能回覆。
-7a. App 行事曆先顯示尚未邀請的比賽：`GET /games?include_uninvited=true` 已上線，App 端等 build 15。只在行事曆以灰色
+   - 取消活動時可勾選一併取消裡面還沒開打的友誼賽（App build 17；聯盟比賽不行）。16:30 之後才取消、且隔天 16:30 前開打的
+     比賽趕不上取消通知。草稿可永久刪除，但在 Portal 個別調整過邀請名單的不行（稽核紀錄不可刪）。
+7a. App 行事曆先顯示尚未邀請的比賽：`GET /games?include_uninvited=true` 已上線，App 端在 build 15。只在行事曆以灰色
    顯示、不能回覆。
 8. 帳號開通通知（E4，Owner 2026-12-13 核定、2026-12-24 選「推播＋一鍵重新登入」）：已上線（服務 2026-12-24、
    0016 於 2026-12-28、App build 11）。2026-12-28 Owner 以審核碼帳號驗過開通推播。之後加上幹部回覆推播
@@ -220,7 +230,7 @@
    - 點推播打開 App 會顯示「你已經通過了！」，再用同樣方式登入一次。不做免登入直接進入（需要新的長效憑證）。
 9. 刪除完成通知（E6）：申請刪除時說明「30 天內完成、完成後自動登出」，並要求填 email，完成後寄信、寄出即刪。
    待 Owner 選寄信服務（Gmail API 或 SendGrid 等，需新 Secret）；需 migration 與隱私說明更新。
-10. 暫停出席提醒（Owner 2026-12-14 核定）：後端與 Portal 2026-12-31 上線；App 開關等 build 15。
+10. 暫停出席提醒（Owner 2026-12-14 核定）：後端與 Portal 2026-12-31 上線；App 開關在 build 15。
    給出國、長期不能打的人。
    - 「待追蹤」＝近 12 場（已邀請、未取消）有回過一次、這場還沒回覆、且沒有暫停的人；未回覆提醒、人數警示、出席報表共用。
      比賽邀請、取消、異動等通知不受影響。
