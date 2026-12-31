@@ -77,6 +77,7 @@ EVENT_LIFECYCLE_REVISIONS = frozenset(
         "0015_push_permission_reports",
         "0016_activation_push_tokens",
         "0017_notification_preferences",
+        "0018_attendance_pauses",
     }
 )
 MAX_EVENT_NOTIFICATION_RECIPIENTS = 500

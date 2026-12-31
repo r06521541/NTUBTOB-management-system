@@ -43,6 +43,7 @@ class Dependencies:
     events: object | None = None
     review_code_login: object | None = None
     notification_preference: object | None = None
+    attendance_pause: object | None = None
 
 
 def create_app(dependencies: Dependencies) -> Flask:
@@ -512,6 +513,21 @@ def create_app(dependencies: Dependencies) -> Flask:
         body = json_body({"choice"})
         return jsonify(notification_preferences().choose(principal, body.get("choice")))
 
+    def attendance_pauses():
+        if dependencies.attendance_pause is None:
+            raise MobileApiError("attendance pause is unavailable")
+        return dependencies.attendance_pause
+
+    @app.get("/api/v1/me/attendance-pause")
+    def attendance_pause():
+        return jsonify(attendance_pauses().get(authenticate()))
+
+    @app.put("/api/v1/me/attendance-pause")
+    def choose_attendance_pause():
+        principal = authenticate()
+        body = json_body({"paused"})
+        return jsonify(attendance_pauses().choose(principal, body.get("paused")))
+
     @app.get("/api/v1/me/account-deletion")
     def account_deletion_status():
         service = account_deletion_service()
@@ -724,6 +740,15 @@ def create_app(dependencies: Dependencies) -> Flask:
         )
         return jsonify(
             membership().change_qualification(authenticate(), person_key, body)
+        )
+
+    @app.put("/api/v1/admin/people/<person_key>/attendance-pause")
+    def admin_change_attendance_pause(person_key):
+        principal = authenticate()
+        return jsonify(
+            membership().change_attendance_pause(
+                principal, person_key, json_body({"paused"})
+            )
         )
 
     @app.post("/api/v1/admin/people/<person_key>/guest")

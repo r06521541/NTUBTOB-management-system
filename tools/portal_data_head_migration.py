@@ -1,4 +1,4 @@
-"""Review artifacts for production portal-data upgrades (0009 -> 0014 -> ... -> 0017).
+"""Review artifacts for production portal-data upgrades (0009 -> 0014 -> ... -> 0018).
 
 ``render`` writes each upgrade SQL from the Alembic migrations; ``verify``
 checks them and the hand-written read-only checks against their checksums.
@@ -23,7 +23,7 @@ from alembic.script import ScriptDirectory
 ROOT = Path(__file__).resolve().parents[1]
 SQL_DIR = ROOT / "docs" / "operations" / "sql"
 # Latest revision in the repository; later migrations ship in their own artifacts.
-EXPECTED_HEAD = "0017_notification_preferences"
+EXPECTED_HEAD = "0018_attendance_pauses"
 LOCAL_URL = (
     "postgresql+psycopg2://portal_local:local-only-password@"
     "127.0.0.1:55432/ntubtob_portal_local"
@@ -81,7 +81,11 @@ HEAD_0014 = Plan("0009_event_management_writes", "0014_mobile_push_fcm")
 HEAD_0015 = Plan("0014_mobile_push_fcm", "0015_push_permission_reports")
 HEAD_0016 = Plan("0015_push_permission_reports", "0016_activation_push_tokens")
 HEAD_0017 = Plan("0016_activation_push_tokens", "0017_notification_preferences")
-PLANS = {plan.target[:4]: plan for plan in (HEAD_0014, HEAD_0015, HEAD_0016, HEAD_0017)}
+HEAD_0018 = Plan("0017_notification_preferences", "0018_attendance_pauses")
+PLANS = {
+    plan.target[:4]: plan
+    for plan in (HEAD_0014, HEAD_0015, HEAD_0016, HEAD_0017, HEAD_0018)
+}
 # The 0009 -> 0014 names stay importable for existing callers.
 ARTIFACT, PRECHECK, POSTCHECK = (
     HEAD_0014.artifact,
@@ -216,7 +220,7 @@ def verify_artifacts() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=("render", "verify"))
-    parser.add_argument("target", nargs="?", choices=tuple(PLANS), default="0017")
+    parser.add_argument("target", nargs="?", choices=tuple(PLANS), default="0018")
     args = parser.parse_args()
     if args.action == "render":
         plan = PLANS[args.target]

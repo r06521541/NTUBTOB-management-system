@@ -32,6 +32,10 @@
     {% if not identity_maintenance_enabled %}<p class="portal-hint" role="status">目前只能查看，資料維護功能還沒開啟。</p>{% endif %}
   </form>
 </section>
+<section class="portal-card portal-roster-card"><div class="portal-card-top"><h2>出席提醒</h2><span class="portal-badge {{ 'portal-badge-pending' if person.attendance_paused else 'portal-badge-attending' }}">{{ '已暫停' if person.attendance_paused else '正常提醒' }}</span></div>
+  <p class="portal-hint">給出國或長期不能打的隊友。暫停後不會提醒他回覆出席，也不列入待追蹤；比賽邀請和取消等通知照常。連續 12 場沒回覆會自動解除，之後他一回覆就恢復提醒。</p>
+  <form class="portal-form" method="post" action="{{ url_for('change_person_attendance_pause', person_id=person.person_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="portal-button portal-button-secondary" name="action" value="{{ 'resume' if person.attendance_paused else 'pause' }}" type="submit">{{ '恢復提醒' if person.attendance_paused else '暫停提醒' }}</button></form>
+</section>
 {% if can_change_access %}<section class="portal-card portal-roster-card"><h2>變更平台權限</h2>
   {% if person.access_level in ['basic','officer'] and person.person_id != session.person_id %}{% set target_access = 'officer' if person.access_level == 'basic' else 'basic' %}
   <form class="portal-form" method="post" action="{{ url_for('change_person_access', person_id=person.person_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="request_id" value="{{ 'person-access-' ~ person.person_id ~ '-' ~ target_access if fictional_access_reason else 'person-access-' ~ person.person_id ~ '-' ~ request_nonce }}"><label>原因<input name="reason" minlength="3" maxlength="300"{% if fictional_access_reason %} value="{{ fictional_access_reason }}" readonly{% endif %} required></label><button class="portal-button portal-button-primary" name="action" value="{{ 'promote_officer' if person.access_level == 'basic' else 'demote_basic' }}" type="submit">{{ '指派為幹部' if person.access_level == 'basic' else '解除幹部' }}</button></form>

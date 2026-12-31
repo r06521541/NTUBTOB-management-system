@@ -1913,7 +1913,8 @@ class _ReportContentsState extends State<_ReportContents> {
               '觀察近 ${report.historyGames} / ${report.historyLimit} 場・${_rateLabel(report.minimumResponseRate)}',
               style: textTheme.bodyMedium),
         const SizedBox(height: 8),
-        Text('待追蹤：本場還沒回覆，但近期至少回過 1 場。依回覆率由高到低排列，只計算系統裡有紀錄的賽事。', style: muted),
+        Text('待追蹤：本場還沒回覆，但近期至少回過 1 場；暫停提醒的人不列入。依回覆率由高到低排列，只計算系統裡有紀錄的賽事。',
+            style: muted),
         if (unanswered.isEmpty)
           Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
