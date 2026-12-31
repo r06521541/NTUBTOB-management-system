@@ -40,6 +40,7 @@ class FakeEvents implements EventManagementClient {
   final gameFailures = <EventActionException>[];
   final cancelled = <(String, List<String>)>[];
   final cancelFailures = <EventActionException>[];
+  final deleteFailures = <EventActionException>[];
   var _ids = 0;
 
   @override
@@ -83,6 +84,12 @@ class FakeEvents implements EventManagementClient {
     cancelled.add((requestId, gameIds));
     if (cancelFailures.isNotEmpty) throw cancelFailures.removeAt(0);
     return event = fakeEvent(status: 'cancelled', version: 3);
+  }
+
+  @override
+  Future<void> deleteDraft(String eventId) async {
+    calls.add('delete');
+    if (deleteFailures.isNotEmpty) throw deleteFailures.removeAt(0);
   }
 
   @override
@@ -508,6 +515,53 @@ void main() {
     expect(client.cancelled[2].$1, isNot(client.cancelled[0].$1));
     expect(client.cancelled[2].$2, isEmpty);
     expect(find.text('已取消'), findsOneWidget);
+  });
+
+  testWidgets('only a draft can be deleted, with two taps', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(500, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final client = FakeEvents(fakeEvent())
+      ..deleteFailures
+          .add(const EventActionException('不確定', unknownOutcome: true));
+    await tester
+        .pumpWidget(MaterialApp(home: EventManagementPage(client: client)));
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.byKey(const ValueKey('managed-event_4')));
+
+    await _tapVisible(tester, find.text('刪除這個草稿'));
+    expect(client.calls, isNot(contains('delete')));
+    await _tapVisible(tester, find.text('再次確認，刪除草稿'));
+    expect(find.byType(ManagedEventPage), findsOneWidget);
+    await _tapVisible(tester, find.text('刪除這個草稿'));
+    await _tapVisible(tester, find.text('再次確認，刪除草稿'));
+    expect(client.calls.where((call) => call == 'delete'), hasLength(2));
+    // Back on the list, which was read again.
+    expect(find.byType(ManagedEventPage), findsNothing);
+    expect(client.calls.last, 'list');
+
+    client.event = fakeEvent(status: 'published');
+    await _tapVisible(tester, find.byKey(const ValueKey('managed-event_4')));
+    expect(find.byKey(const ValueKey('managed-event-delete')), findsNothing);
+  });
+
+  test('session client deletes drafts and explains refusals', () async {
+    final transport = QueueTransport();
+    final api = await apiFor(transport, MemoryStore());
+    final client =
+        SessionEventManagementClient(api.session, loadGames: api.games);
+    transport.responses.add(const ApiResponse(204, null));
+    await client.deleteDraft('event_4');
+    final (method, path, _, body) = transport.calls.last;
+    expect((method, path, body), ('DELETE', '/officer/events/event_4', null));
+    for (final (status, message) in [(409, '已經發布'), (405, '暫時無法使用')]) {
+      transport.responses.add(ApiResponse(status, const {
+        'error': {'code': 'any'}
+      }));
+      await expectLater(
+          client.deleteDraft('event_4'),
+          throwsA(isA<EventActionException>()
+              .having((e) => e.message, 'message', contains(message))));
+    }
   });
 
   test('cancelling names games only when some were chosen', () async {
