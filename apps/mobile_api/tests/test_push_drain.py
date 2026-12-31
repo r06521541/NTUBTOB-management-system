@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 from cryptography.fernet import Fernet
+from sqlalchemy.exc import OperationalError
 
 from apps.mobile_api import push_drain
 
@@ -116,6 +117,34 @@ class PushDrainTest(unittest.TestCase):
                 result, repository = self.run_drain(CONFIG, revisions)
             self.assertEqual(result, {"status": "revision_mismatch"})
             self.assertEqual(repository.drained, 0)
+
+    def run_with_lock_error(self, pgcode):
+        engine, repository = engine_at(("0014_mobile_push_fcm",)), Repository()
+        connection = engine.connect.return_value.__enter__.return_value
+        refused = Exception("lock")
+        refused.pgcode = pgcode
+
+        def execute(statement, *_args):
+            if "pg_advisory_xact_lock" in str(statement):
+                raise OperationalError("lock", {}, refused)
+
+        connection.execute.side_effect = execute
+        # A MagicMock context manager would otherwise swallow the error.
+        engine.connect.return_value.__exit__.return_value = False
+        connection.begin.return_value.__exit__.return_value = False
+        return repository, lambda: push_drain.run(
+            engine, repository, CONFIG, session_factory=lambda: MagicMock()
+        )
+
+    def test_a_run_that_cannot_get_the_lock_sends_nothing(self):
+        repository, run = self.run_with_lock_error(push_drain.LOCK_NOT_AVAILABLE)
+        with self.assertLogs("mobile_push_drain", "ERROR"):
+            self.assertEqual(run(), {"status": "busy"})
+        self.assertEqual(repository.drained, 0)
+        repository, run = self.run_with_lock_error("08006")
+        with self.assertRaises(OperationalError):
+            run()
+        self.assertEqual(repository.drained, 0)
 
     def test_entry_point_has_no_import_time_side_effects(self):
         source = Path(push_drain.__file__).read_text(encoding="utf-8")

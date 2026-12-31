@@ -407,6 +407,9 @@ class AppleAdminApprovalPostgresTests(unittest.TestCase):
             )
 
     def test_apple_new_person_approval_and_dashboard_without_legacy_rows(self):
+        started = patch("shared_lib.shared_module.push_trigger.start_push_drain")
+        start = started.start()
+        self.addCleanup(started.stop)
         identity_id = self.pending()
         dashboard = self.repository.admin_dashboard(self.admin_person_id)
         item = next(
@@ -424,12 +427,16 @@ class AppleAdminApprovalPostgresTests(unittest.TestCase):
         self.assertEqual(principal.identity.provider, "apple")
         self.assertEqual(principal.person.access_level, "basic")
         self.assertEqual(principal.qualifications, frozenset({"affiliate"}))
+        start.assert_called_once_with()
         with self.engine.connect() as connection:
             self.assertEqual(
                 connection.scalar(text("SELECT count(*) FROM ntubtob.line_users")), 0
             )
 
     def test_apple_existing_member_approval_is_idempotent_and_preserves_line(self):
+        started = patch("shared_lib.shared_module.push_trigger.start_push_drain")
+        start = started.start()
+        self.addCleanup(started.stop)
         identity_id = self.pending()
         principal = self.repository.approve_member(
             self.admin_person_id,
@@ -447,6 +454,7 @@ class AppleAdminApprovalPostgresTests(unittest.TestCase):
         )
         self.assertEqual(principal.person.id, self.admin_person_id)
         self.assertEqual(again.person.id, principal.person.id)
+        start.assert_called_once_with()
         self.assertIsNotNone(
             self.repository.resolve_line_principal("fake-admin-subject")
         )

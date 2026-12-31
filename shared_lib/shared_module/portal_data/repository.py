@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ..push_trigger import drain_after_commit
 from ..settings import local_timezone
 from .domain import (
     ACCESS_LEVELS,
@@ -1754,6 +1755,7 @@ class PostgresTeamPortalRepository:
                     )
                 )
                 # The push worker drains this like officer notifications.
+                drain_after_commit(session)
                 session.add(
                     MobileNotificationDeliveryRecord(
                         notification_id=notification.id,
@@ -2344,6 +2346,7 @@ class PostgresTeamPortalRepository:
                 identity.person_id = person.id
                 identity.status = "linked"
                 identity.updated_at = now
+                drain_after_commit(session)
                 for qualification in qualifications:
                     require_choice(qualification, QUALIFICATIONS, "qualification")
                     if qualification == "guest_player":

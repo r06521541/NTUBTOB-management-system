@@ -8,6 +8,7 @@ from sqlalchemy import Engine, and_, func, or_, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from ..push_trigger import drain_after_commit
 from .attendance_pause import paused_person_ids, store_pause
 from .domain import (
     AuthIdentity,
@@ -1399,6 +1400,7 @@ class IdentityLifecycleRepository:
         identity.person_id = person.id
         identity.status = "linked"
         identity.updated_at = now
+        drain_after_commit(session)
         if legacy is not None:
             legacy.member_id = member.id
             legacy.ignored = False
@@ -1580,6 +1582,7 @@ class IdentityLifecycleRepository:
                 identity.person_id = person.id
                 identity.status = "linked"
                 identity.updated_at = now
+                drain_after_commit(session)
                 if identity.provider == "line":
                     legacy = session.scalar(
                         select(LegacyLineUserRecord)
@@ -2319,6 +2322,7 @@ class IdentityLifecycleRepository:
                 created_at=now,
             )
             session.add(message)
+            drain_after_commit(session)
             if role == "applicant":
                 thread.last_applicant_message_at = now
                 self._alert_admins_in_app(session, identity, now)

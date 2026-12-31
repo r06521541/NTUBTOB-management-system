@@ -1,7 +1,7 @@
 """FCM push delivery: token encryption, a bounded sender and an outbox drain.
 
-Nothing here runs at import time. The drain is meant for a single scheduled
-caller; per-device attempts are recorded so a retry never resends to a device
+Nothing here runs at import time. The drain needs one caller at a time (the job
+holds a lock); per-device attempts are recorded so a retry never resends to a device
 that already received the notification.
 """
 

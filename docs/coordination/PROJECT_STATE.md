@@ -115,6 +115,10 @@
 
 ## 已在 main、尚未上線
 
+- 有推播才觸發 drain：寫入待推播的交易 commit 後，立刻啟動 `MOBILE_PUSH_DRAIN_JOB` 指定的 job；沒設定就照舊只靠排程。
+  上線順序（逐項核准）：先部署 `mobile-push-drain`（含防重複推播的鎖）→ 確認各服務帳號對該 job 有 `roles/run.invoker`
+  → 部署 mobile-api、web-portal、game-broadcast、notify-cronjob、update-game-schedule 並設定這個變數 → 驗收後排程改每小時。
+  回復：拿掉變數、排程改回每 5 分鐘。
 - 下一個 migration（`0017` 以後）上線前，同樣要先部署接受新 revision 的 web-portal、mobile-api 與 drain job，
   否則 Portal 的權限檢查會讓所有人無法登入。
 - Portal 核可非會員時暱稱必填的提示（#378）：待下次 web-portal 部署。

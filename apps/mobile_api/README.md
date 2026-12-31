@@ -70,10 +70,18 @@ it accepts only uniquely owned, explicit `fake` provider tokens. With the key
 `fcm` tokens and stores them encrypted.
 
 Push sending is a separate Cloud Run Job running `python push_drain.py` from this
-image on a schedule. Each run checks for revision `0014_mobile_push_fcm`, sends
+image. Each run checks for revision `0014_mobile_push_fcm`, sends
 one bounded batch (`MOBILE_PUSH_DRAIN_LIMIT`, default 20, max 100) through FCM
 HTTP v1 for `MOBILE_PUSH_FCM_PROJECT` using the job's service account, and exits.
-The scheduler interval is the retry backoff. Logs carry only counts.
+A database lock lets one run send at a time. Logs carry only counts.
+
+Every service that creates a push starts the job right after its transaction
+commits (`shared_module.push_trigger`) when `MOBILE_PUSH_DRAIN_JOB` is set to
+`projects/<project>/locations/<region>/jobs/<job>`; its service account needs
+`roles/run.invoker` on that job. Unset, nothing is started. A failed start is only
+logged, so keep a slow schedule on the job: it delivers what is left, and its
+interval is the retry backoff. Each run is billed for at least one minute.
+Deploy the job with the lock before setting the variable on any service.
 
 Package the current `shared_lib-0.0.1.tar.gz` under `dist/` before an authorized
 build. This task does not build, deploy, bind Secret Manager, change IAM or

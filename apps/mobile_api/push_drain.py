@@ -1,7 +1,8 @@
-"""Scheduled Cloud Run Job: send pending FCM pushes once, then exit.
+"""Cloud Run Job: send pending FCM pushes once, then exit.
 
-Run as ``python push_drain.py`` from the mobile API image. Each run drains at
-most one bounded batch; the scheduler interval is the retry backoff. Logs carry
+Run as ``python push_drain.py`` from the mobile API image. Services start it when
+a push is waiting (``shared_module.push_trigger``); a slow schedule retries what
+is left. Each run drains at most one bounded batch, one run at a time. Logs carry
 only counts and fixed categories, never tokens, keys or response bodies.
 """
 
@@ -10,9 +11,11 @@ from __future__ import annotations
 import logging
 import os
 import sys
-from typing import Callable, Mapping, Optional
+from contextlib import contextmanager
+from typing import Callable, Iterator, Mapping, Optional
 
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 REQUIRED_REVISION = "0014_mobile_push_fcm"
 # Later additive revisions keep the push tables unchanged.
@@ -28,6 +31,8 @@ ACCEPTED_REVISIONS = frozenset(
 FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
+DRAIN_LOCK_KEY = 0x4E545542 + 0x300000
+LOCK_NOT_AVAILABLE = "55P03"
 
 logger = logging.getLogger("mobile_push_drain")
 
@@ -51,6 +56,28 @@ def database_revision(engine) -> Optional[str]:
             text("SELECT version_num FROM ntubtob.alembic_version")
         ).all()
     return revisions[0] if len(revisions) == 1 else None
+
+
+@contextmanager
+def exclusive_drain(engine) -> Iterator[bool]:
+    """Hold the drain lock, so overlapping runs never send the same push twice.
+
+    A later run waits, then sees what the earlier one left. The lock belongs to
+    a transaction because the database pooler may not keep sessions. Yields
+    False when the wait times out.
+    """
+    with engine.connect() as connection, connection.begin():
+        acquired = True
+        connection.execute(text("SET LOCAL lock_timeout = '60s'"))
+        try:
+            connection.execute(
+                text("SELECT pg_advisory_xact_lock(:key)"), {"key": DRAIN_LOCK_KEY}
+            )
+        except OperationalError as error:
+            if getattr(error.orig, "pgcode", None) != LOCK_NOT_AVAILABLE:
+                raise
+            acquired = False
+        yield acquired
 
 
 def authorized_session():
@@ -95,7 +122,11 @@ def run(engine, repository, environ: Mapping[str, str], **kwargs) -> dict:
     if database_revision(engine) not in ACCEPTED_REVISIONS:
         logger.error("mobile_push_drain_revision_mismatch")
         return {"status": "revision_mismatch"}
-    summary = dispatcher.drain(limit=limit)
+    with exclusive_drain(engine) as acquired:
+        if not acquired:
+            logger.error("mobile_push_drain_busy")
+            return {"status": "busy"}
+        summary = dispatcher.drain(limit=limit)
     logger.info(
         "mobile_push_drain_completed deliveries=%d sent=%d failed=%d revoked=%d",
         summary["deliveries"],

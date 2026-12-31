@@ -5,6 +5,7 @@ import sys
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 SHARED_LIB_ROOT = Path(__file__).resolve().parents[2] / "shared_lib"
 if str(SHARED_LIB_ROOT) not in sys.path:
@@ -209,10 +210,16 @@ class SystemNotificationRepositoryTest(unittest.TestCase):
         )
 
     def test_publish_stores_once_with_pending_push(self):
+        started = patch("shared_module.push_trigger.start_push_drain")
+        start = started.start()
+        self.addCleanup(started.stop)
         notification_id = self.publish()
         self.assertIsNotNone(notification_id)
+        start.assert_called_once_with()
         self.assertIsNone(self.publish(body="Changed body"))
+        start.assert_called_once_with()
         self.assertIsNotNone(self.publish(title="Another reminder"))
+        self.assertEqual(start.call_count, 2)
         with self.engine.connect() as connection:
             deliveries = connection.execute(
                 text(
