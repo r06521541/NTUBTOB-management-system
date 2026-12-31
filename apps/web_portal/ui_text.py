@@ -82,6 +82,16 @@ def clock_with_colon(value):
     return text
 
 
+def event_time_range(start, end):
+    """Show the end date only when an event does not finish on the day it starts."""
+    text = start.strftime("%H:%M")
+    if end is None:
+        return text
+    if end.date() == start.date():
+        return f"{text}–{end.strftime('%H:%M')}"
+    return f"{text}–{end.month}/{end.day} {end.strftime('%H:%M')}"
+
+
 def local_datetime(value, timezone, fmt="%Y/%m/%d %H:%M"):
     """Format an aware datetime in the team's timezone; pass other values through."""
     if hasattr(value, "astimezone") and getattr(value, "tzinfo", None) is not None:

@@ -490,11 +490,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .portal-actions { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; margin-top: 8px; }
     .portal-card-grid, .portal-roster-grid { grid-template-columns: 1fr; }
     .portal-command-grid, .portal-field-layout { grid-template-columns: 1fr; }
-    .portal-reply-status-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .portal-reply-status-grid .portal-metric-card:nth-child(1) { grid-column: span 2; }
-    .portal-reply-status-grid .portal-metric-card:nth-child(2) { grid-column: span 1; }
     .portal-lineup-table > div { grid-template-columns: 1fr; }
-    .portal-lineup-row { grid-template-columns: minmax(60px, 92px) minmax(0, 1fr); gap: 8px; }
+    .portal-lineup-row { grid-template-columns: minmax(60px, 100px) minmax(0, 1fr); gap: 4px; }
     .portal-lineup-name {
         min-width: 0;
         overflow: hidden;
@@ -823,4 +820,36 @@ p.portal-notice { margin: 0 0 18px; }
     .portal-review-actions .portal-button-quiet { border: 1px solid var(--color-border); }
     .portal-dialog-actions > .portal-button { flex: 1 1 0; }
     .event-admin-form > .portal-action { justify-self: stretch; }
+}
+
+/* Event detail, summary tiles and list polish */
+.portal-event-attendance { margin-top: 16px; padding: 24px; }
+.portal-event-attendance h2 { margin: 0 0 10px; font-size: 1.15rem; }
+.portal-event-attendance p { margin: 0 0 4px; }
+.portal-event-apply-all { display: flex; align-items: center; gap: 10px; margin: 14px 0; font-weight: 600; }
+.portal-event-apply-all input { flex: 0 0 auto; width: 20px; height: 20px; margin: 0; accent-color: var(--brand-primary); }
+.portal-event-detail-hero > .portal-badge { justify-self: start; }
+.portal-reply-actions:has(> .portal-reply-button:nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.portal-activity-card .portal-reply-actions { margin-top: 12px; }
+.portal-insight-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.portal-name-list a { text-decoration: none; }
+.portal-name-list a:hover, .portal-name-list a:focus-visible { text-decoration: underline; }
+.portal-summary { font-family: inherit; line-height: 1.7; }
+.portal-lineup-lab .portal-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.portal-login-methods { margin: 0; }
+.portal-roster-card .portal-login-methods div { grid-template-columns: 1fr auto; }
+.portal-login-methods dt { color: var(--color-text); font-weight: 600; }
+.portal-login-methods dd { color: var(--color-muted); font-weight: 400; }
+.event-admin-panel.portal-disclosure { padding-top: 12px; padding-bottom: 12px; }
+.event-admin-panel.portal-disclosure > summary { font-size: 1.05rem; }
+
+@media (max-width: 700px) {
+    .portal-event-attendance { padding: 18px; }
+    .portal-insight-grid { gap: 8px; }
+    .portal-insight-grid .portal-metric-card { padding: 14px 6px; text-align: center; }
+    .portal-reply-status-grid .portal-metric-card span { font-size: .78rem; white-space: nowrap; }
+    .portal-insight-grid .portal-metric-card strong { font-size: 1.6rem; }
+    .portal-person-tabs { gap: 6px; }
+    .portal-person-tabs a { flex: 1 0 auto; padding: .55rem .6rem; font-size: .85rem; text-align: center; }
+    .portal-lineup-name { overflow: visible; overflow-wrap: anywhere; font-size: .9rem; line-height: 1.35; white-space: normal; }
 }
