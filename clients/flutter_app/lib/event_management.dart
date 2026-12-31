@@ -227,6 +227,9 @@ abstract interface class EventManagementClient {
   /// at all. A retry repeats both [requestId] and [gameIds].
   Future<ManagedEvent> cancel(String eventId,
       {required String requestId, List<String> gameIds = const []});
+
+  /// Deletes a draft for good. Repeating it is harmless.
+  Future<void> deleteDraft(String eventId);
   Future<ManagedEvent> addActivity(String eventId, ActivityDraft draft);
   Future<ManagedEvent> updateActivity(
       String eventId, String activityId, ActivityDraft draft);
@@ -270,6 +273,7 @@ class SessionEventManagementClient implements EventManagementClient {
     } on NetworkException {
       throw EventActionException(lost, unknownOutcome: true);
     }
+    if (response.status == 204) return const {};
     final payload = response.body;
     if ((response.status == 200 || response.status == 201) && payload != null) {
       return payload;
@@ -332,6 +336,16 @@ class SessionEventManagementClient implements EventManagementClient {
       }, messages: {
         if (gameIds.isNotEmpty) 409: '活動或比賽的狀態變了，這次都沒有取消。請確認後再選一次。',
       }));
+
+  @override
+  Future<void> deleteDraft(String eventId) => _send('DELETE', '/$eventId',
+          lost: '連線中斷，不確定有沒有刪除。請直接再試一次。',
+          messages: const {
+            // 404 or 405: the server is older than this App.
+            404: '刪除草稿暫時無法使用，請稍後再試',
+            405: '刪除草稿暫時無法使用，請稍後再試',
+            409: '沒辦法刪除：活動已經發布，或在 Portal 調整過邀請名單',
+          });
 
   @override
   Future<ManagedEvent> addActivity(String eventId, ActivityDraft draft) async =>
@@ -1246,6 +1260,23 @@ class _ManagedEventPageState extends State<ManagedEventPage> {
     }
   }
 
+  Future<void> _deleteDraft() async {
+    setState(() => _working = true);
+    try {
+      await widget.client.deleteDraft(widget.eventId);
+      if (!mounted) return;
+      _toast(context, '草稿已刪除');
+      Navigator.of(context).pop();
+    } on EventActionException catch (error) {
+      if (!mounted) return;
+      _toast(context, error.message);
+      // It may be gone already, so an unclear outcome is not read again.
+      if (!error.unknownOutcome) await _load();
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
   Future<void> _cancel(ManagedEvent event) async {
     final games = [
       for (final activity in event.activities)
@@ -1548,6 +1579,24 @@ class _ManagedEventPageState extends State<ManagedEventPage> {
                     _run(() => widget.client.publish(event.id), done: '活動已發布'),
               ),
             ]),
+          if (event.isDraft) ...[
+            const SizedBox(height: 12),
+            _section('刪除草稿', [
+              Text(
+                  '刪除後無法復原。隊友還沒看過這個活動，不會收到通知。'
+                  '${event.activities.any((activity) => activity.linkedGameId != null) ? '裡面的比賽照常進行。' : ''}',
+                  style: muted),
+              const SizedBox(height: 10),
+              TwoStepButton(
+                key: const ValueKey('managed-event-delete'),
+                label: '刪除這個草稿',
+                confirmLabel: '再次確認，刪除草稿',
+                danger: true,
+                enabled: !_working,
+                onConfirmed: _deleteDraft,
+              ),
+            ]),
+          ],
           if (!event.isDraft)
             _section('通知隊友', [
               Text(
