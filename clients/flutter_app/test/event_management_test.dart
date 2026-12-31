@@ -8,7 +8,7 @@ import 'package:ntubtob_portal/integration.dart';
 
 import 'basic_app_test.dart' show QueueTransport, apiFor;
 
-final _start = DateTime.utc(2026, 12, 25, 3);
+final _start = DateTime.utc(2090, 12, 25, 3);
 
 ManagedEvent fakeEvent({
   String status = 'draft',
@@ -296,9 +296,8 @@ void main() {
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(500, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    Game game(String id, int year, {bool invited = true}) =>
-        Game(id, DateTime.utc(year), 150, '虛構球場', '臺大', '虛構友隊',
-            invited: invited);
+    Game game(String id, DateTime start, {bool invited = true}) =>
+        Game(id, start, 150, '虛構球場', '臺大', '虛構友隊', invited: invited);
     final client = FakeEvents(fakeEvent(status: 'published', activities: [
       ManagedActivity(
           id: 'activity_1',
@@ -308,9 +307,9 @@ void main() {
           linkedGameId: 'game_1'),
     ]))
       ..schedule = [
-        game('game_1', 2090),
-        game('game_2', 2000),
-        game('game_3', 2091, invited: false),
+        game('game_1', _start),
+        game('game_2', DateTime.utc(2000)),
+        game('game_3', _start, invited: false),
       ]
       ..gameFailures
           .add(const EventActionException('不確定有沒有加入', unknownOutcome: true));
@@ -350,7 +349,9 @@ void main() {
     expect(eventCoversGame(at(5), at(8), at(5), at(8)), isTrue);
     expect(eventCoversGame(at(5), at(8), at(4, 59), at(7)), isFalse);
     expect(eventCoversGame(at(5), at(8), at(6), at(8, 1)), isFalse);
-    expect(eventCoversGame(at(5), null, at(23), at(25)), isTrue);
+    // Without an end: the rest of that day in Taipei, which ends at 16:00 UTC.
+    expect(eventCoversGame(at(5), null, at(15, 59), at(18)), isTrue);
+    expect(eventCoversGame(at(5), null, at(16), at(18)), isFalse);
     expect(eventCoversGame(at(5), null, at(4), at(7)), isFalse);
   });
 

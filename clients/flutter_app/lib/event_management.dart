@@ -122,12 +122,18 @@ class ManagedEvent {
   bool get isCancelled => status == 'cancelled';
 }
 
+int _taipeiDay(DateTime value) =>
+    value.toUtc().add(const Duration(hours: 8)).millisecondsSinceEpoch ~/
+    Duration.millisecondsPerDay;
+
 /// Whether a game lies entirely within an event's time. An event without an
-/// end only has to start by the time the game does.
+/// end takes games that start later on its own day.
 bool eventCoversGame(DateTime eventStart, DateTime? eventEnd,
         DateTime gameStart, DateTime gameEnd) =>
     !gameStart.isBefore(eventStart) &&
-    (eventEnd == null || !gameEnd.isAfter(eventEnd));
+    (eventEnd == null
+        ? _taipeiDay(gameStart) == _taipeiDay(eventStart)
+        : !gameEnd.isAfter(eventEnd));
 
 /// Fields shared by creating and editing an event.
 class EventDraft {
@@ -1070,7 +1076,7 @@ class _EventGamePickerPageState extends State<EventGamePickerPage> {
                 game
           ]..sort((a, b) => a.startAt.compareTo(b.startAt));
           final range = event.endAt == null
-              ? '${formatEventTime(event.startAt)} 起'
+              ? '${formatEventTime(event.startAt)} 起，限當天'
               : _range(event.startAt, event.endAt);
           final muted = Theme.of(context)
               .textTheme
