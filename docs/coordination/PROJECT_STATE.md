@@ -5,6 +5,19 @@
 
 ## 正式環境（最近紀錄）
 
+- 2026-12-31 部署 main `65376ec`（暫停出席提醒 #387、有推播才觸發 #388、手動新增比賽與未邀請比賽 #389），
+  接著 Owner 套用 0018、0019；這一段是現行版本，下面各段是歷史：
+  - `web-portal-00010-m2m`、`mobile-api-00011-bjn`、`notify-cronjob-service-00019-zl2`、
+    `game-broadcast-service-00038-82v`、`update-game-schedule-00031-fuh`；`mobile-push-drain` image `sha256:0127330e…`。
+  - 前一版依序為 `00009-6pk`、`00010-4n4`、`00018-xwk`、`00037-9j2`、`00030-col`、`sha256:3ec03803…`。其中 web-portal、
+    mobile-api 與 drain 不認得 0018 以後，切回前要先把 DB 降回 0017。**有手動比賽後 `update-game-schedule` 不能切回
+    `00030-col`**（會取消手動比賽）。
+  - 五個服務都設了 `MOBILE_PUSH_DRAIN_JOB`；Owner 實測送出後約 20 秒寄出。Scheduler
+    `mobile-push-drain-every-5-minutes` 已改為每小時，只當備援（名稱沒改）。立刻啟動若失敗，最多晚一小時送達。
+    回復：排程改回 `*/5 * * * *`。
+  - `envs/*/.env.yaml` 還沒有 `MOBILE_PUSH_DRAIN_JOB`（部署時另外加上）：下次部署 web-portal、notify cron、
+    game-broadcast、update-game-schedule 前要補，否則推播會變成每小時才送。
+  - 待確認：新版賽程同步、取消通知與邀請的第一次排程執行（2026-12-31 16:00、16:30、17:30）。
 - 聯盟賽程快照備援（暫時方案，#355）：2026-12-23 起聯盟網站對 Cloud Run 回「One moment, please...」防機器人頁
   （Owner 已聯絡聯盟放行）。
   - 2026-12-23 部署 main `4f5baaf` → `game-crawl-00015-lew`（100%）。用 gcloud `--update-env-vars` 只加
@@ -33,7 +46,7 @@
   - 2026-12-31 部署 main `e190525` → `web-portal-00008-96b`（接受 0017 #384、核可非會員時暱稱必填 #378；env 不變）。
     更早的 `web-portal-00007-8sh` 不認得 0017，切回前要先把 DB 降回 0016。
   - 2026-12-31 部署 main `eb5652c` → `web-portal-00009-6pk`（待審核改成對話樣式 #379、首頁日期改用台灣時間與版面
-    修正 #385；env 不變；回復：traffic 切回 `web-portal-00008-96b`）。登入後頁面待 Owner 確認。
+    修正 #385；env 不變）。Owner 已確認登入後頁面正常。
   - 網址 `https://web-portal-556891917512.asia-southeast1.run.app`；
     env、Secret 版本、規格與服務帳號都和台灣原服務相同，identity maintenance 開啟。LINE Login callback 已加新網址
     （舊的保留）。Owner 登入驗收：登入回呼 2.7 → 0.7 秒、儀表板 1.4 → 0.1–0.3 秒。
@@ -60,8 +73,10 @@
 - Phase C（`PORTAL_DATA_PHASE_C_ENABLED`）在 Web Portal、notify cron、LINE webhook 都是開啟；三者必須一致。
 - Scheduler `BroadcastGameCancellation` 改為每天 16:30（含週六）；2026-12-16 新增 `BroadcastRainAdvisory`
   （每天 07:00 → game broadcast `POST /rain-advisory/trigger`）。
-- 正式 DB 在 Alembic revision `0017_notification_preferences`（2026-12-31 由 Owner 以
-  [`portal-data-0016-to-0017.sql`](../operations/sql/portal-data-0016-to-0017.sql) 套用，只新增空表
+- 正式 DB 在 Alembic revision `0019_manual_games`（2026-12-31 由 Owner 套用
+  [`0018`](../operations/sql/portal-data-0017-to-0018.sql)、[`0019`](../operations/sql/portal-data-0018-to-0019.sql)，
+  只新增空表 `attendance_pauses`、`manual_games`，Owner 回報後檢查正常；0017 同日以
+  [`portal-data-0016-to-0017.sql`](../operations/sql/portal-data-0016-to-0017.sql) 新增空表
   `mobile_notification_preferences`〔RLS 開、無 policy〕；0016 是 2026-12-28 以
   [`portal-data-0015-to-0016.sql`](../operations/sql/portal-data-0015-to-0016.sql) 新增
   `mobile_activation_push_tokens`；0015 是 2026-12-17、0014 是 2026-12-16 以
@@ -100,7 +115,7 @@
       `mobile-push-drain` 沒有換）。
     - Secret `mobile-api-apple-client-secret` v1 效期約 170 天，**2027-06 中以前要更新**並重新部署；
       `mobile-api-apple-provider-credential-key` v1 不可更換或刪除，否則無法撤銷既有的 Apple 授權。
-  - 2026-12-31 部署 main `e190525` → 現行 `mobile-api-00010-4n4`（接受 0017、記錄「比賽邀請以 App 為主」#384；只換
+  - 2026-12-31 部署 main `e190525` → `mobile-api-00010-4n4`（接受 0017、記錄「比賽邀請以 App 為主」#384；只換
     image）。`mobile-push-drain` 換成同一 image `sha256:3ec03803…`；0017 套用後兩者執行正常。前一版
     （`mobile-api-00009-4s2`、drain `sha256:7277e403…`）不認得 0017，切回前要先把 DB 降回 0016。
   - DB 沿用 Web Portal 的 `DSN_*` 與 `supabase-database-password`；金鑰 Secret `mobile-api-access-signing-key`、
@@ -108,7 +123,7 @@
   - `MOBILE_API_AUDIENCE` 是 Web Portal 的 LINE Login channel（App 設定已由 Owner 補上）；
     `MOBILE_API_GOOGLE_AUDIENCES` 與 staging 同一個 client，Google 登入只有 OAuth 測試名單可用。
   - 推播：Firebase 在本專案（iOS／Android App 與 APNs 金鑰已由 Owner 設定）；Cloud Run job `mobile-push-drain`
-    由 Scheduler `mobile-push-drain-every-5-minutes` 觸發；2026-12-17 Owner iPhone 已收到正式推播
+    由各服務在有推播時啟動，Scheduler 每小時備援；2026-12-17 Owner iPhone 已收到正式推播
     （App 在前景時不顯示橫幅，#331 修正，隨下一個 build）。
   - 回復：刪除 service、job、Scheduler 與 `mobile-api-runtime` 的 FCM 權限；不影響其他服務。
 
@@ -124,11 +139,8 @@
 
 ## 已在 main、尚未上線
 
-- 有推播才觸發 drain：寫入待推播的交易 commit 後，立刻啟動 `MOBILE_PUSH_DRAIN_JOB` 指定的 job；沒設定就照舊只靠排程。
-  上線順序（逐項核准）：先部署 `mobile-push-drain`（含防重複推播的鎖）→ 確認各服務帳號對該 job 有 `roles/run.invoker`
-  → 部署 mobile-api、web-portal、game-broadcast、notify-cronjob、update-game-schedule 並設定這個變數 → 驗收後排程改每小時。
-  回復：拿掉變數、排程改回每 5 分鐘。
-- 下一個 migration（`0018`、`0019`）上線前，同樣要先部署接受新 revision 的 web-portal、mobile-api 與 drain job，
+- App（等 build 15）：新增比賽表單 #390、行事曆以灰色顯示未邀請的比賽 #391、暫停出席提醒的開關 #387。後端都已上線。
+- 下一個 migration（`0020` 以後）上線前，同樣要先部署接受新 revision 的 web-portal、mobile-api 與 drain job，
   否則 Portal 的權限檢查會讓所有人無法登入。
 - Event 通知與 guest-player 生命週期、持久管理員權限（尚未 cutover）。
 - Web Portal 比賽頁的「手動取消／恢復比賽」（未來場次、幹部限定），不需 migration；只寫既有的
@@ -186,7 +198,7 @@
 4. 費用：staging drain 已改每 5 分鐘（2026-12-16）；可再考慮清舊映像檔（正式專案約 10 GB）與刪暫停的 `Test` Scheduler。
 5. 持久管理員權限 cutover、Event 功能上線，依需要另排。
 6. iOS 上傳前改用 Xcode 27（Apple 2027-04 起要求）。
-7. 手動新增比賽（後端與 App 表單程式在 main、尚未上線。要求是不和聯盟爬蟲的比賽打架）：
+7. 手動新增比賽（後端 2026-12-31 上線；App 表單等 build 15，還沒對正式後端測過。要求是不和聯盟爬蟲的比賽打架）：
    - 來源放獨立新表 `manual_games`（migration `0019`；友誼賽／聯盟臨時賽、建立者、去重 key、`adopted_at`），`games` 不加
      欄位。聯盟比賽 `id`、取消者與原因這次不做。
    - 友誼賽完全不參與同步配對。臨時賽在官網出現前不取消；官網同一天同隊伍出現時併入原紀錄、保留回覆，時間不同走
@@ -194,12 +206,8 @@
    - 當天縮減的通知與每週賽程要包含手動比賽；讀不到 `manual_games` 時中止同步並告警。
    - `POST /api/v1/officer/games` 與選項 API，權限同活動管理。改時間不做，要取消後重建。
    - App 入口在「我的 → 管理 → 新增比賽」。友誼賽建好後可接著建活動（聚餐等）；比賽與活動沒有關聯，各自收回覆。
-   - 新版 `update-game-schedule` 一定要先部署，才能套 migration 與開放新增；之後也不能切回舊版（會取消手動比賽）。
-   - 上線順序（各需 Owner 核准）：先部署接受 0019 的 web-portal、mobile-api、`mobile-push-drain`，以及新的 notify cron 與
-     `update-game-schedule` → 依 [`portal-data-0018-to-0019`](../operations/sql/portal-data-0018-to-0019.sql)
-     precheck／upgrade／postcheck（可接在 0018 之後同一輪）→ App build。
-7a. App 行事曆先顯示尚未邀請的比賽：`GET /games?include_uninvited=true` 與 App 端都在 main、尚未上線。只在行事曆以
-   灰色顯示、不能回覆；不需 migration。
+7a. App 行事曆先顯示尚未邀請的比賽：`GET /games?include_uninvited=true` 已上線，App 端等 build 15。只在行事曆以灰色
+   顯示、不能回覆。
 8. 帳號開通通知（E4，Owner 2026-12-13 核定、2026-12-24 選「推播＋一鍵重新登入」）：已上線（服務 2026-12-24、
    0016 於 2026-12-28、App build 11）。2026-12-28 Owner 以審核碼帳號驗過開通推播。之後加上幹部回覆推播
    （待審核且開了通知的人，每批幹部回覆送一則；build 12）。2026-12-30 Owner 用從未登入的 Apple 帳號在真機走完：
@@ -209,16 +217,13 @@
    - 點推播打開 App 會顯示「你已經通過了！」，再用同樣方式登入一次。不做免登入直接進入（需要新的長效憑證）。
 9. 刪除完成通知（E6）：申請刪除時說明「30 天內完成、完成後自動登出」，並要求填 email，完成後寄信、寄出即刪。
    待 Owner 選寄信服務（Gmail API 或 SendGrid 等，需新 Secret）；需 migration 與隱私說明更新。
-10. 暫停出席提醒（Owner 2026-12-14 核定）：程式在 main、尚未上線，需 migration `0018_attendance_pauses`
-   （只新增一張表）。給出國、長期不能打的人。
+10. 暫停出席提醒（Owner 2026-12-14 核定）：後端與 Portal 2026-12-31 上線；App 開關等 build 15。
+   給出國、長期不能打的人。
    - 「待追蹤」＝近 12 場（已邀請、未取消）有回過一次、這場還沒回覆、且沒有暫停的人；未回覆提醒、人數警示、出席報表共用。
      比賽邀請、取消、異動等通知不受影響。
    - 本人在 App「我的」開關；系統管理者在 App 成員頁或 Portal 人員頁替別人開關（幹部沒有人員頁權限）。
    - 最後一次回覆已不在近 12 場內時自動解除，之後一回覆就恢復追蹤。解除在 notify cron `/run-attendance-nudges`
      每次執行時做，所以要等未回覆提醒的 Scheduler 建好才會生效。
-   - 上線順序（各需 Owner 核准）：部署接受 0018 的 web-portal、mobile-api、`mobile-push-drain` 與新的 notify cron →
-     依 [`portal-data-0017-to-0018`](../operations/sql/portal-data-0017-to-0018.sql) precheck／upgrade／postcheck
-     （DB 必須先在 0017）→ 新 App build。順序反過來會讓 Portal 權限檢查失敗、所有人無法登入。
 11. 台灣↔新加坡 DB 延遲：Portal、mobile-api、LINE webhook 已搬新加坡；private 的排程服務（notify cron、game
     broadcast、update-game-schedule、drain job）仍在 `asia-east1`，背景執行不急。舊的台灣 webhook function 待刪。
 12. 審核對話結束滿一年後清除內容（`redact_closed_reviews`）已寫好，但沒有任何服務或排程呼叫，目前會一直保留；
